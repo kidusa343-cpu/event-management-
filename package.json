@@ -1,0 +1,50 @@
+{
+  "name": "event-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Event discovery, marketplace, booking and event management platform \u2014 engineering foundation",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "build:shared": "npm run build -w @event-platform/shared",
+    "dev": "npm run build:shared && concurrently -k -n api,web \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:backend": "npm run dev -w @event-platform/backend",
+    "dev:frontend": "npm run dev -w @event-platform/frontend",
+    "db:up": "docker compose up -d postgres || docker-compose up -d postgres",
+    "db:down": "docker compose down || docker-compose down",
+    "db:migrate": "npm run db:migrate -w @event-platform/backend",
+    "db:deploy": "npm run db:deploy -w @event-platform/backend",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces",
+    "lint": "eslint .",
+    "test": "npm run build:shared && npm run test --workspaces",
+    "test:coverage": "npm run build:shared && npm run test:coverage --workspaces",
+    "test:e2e": "npm run build:shared && npm run test:e2e -w @event-platform/frontend",
+    "test:load": "npm run test:load -w @event-platform/backend",
+    "build": "npm run build:shared && npm run build -w @event-platform/backend && npm run build -w @event-platform/frontend",
+    "start": "concurrently -k -n api,web \"npm run start -w @event-platform/backend\" \"npm run start -w @event-platform/frontend\"",
+    "verify": "npm run lint && npm run typecheck && npm run test:coverage && npm run build",
+    "db:seed": "npm run db:seed -w @event-platform/backend"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^24.10.0",
+    "concurrently": "^9.2.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react-hooks": "^7.0.0",
+    "globals": "^16.0.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.0"
+  },
+  "overrides": {
+    "vitest": "4.1.12",
+    "@vitest/coverage-v8": "4.1.12"
+  }
+}

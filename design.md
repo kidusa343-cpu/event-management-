@@ -1,0 +1,424 @@
+# Event Platform — Architecture & Design
+
+> Status legend used throughout this document:
+> **[IMPLEMENTED]** exists in this repository and is covered by passing tests.
+> **[PLANNED]** specified here; must be built test-first (see `tdd.md`) before it is considered done.
+>
+> The visual system (palettes, type, motion, components) is defined in §6.1c and implemented in `frontend/src/app/globals.css`.
+
+---
+
+## 1. Product scope
+
+An event discovery, marketplace, booking and event-management platform.
+
+| Domain | Capabilities |
+|---|---|
+| Venue marketplace | Discovery/search, listings, galleries, dimensions, capacity, facilities, accessibility |
+| Availability & pricing | Custom date/time availability, blackout periods, dynamic pricing rules, server-side quotes |
+| Booking | Booking requests, owner acceptance/decline, confirmation, cancellation & refund policy |
+| Events | Event workspace created automatically on confirmation, automatic checklists, schedules |
+| Selections | "My Choices" (shortlisted) and "Maybe" lists for venues and vendors |
+| Vendor marketplace | Vendor/service listings, quotation requests, quotations, acceptance |
+| Finance | Payments, deposits, refunds, budgets, ledger, financial tracking |
+| Guests | Guest lists, invitations, RSVPs, seating assignments |
+| Floor planning | 2D editor (primary) and 3D preview of room layouts |
+| Business | Business dashboards, employees, role-based permissions |
+| Communication | Notifications (in-app/email), messaging between customers and businesses |
+| Administration | Platform moderation, user management, audit trail |
+
+### 1.1 Customer journey
+
+```
+Login → Discover venues → Select date + start/end time → Check availability
+      → Calculate price (server quote) → Submit booking request
+      → Venue owner confirms → Booking CONFIRMED
+      → Event workspace auto-created → Checklist generated
+      → Select vendors (quotations) → Manage event (guests, schedule, seating, budget)
+```
+
+### 1.2 The three distinct venue states (non-negotiable)
+
+A **saved venue**, a **booking request**, and a **confirmed booking** are separate entities with separate tables, lifecycles and permissions. They are never represented by a single status flag on one row.
+
+| State | Entity | Holds inventory? | Created by | Notes |
+|---|---|---|---|---|
+| Saved | `Selection` (list = `MY_CHOICES` or `MAYBE`) | No | Customer | Pure bookmark; never blocks availability |
+| Requested | `BookingRequest` | Optional short-lived `HOLD` reservation | Customer | `PENDING → ACCEPTED / DECLINED / EXPIRED / WITHDRAWN` |
+| Confirmed | `Booking` | Yes — `CONFIRMED` reservation row | System, on acceptance (+ deposit if required) | `CONFIRMED → CANCELLED / COMPLETED` |
+
+---
+
+## 2. Technology stack
+
+| Layer | Choice | Version line (pinned in package.json) | Status |
+|---|---|---|---|
+| Language | TypeScript, `strict` + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes` | 5.9 | IMPLEMENTED |
+| Monorepo | npm workspaces (`shared`, `backend`, `frontend`) | npm ≥ 10 | IMPLEMENTED |
+| Frontend | Next.js (App Router) + React | Next 16, React 19 | IMPLEMENTED |
+| Backend | Node.js + Express | Node ≥ 22.12, Express 5 | IMPLEMENTED |
+| Database | PostgreSQL | 15+ (compose uses 16) | IMPLEMENTED |
+| ORM / migrations | Prisma (driver adapter `@prisma/adapter-pg` over `pg` pool) | Prisma 7 | IMPLEMENTED |
+| Validation / contracts | Zod schemas in `shared/` used by both tiers | Zod 4 | IMPLEMENTED |
+| Logging | pino + pino-http, structured JSON, redaction | | IMPLEMENTED |
+| Password hashing | argon2id | | IMPLEMENTED |
+| Unit/integration tests | Vitest, Supertest, React Testing Library | Vitest 4 | IMPLEMENTED |
+| E2E | Playwright | | IMPLEMENTED |
+| Load tests | k6 scripts | | IMPLEMENTED (scripts); execution see README |
+| Queue / jobs | pg-boss (PostgreSQL-backed) + transactional outbox | | PLANNED |
+| Cache / shared rate-limit store | Redis | | PLANNED (required before running >1 API instance) |
+| Object storage | S3-compatible private bucket, presigned URLs, ClamAV scan | | PLANNED |
+| Payments | Provider adapter interface (card processor + local providers), signed webhooks | | PLANNED |
+| Email | `Mailer` interface; dev = log/in-memory outbox; prod = SMTP/API provider | | IMPLEMENTED (interface + dev/test impls) |
+| 2D/3D floor plan | Canvas-based 2D editor; 3D preview via WebGL (lazy-loaded) | | PLANNED |
+
+---
+
+## 3. Repository layout
+
+```
+.
+├── design.md, security.md, performance.md, tdd.md, traceability-matrix.md, README.md
+├── package.json              # workspaces + root scripts (dev, build, test, lint, typecheck, verify)
+├── tsconfig.base.json        # shared strict compiler options
+├── eslint.config.mjs         # flat config for all workspaces
+├── docker-compose.yml        # PostgreSQL for development/test
+├── .env.example
+├── shared/                   # @event-platform/shared — consumed by backend and frontend
+│   ├── src/contracts/        # API prefix, route table, error codes, response envelopes
+│   ├── src/schemas/          # Zod request/response schemas (auth, organization, common, health)
+│   ├── src/types/            # Types inferred from schemas (single source of truth)
+│   ├── src/authz/            # Role → permission matrix (pure, shared for UI hints only)
+│   ├── src/domain/           # Pure domain primitives: TimeRange, Money
+│   └── tests/
+├── backend/
+│   ├── prisma/schema.prisma, prisma/migrations/, prisma.config.ts
+│   ├── src/config/           # env validation (fail-fast)
+│   ├── src/lib/              # logger, prisma factory, errors, crypto, password, http helpers
+│   ├── src/middleware/       # request-id, security, csrf, auth, authorization, rate limit, errors
+│   ├── src/modules/          # feature modules: health, auth, organizations, admin, audit
+│   ├── src/app.ts            # createApp(deps) — pure composition, no listen()
+│   ├── src/server.ts         # process bootstrap, graceful shutdown
+│   └── tests/{unit,integration,specs,helpers,load}
+└── frontend/
+    ├── src/app/              # App Router pages
+    ├── src/components/       # Client components (forms, status widgets)
+    ├── src/lib/              # API client (contract-validated), cookie utils
+    ├── src/proxy.ts          # Per-request CSP nonce
+    └── tests/{unit,e2e}
+```
+
+Feature modules follow the same internal shape: `*.routes.ts` (HTTP: parse/validate, call service, shape response), `*.service.ts` (business logic, transactions, authorization decisions that need data), and pure helpers that are unit tested without I/O.
+
+---
+
+## 4. Runtime architecture
+
+```
+Browser ──HTTPS──► Next.js (SSR + static)  ──rewrite /api/* ──► Express API ──pg pool──► PostgreSQL
+                      │ CSP nonce (proxy.ts)                      │
+                      │ security headers                          ├─► Mailer (dev: log)
+                                                                  ├─► [PLANNED] pg-boss workers
+                                                                  ├─► [PLANNED] Object storage
+                                                                  └─► [PLANNED] Payment provider (webhooks in)
+```
+
+* **Same-origin API access.** The browser only talks to the Next.js origin. Next.js rewrites `/api/*` to the Express API (`API_INTERNAL_URL`, evaluated at build time). Session cookies are therefore first-party and `SameSite=Lax` is effective. The API still has an explicit CORS allowlist for direct clients.
+* **Stateless API instances.** Sessions live in PostgreSQL; any instance can serve any request. (In-memory rate-limit counters are the one exception — see §10.)
+* **Health.** `GET /health/live` (process up, no I/O) and `GET /health/ready` (DB ping with timeout). Also mounted under `/api/v1/health/*` so the frontend can reach them through the rewrite.
+
+---
+
+## 5. Data model
+
+### 5.1 Implemented tables (migration `init`)
+
+| Table | Purpose | Key constraints / indexes |
+|---|---|---|
+| `users` | Accounts | `email` unique (stored lower-cased; DB CHECK enforces lower-case), `platform_role` enum (`USER`,`ADMIN`), `status` enum (`ACTIVE`,`SUSPENDED`), lockout counters, `mfa_enabled` (MFA readiness) |
+| `sessions` | Server-side sessions | `token_hash` unique (SHA-256 of opaque token), `csrf_token_hash`, absolute `expires_at`, `last_used_at` (idle timeout), `revoked_at`; index `(user_id)` |
+| `user_tokens` | Email verification + password reset tokens | `token_hash` unique, `type` enum, `expires_at`, `consumed_at`; index `(user_id, type)` |
+| `organizations` | Tenants (venue operators, vendors, planners) | `slug` unique, `kind` enum |
+| `memberships` | User ↔ organization with role | unique `(organization_id, user_id)`, index `(user_id)`, `role` enum (`OWNER`,`MANAGER`,`STAFF`) |
+| `audit_logs` | Append-only security/business audit trail | index `(organization_id, created_at)`, `(actor_user_id, created_at)`, `(action, created_at)` |
+
+### 5.1a Implemented in Phase 1 (migration `venue_marketplace_booking`)
+
+| Table | Purpose | Key constraints / indexes |
+|---|---|---|
+| `venues` | Published listings owned by a venue-operator organization; booking policy (slot step, min/max duration, lead time, horizon, buffers), base hourly rate, tax and deposit (basis points), IANA `timezone`, `currency`, `is_demo` | `slug` unique; CHECKs on amounts and `slot_step_minutes IN (15,30,60)`; indexes `(status, featured)`, `(status, category)`, `(status, city)`, location search index |
+| `venue_images` | Ordered gallery (self-hosted photos + credit) | unique `(venue_id, position)` |
+| `venue_spaces` | Rooms/areas with dimensions and capacity by arrangement (standing, banquet, theatre, classroom, cocktail) | — |
+| `venue_pricing_rules` | Day-of-week time bands as basis points of the base rate | CHECK `0 ≤ start < end ≤ 1440`, rate > 0 |
+| `venue_fees` | Fixed or percentage fees | CHECK: kind matches amount/basis-points column |
+| `venue_opening_hours` | Weekly opening windows in local minutes (close ≤ 2880 allows past-midnight) | CHECK |
+| `venue_blackouts` | Closed periods | CHECK `starts_at < ends_at` |
+| `venue_reviews` | Reviews (`is_demo` for seeded ones) | CHECK rating 1..5 |
+| `selections` | Maybe / My Choices — **never holds inventory** | unique `(user_id, venue_id)` |
+| `booking_requests` | Customer request with immutable server quote snapshot (JSON); `PENDING → ACCEPTED/DECLINED/WITHDRAWN`; **does not hold inventory** | unique `(customer_id, idempotency_key)` + `request_hash` |
+| `bookings` | Confirmed booking; `block_starts_at/ends_at` = period incl. buffers | unique `booking_request_id`; **`bookings_no_overlap` EXCLUDE USING gist (venue_id =, tstzrange(block) &&) WHERE status = 'CONFIRMED'** |
+| `events` | Event workspace created on confirmation (venue/date/time populated) | unique `booking_id` |
+
+Phase 1 books a **whole venue** (spaces describe capacity). Per-space reservations and holds remain in the plan below.
+
+### 5.1b Vendor marketplace (migration `vendor_marketplace`)
+
+| Table | Purpose | Key constraints / indexes |
+|---|---|---|
+| `vendors` | Published vendor listing owned by a `VENDOR` organization: category (9), status, verification (`UNVERIFIED/PENDING/VERIFIED`, granted only by the platform), `is_demo`, city/region/country, IANA `timezone`, `currency`, service areas, `key:value` facet tags, working days, lead time, denormalised starting price and rating | `slug` unique; CHECKs (lead time 0..365, working days ⊂ 0..6, capacity > 0); GIN on `tags`; trigram on `city` and `name`; `vendors_listing_order_idx (category, featured DESC, name, id) WHERE PUBLISHED` |
+| `vendor_images` | Ordered gallery (self-hosted photos + credit) | cascade on vendor delete |
+| `vendor_services` | An **option** the vendor offers (a vehicle, menu, package, room type, equipment item…): URL `slug`, name, `subtitle` (model/edition), description, pricing model (`GUEST_TIERS`, `VEHICLE_HIRE`, `PACKAGE_TIERS`, `ITEM_RENTAL`, `TIME_BASED`, `ROOM_NIGHTS`, `PER_PERSON`), `capacity` (seats/guests), `features`, specs (JSON, validated on read). Migration `vendor_options` | unique `(vendor_id, slug)`; CHECK slug format; CHECK capacity > 0 |
+| `vendor_service_images` | The option's own ordered photo gallery (url, alt, credit), cover first | unique `(service_id, position)`; cascade |
+| `vendor_service_blackouts` | Dates one option alone is taken (e.g. one vehicle out on another job) | unique `(service_id, date)`; cascade |
+| `vendor_packages` | Priced options of a service: price (minor units) × unit (`PER_EVENT`, `PER_PERSON`, `PER_HOUR`, `PER_DAY`, `PER_ITEM`, `PER_ITEM_PER_DAY`, `PER_TRIP`, `PER_ROOM_PER_NIGHT`), capacity, min/max quantity, inclusions | CHECK price ≥ 0, `1 ≤ min ≤ max` |
+| `vendor_extras` | Optional add-ons (“costs extra”) | CHECK price ≥ 0; unit ∈ event/person/hour/item |
+| `vendor_reviews` | Reviews (`is_demo` for seeded ones) | CHECK rating 1..5 |
+| `vendor_blackouts` | Dates already taken | unique `(vendor_id, date)` |
+
+Estimates use the same shared function on server and client (`estimateVendorSelection`): quantities outside a package's limits are refused, never clamped. Vendor self-service (registration, editing services and availability) is designed for by these tables but not built yet.
+
+### 5.2 Planned tables and relationships
+
+```
+Organization 1─* Venue 1─* Space (bookable room/area)
+Space 1─* Media (gallery; private originals, public derivatives)
+Space 1─1 SpaceDimensions, Space *─* Facility, Space *─* AccessibilityFeature
+Space 1─* AvailabilityRule (weekly opening windows) / AvailabilityException (blackouts, custom openings)
+Space 1─* PricingRule (base, day-of-week, time-band, seasonal, min-duration, fees) → evaluated into Quote
+User 1─* Selection (list: MY_CHOICES | MAYBE, target: venue/space/vendor service) — never holds inventory
+User 1─* Quote (server-computed, immutable, expires) 1─0..1 BookingRequest
+BookingRequest *─1 Space ; BookingRequest 1─0..1 Booking
+Space 1─* Reservation (kind HOLD|CONFIRMED, tstzrange period)  ← EXCLUDE USING gist (space_id =, period &&)
+Booking 1─1 Event (workspace, unique booking_id) 1─* ChecklistItem (generated from ChecklistTemplate)
+Event 1─* EventCollaborator ; Event 1─* ScheduleItem ; Event 1─* Guest 1─0..1 Invitation (token, RSVP)
+Event 1─* FloorPlan (versioned JSON document) 1─* SeatAssignment *─1 Guest
+Organization(kind VENDOR) 1─* VendorService ; Event 1─* QuoteRequest 1─* VendorQuotation
+Event 1─1 Budget 1─* BudgetLine ; Payment *─1 (Booking | VendorQuotation) ; LedgerEntry (double-entry, append-only)
+PaymentWebhookEvent (provider_event_id unique) ; IdempotencyKey (scope, key unique, request hash, response)
+Conversation 1─* Message ; Notification *─1 User ; OutboxEvent (transactional outbox)
+```
+
+Conventions:
+* Primary keys: UUID v4 generated by Prisma (`@default(uuid())`), never sequential IDs in URLs.
+* Timestamps: `timestamptz`, stored UTC. Booking periods are **half-open** `[start, end)` (`shared/src/domain/time-range.ts`), so back-to-back bookings do not overlap.
+* Money: **integer minor units** + ISO-4217 currency (`shared/src/domain/money.ts`). Never floating point.
+* Every tenant-owned table carries `organization_id`; every query on it is scoped by the caller's membership.
+* Soft delete only where business/legal retention requires it; otherwise hard delete + audit entry.
+
+### 5.3 Double-booking prevention (enforced by the database; Phase 1 implements it on `bookings`, the general design below adds holds/spaces later)
+
+```sql
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE TABLE reservations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  space_id uuid NOT NULL REFERENCES spaces(id),
+  period tstzrange NOT NULL CHECK (lower(period) < upper(period)),
+  kind reservation_kind NOT NULL,            -- HOLD | CONFIRMED
+  booking_request_id uuid, booking_id uuid,
+  expires_at timestamptz,                    -- required for HOLD
+  EXCLUDE USING gist (space_id WITH =, period WITH &&)
+);
+```
+
+* The exclusion constraint is the **source of truth**; application-level availability checks are advisory (for UX) only.
+* Confirmation runs in one transaction: lock the booking request row (`SELECT … FOR UPDATE`), delete expired holds for that space/period, convert/insert the `CONFIRMED` reservation, create `Booking`, `Event`, checklist, outbox event. A constraint violation (`23P01`) maps to `409 SLOT_UNAVAILABLE`.
+* Buffers (setup/cleanup time) are added to the stored period, not checked in application code.
+
+---
+
+## 6. API structure
+
+* Base path: `/api/v1` (`shared/src/contracts/api.ts`). Breaking changes require `/api/v2`; additive changes are allowed within a version.
+* JSON only. Unsafe methods with a body must send `Content-Type: application/json` (else `415`).
+* Success envelope: `{ "data": … }`; list envelope: `{ "data": [...], "page": { "nextCursor": string|null, "limit": number } }`.
+* Error envelope: `{ "error": { "code": ErrorCode, "message": string, "requestId": string, "details"?: [...] } }`. Codes are a closed enum in `shared/src/contracts/errors.ts`.
+* Pagination: cursor-based (`?cursor=<id>&limit=1..100`, default 20). Offset pagination is not used for unbounded tables.
+* Every response carries `X-Request-Id`.
+
+### 6.1 Implemented endpoints
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/health/live`, `/api/v1/health/live` | – | Liveness |
+| GET | `/health/ready`, `/api/v1/health/ready` | – | DB readiness (`503` when DB unavailable) |
+| POST | `/api/v1/auth/register` | – | Always `202` (no account enumeration) |
+| POST | `/api/v1/auth/login` | – | Sets `sid` (HttpOnly) + `csrf_token` cookies |
+| POST | `/api/v1/auth/logout` | session + CSRF | Revokes session |
+| GET | `/api/v1/auth/me` | session | Current user |
+| POST | `/api/v1/auth/email/verify` | – | Consumes verification token |
+| POST | `/api/v1/auth/email/resend` | session + CSRF | Issues a new verification token |
+| POST | `/api/v1/auth/password/forgot` | – | Always `202` |
+| POST | `/api/v1/auth/password/reset` | – | Consumes reset token, revokes all sessions |
+| POST | `/api/v1/organizations` | session + CSRF + verified email | Creator becomes `OWNER` |
+| GET | `/api/v1/organizations` | session | Caller's organizations (cursor paginated) |
+| GET | `/api/v1/organizations/:orgId` | membership (`org:read`) | `404` for non-members |
+| GET | `/api/v1/organizations/:orgId/members` | `members:read` | `403` member w/o permission, `404` non-member |
+| GET | `/api/v1/admin/audit-logs` | platform `ADMIN` | Cursor paginated |
+
+### 6.1a Phase 1 endpoints
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/v1/venues?location&date&eventType&guests&category&featured&cursor&limit` | – | Published venues only; strict query validation; `limit ≤ 50`; `Cache-Control: public, max-age=30` |
+| GET | `/api/v1/venues/:slug` | – | Full detail (gallery, spaces, pricing, policy, hours, conditions, reviews) |
+| GET | `/api/v1/venues/:venueId/availability?date=YYYY-MM-DD` | – | Opening windows + anonymous busy blocks for one local day (`no-store`) |
+| POST | `/api/v1/venues/:venueId/quote` | – | Server-computed availability issues + price breakdown; creates nothing |
+| GET / PUT / DELETE | `/api/v1/me/selections[/:venueId]` | session (+ CSRF) | Maybe / My Choices |
+| POST | `/api/v1/booking-requests` | session + CSRF + verified email + `Idempotency-Key` | Re-validates availability and price; `expectedTotalMinor` only for drift detection |
+| GET | `/api/v1/booking-requests`, `/api/v1/booking-requests/:id` | session | Own requests only |
+| POST | `/api/v1/booking-requests/:id/withdraw` | session + CSRF | Own PENDING only |
+| GET | `/api/v1/organizations/:orgId/booking-requests` | `bookings:read` | Venue inbox (customer name/email included) |
+| POST | `/api/v1/organizations/:orgId/booking-requests/:id/accept` | `bookings:respond` + CSRF | One transaction: CAS → booking (exclusion constraint) → event workspace → audit |
+| POST | `/api/v1/organizations/:orgId/booking-requests/:id/decline` | `bookings:respond` + CSRF | Optional reason |
+| GET | `/api/v1/bookings` | session | Own confirmed bookings |
+| GET | `/api/v1/events`, `/api/v1/events/:id` | session | Own workspaces; planning modules reported as `NOT_AVAILABLE_YET` |
+
+### 6.1b Frontend routes (Phase 1)
+
+`/` (signed-out landing → signed-in users redirected to `/venues`), `/login`, `/register`, `/forgot-password`, `/reset-password` (token in URL fragment), `/verify-email`, `/venues` (hero, search, categories, 3D featured carousel, recommended), `/venues/[slug]` (gallery, scroll-reveal sections, sticky scheduler), `/planning` (Maybe · My Choices · Booking requested · Confirmed), `/events/[id]` (workspace), `/manage` (venue inbox), `/account`.
+
+**Visual system:** see §6.1c.
+
+### 6.1c Visual system & motion (Phase 1 review, 2026-12-18)
+
+The redesign is "Grand Hotel": editorial and photographic, with restrained gold detailing. It uses one layout and type system with three palettes (`data-theme`). The palette is server-rendered from a cookie, so there is no flash.
+
+| Mode | Ground | Surfaces / ink | Accent |
+|---|---|---|---|
+| Classic | cream `#f5efe4` | emerald `#1b3a2f` bands (featured carousel, footer, primary buttons) | champagne `#b48a4a` |
+| Dark | near-black `#11100e` | warm charcoal cards | champagne |
+| Light | white | ink-black buttons and footer | bronze |
+
+* **Type.** Cormorant Garamond for display and Inter for UI, both self-hosted with `next/font`. Eyebrows are letter-spaced small caps with a hairline rule.
+* **Layout.** The header is sticky and nearly opaque (page text must not show through the links); it elevates on scroll (CSS scroll-driven). Heroes are full-bleed photographic slideshows with a glass search panel. The category rail is sticky. Sections alternate grounds.
+* **Components:**
+  * `HeroSlideshow`: stacked crossfading frames with Ken Burns zoom, caption, progress and pause.
+  * `VenueCarousel`: 3D coverflow that glides without stopping, one card a second. `lib/conveyor.ts` gives every card the same looping path (Web Animations API; transform and opacity only), one step apart, so laps have no seam. It has no controls; each card is a link, and the cards can be dragged either way while pressed (a hold or drag never follows the link).
+  * `VenueGallery`: crossfade with thumbnails.
+  * `VenueCard`: image with a price pill and demo badge, then eyebrow, title, tagline and meta.
+  * Category tiles, the home "steps" grid and the featured mosaic.
+  * `SiteNav`: one bar on wide screens; at 1040 px and below, a menu panel that scrolls on short screens and closes on Escape, outside click and navigation. `NavLink` marks the current page.
+  * `.data-table--stack`: wide tables become one card per row when their column is too narrow (container query).
+  * `Picture`: responsive `<img>`, see security.md §5.
+* **Motion:**
+  * Buttons get a shine sweep and arrow nudge on hover.
+  * Cards get a lift, an image zoom and a shade on hover.
+  * Grids stagger in, using CSS `nth-child` delays with a scroll reveal.
+  * Page transitions use `app/template.tsx` (`.page-enter`).
+  * Images crossfade.
+  * Only `transform` and `opacity` are animated.
+* **Automatic movement (`useAutoplay`).** The home and sign-in slideshows and the gallery have a visible pause/play button (WCAG 2.2.2 Pause, Stop, Hide). The `/venues` photo header (`controls={false}`) and the featured carousel have none, by product decision (2026-12-19): the carousel holds only while hovered, pressed and held, or focused by keyboard, which is weaker than WCAG 2.2.2 asks for. Each one pauses while the tab is hidden or the region is off-screen. Interactive carousels also pause while a mouse hovers them or keyboard focus is inside them, but focusing the toggle itself does not pause them. Under `prefers-reduced-motion` they start stopped, and the featured carousel becomes a still row that people scroll. The progress bar is a CSS animation whose `animationend` advances the slide, so no timers drift and no inline styles are written. Where each one runs:
+  * featured carousel ("Spaces worth the journey");
+  * hero slideshows on `/`, `/venues` and the auth pages;
+  * the venue photo gallery.
+* **Breakpoints:** 1100, 1040 (menu), 960 and 640 px. Layout was checked in screenshots at 1440, 834 and 390 px in all three modes, with no console or CSP errors.
+* The Pinterest reference could not be opened from the build environment. The 3D layered coverflow is an interpretation of the requested 3D venue browsing. Photography is from Unsplash under the Unsplash License.
+
+### 6.1d Vendor marketplace endpoints and routes
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/v1/vendors?category&location&date&guests&tags&sort&featured&cursor&limit` | – | Published vendors only; `tags` = comma-separated `key:value` facets validated per category; `date` checked in the vendor's time zone (lead time, working days, blackouts); keyset pagination; `Cache-Control: public, max-age=30` |
+| GET | `/api/v1/vendors/categories` | – | Vendor count and a cover photo per category |
+| GET | `/api/v1/vendors/:slug` | – | Detail: gallery, options (`services[]`: slug, subtitle, capacity, features, `images[]`, own `unavailableDates`) → packages + extras + specs, reviews, availability (blackouts for the next 365 days). A `date` search keeps a vendor while at least one of its options is free that day |
+
+Frontend: `/explore` (hub: venues first, then the nine categories; 3D featured-vendor carousel; how pricing works), `/explore/[category]` (hero, category rail, GET filter form with facet chips, results, 3D carousel, category showcase — menu mosaic, vehicle/room filmstrip, portfolio wall or equipment catalogue — and all vendors; `venues` redirects to `/venues`), `/vendors/[slug]` — the vendor first: cinematic cover, name, story, badges; then **every option** as a 3D-hover card (own photo, model, seats/guests, key details, starting price) plus a side-by-side comparison table; a vendor with a **single option** shows it directly (gallery, facts, details, package selector, availability) with no selection step; about, vendor gallery, coverage, terms, reviews, sticky availability checker — `/vendors/[slug]/[option]` (option gallery with credits, name/model, key facts, features, details, package selector for that option only, its own calendar = vendor calendar + option blackouts, other options; single-option vendors redirect 308 to the profile, unknown options 404), `/vendors` → `/explore`. Styles live in `src/styles/marketplace.css` with new class names only; the venue marketplace files are untouched, and the vendor carousel (`ShowcaseCarousel`) reuses the venue carousel's behaviour and styles without modifying `VenueCarousel`.
+
+### 6.1e My Event Workspace (customer planning)
+
+**Model** (`prisma/migrations/20261222090000_event_workspace`): `workspaces` (name, type, optional location/dates/guests/budget, cover, ACTIVE/ARCHIVED, `version`) → `workspace_members` (one OWNER enforced by a partial unique index; ADMIN, EDITOR, VIEWER), `workspace_invitations` (sha256 token hash, channel ACCOUNT/PHONE/LINK, 14-day expiry, never OWNER), `workspace_items` (category, SAVED/SELECTED, source VENUE/VENDOR_OPTION/CUSTOM, stable listing/option slugs, configuration JSON, **price snapshot** with lines, `listing_state` AVAILABLE/CHANGED/UNAVAILABLE, `pending_price`, optional `booking_id`, soft delete), `schedule_entries`, `workspace_tasks` (one level of subtasks), `idea_collections`/`ideas`, `guests`, `suggestions` (+ attachments, comments, append-only `suggestion_events`), `workspace_files` (bytea), `workspace_records`, append-only `workspace_activity`, `notifications` (+ preferences). CHECK constraints guard dates, price shape (AWAITING ⇔ no total), BOOKED ⇒ booking, plus-ones 0–20, file size/MIME.
+
+**Roles** (`shared/src/catalog/workspace.ts`, enforced by `requireWorkspace(action)` on every route; non-members get 404): Owner — everything, the only one who chooses items, decides suggestions, accepts price changes and manages members. Admin — saves alternatives, manages tasks, guests, records and invitations (not admin), suggests. Editor — ideas, suggestions, comments, uploads, status of tasks assigned to them and their own subtasks. Viewer — reads. Archived workspaces are read-only (409).
+
+**Pricing:** the client never sends a listing price. Vendor options are priced with the same `estimateVendorSelection` as the marketplace estimate; venues with `loadSchedulingVenue` + `evaluateSchedule` (the venue quote). Without the needed inputs (package, date and hours) the price is *Awaiting confirmation* and is never counted. Every read of the plan re-checks the listing under a per-item advisory lock: a different price is stored as `pending_price` (CHANGED) with a PRICE_CHANGE record and an owner notification — the saved price stays until the owner accepts; a removed listing becomes UNAVAILABLE (kept, never replaced). A linked confirmed booking freezes the agreed price (BOOKED). Totals are computed on the server per currency (`summarizeBudget`).
+
+**Suggestions** work like pull requests: a proposal (ADD_ITEM, SELECT_ITEM, REMOVE_ITEM, SCHEDULE_ENTRY, TASK, BUDGET, IDEA) with a server-resolved subject and exact listed price; Pending → Approved / Declined / Changes requested (→ revised → Pending) / Withdrawn. Approval applies the proposal in the same transaction after re-pricing (`PRICE_CHANGED` if it moved), exactly as the owner was shown it — an ADD_ITEM lands saved or chosen as proposed (saved by default); it never books or pays.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET/POST | `/api/v1/workspaces` | cards (progress, preview) / create (name + type required) |
+| GET/PATCH/DELETE | `/api/v1/workspaces/:id` | versioned; delete owner-only |
+| POST | `…/:id/duplicate`, `/archive`, `/restore` | owner |
+| GET | `…/:id/overview` | dashboard in one request |
+| GET/POST | `…/:id/items`, `…/items/import-selections`; PATCH/DELETE `…/items/:itemId`; POST `…/restore`, `…/replace`, `…/accept-price` | plan + budget |
+| GET | `…/:id/budget`, `…/:id/bookings` (owner's own confirmed bookings, to link) | |
+| CRUD | `…/schedule`, `…/tasks` (+ `/tasks/suggestions`), `…/ideas`, `…/collections`, `…/guests` (+ `/import`, `/export.csv`), `…/records` | soft-delete + restore where undo is offered |
+| GET/POST/DELETE/PATCH | `…/people`, `…/invitations`, `…/members/:userId`, `…/leave` | |
+| GET/POST/PATCH | `…/suggestions`, `…/suggestions/:sid` (+ `/decision`, `/withdraw`, `/comments`) | |
+| POST/GET | `…/files` (raw body, 5 MB, own rate limit), `…/files/:fileId` | private, `nosniff`, attachment for PDFs |
+| GET/POST | `/api/v1/invitations/:token`, `/api/v1/invitations/accept` | preview is public; accept requires sign-in |
+| GET/POST/PUT | `/api/v1/me/invitations`, `/me/notifications` (+ `/:id/read`, `/read-all`), `/me/notification-preferences` | |
+
+Frontend: `/my-events` (event cards with cover, progress, chosen-item preview; archived; pending invitations), `/my-events/new` (three-step wizard with photo cards; only type and name required), `/my-events/[id]/…` — one layout (`WorkspaceShell`: cover photo identity, role, autosave indicator, edit details, duplicate/archive/delete, sticky section navigation) around nine sections; `studio/[category]` per category; `people/suggestions/[sid]` thread; `/notifications`; `/invite/[token]`. Vendor option pages get **Add to my event** (`AddToWorkspace` inside `PackageSelector`, optional prop): it sends the exact package, quantities and extras shown in the estimate and offers Choose (owner), Save for later (owner/admin), Suggest (editor) and Save photo to ideas. Venues are added from the Studio's venue finder (public venue search API) and by importing saved venues, so the protected venue pages are not modified. Styles: `src/styles/workspace.css` (`ws-` classes only), on the marketplace tokens; no inline styles (CSP). Times in the schedule are wall-clock times stored as UTC (no per-workspace time zone yet).
+
+### 6.1f My Events — one marketplace, booking periods and immediate booking (2026-12-22)
+
+**One marketplace, inside the event.** The marketplace views (`components/market/`: ExploreHome, VenuesView, VenueView, VendorCategoryView, VendorProfile, VendorOptionProfile) take a `base` link prefix (`lib/market-links.ts`). The public pages render them with no prefix; the workspace renders the same views under `/my-events/[id]/explore` (`/venues`, `/venues/[slug]`, `/[category]`, `/vendor/[slug]`, `/vendor/[slug]/[option]`), so every card, filter, carousel and profile link stays inside the event and a customer never lands on the separate Explore page. The explore layout loads the workspace and its plan through the API (membership is checked there; foreign or archived events are 404), builds a `PlanningEvent` (planned listings, My Choices / Maybe counts, totals) and provides it to the add and book components. There is no cookie or redirect any more. The workspace overview opens on the ten categories as photo cards (`CategoryCards`). While browsing, the workspace's large navigation is replaced by a small sticky `BrowseBar`: a back-arrow icon (a per-tab trail in sessionStorage returns to the exact previous URL, including filters and the scroll position), an all-categories icon, the event name, and the count and total of My Choices (information only). Adding a listing updates it in place ("In My Choices for …", with Move/Remove), with no forced navigation.
+
+**My Planning.** The main navigation's My Planning is the only place an event's plan is viewed and managed: `/planning/<event id>` (and `/planning/<event id>/<category>` to compare). `/planning` redirects to the event the person last changed something in (`lastPlannedAt` on the workspace card, from the activity log). `PlanningNavLink` opens the event being viewed. The event id is always in the address and membership is checked by the API, so plans cannot mix. Inside an event there is no My Planning tab or button; `/my-events/<id>/studio[/<category>]` redirects. Anything saved, requested or booked without an event is listed under "Not in an event" (`BookingDto.workspaceId`, `VendorBookingDto.planItemId`) and never counted. The calendar opens on the first month with a bookable day.
+
+**Availability calendar.** Venues (`GET /venues/:id/calendar`) and vendor options (`/vendors/:slug/options/:option/availability`) return per-day statuses from real data: AVAILABLE, PARTLY_BOOKED, BOOKED, CLOSED, TOO_SOON and PAST. `AvailabilityCalendar` shows them before any date is chosen (green or light = available; red or dark = booked or closed; gray = outside the booking period), highlights the selected date or range, and disables every date that cannot be booked. It reloads after a booking, after a cancellation, after a conflict, and when the tab becomes visible again. Booking is done with period cards: venues offer Morning, Lunch, Dinner and Full Day, showing only the periods the venue offers. Whole-day hires (transport, rentals, accommodation) are booked with two taps, a first and a last day, or one day alone. A summary shows what is booked, when, and the total before "Book now". Customers can cancel future bookings (`POST /bookings/venue|vendor/:id/cancel`): the slot is freed, and the plan item stays in the plan at its listed price, no longer booked.
+
+Category order is `PLAN_CATEGORIES`: Venues, Food & Catering, Transportation, Decoration & Setup, Photography & Media, Rentals & Equipment, Accommodation, Entertainment, Activities & Experiences, Other Services.
+
+**Back navigation.** The bar shows the event, the ten categories (current one marked, direct switching), "← Back to <category>" on profiles and options, All categories, Back to My Planning, My Events and Stop planning here. Listing pages store their URL (category, search, filters) and scroll position in `sessionStorage`; after Add to My Choices / Add to Maybe / booking the customer is returned there with `router.push(url, {scroll:false})`, the scroll position is restored once and a confirmation is shown on the next page only.
+
+**My Choices and Maybe** are the plan statuses `SELECTED` and `SAVED`; items move between them or are removed (owner/admin rules unchanged) and only My Choices count toward the total. **My Planning** (`/my-events/[id]/studio`) shows the real items grouped by category: photo, name, supplier, location (`workspace_items.location`), what is included (`details`), price lines, booking label, a link to the listing opened in the planning context, and a Book link that carries `?plan_item=` so the booking confirms that item in place.
+
+**Booking periods** (`shared/src/catalog/booking.ts`): Venues Morning / Lunch / Dinner / Full Day (local windows per venue, `venues.period_windows`, defaults 08–12, 12–16, 18–23, 08–23, clipped to opening hours); Food Morning / Lunch / Dinner / Full Package; Photography, Entertainment, Activities Morning / Afternoon / Evening / Full Day; Transportation, Rentals and Accommodation by whole days (1–30, vehicles never by the hour — hourly packages and extras are not offered, refused by the API and never used as a "from" price); Decoration and Other Services by date. No start/end times or 30-minute slots in the customer flow; older time-based plan schedules and bookings are still read.
+
+**Immediate booking.** `POST /api/v1/bookings/venue` and `POST /api/v1/bookings/vendor` (auth, verified email, CSRF, `Idempotency-Key`) re-check availability and re-price from the listing on the server, refuse a changed price (409 `PRICE_CHANGED`), then confirm in one transaction: a venue booking is a CONFIRMED `bookings` row whose blocked range is exactly the period window (gist exclusion `bookings_no_overlap` → 409 `SLOT_UNAVAILABLE`), plus an ACCEPTED request, the Event, and — when the owner books from an event — a My Choices item (BOOKED, with the label). A vendor booking writes `vendor_bookings` and one `vendor_booking_slots` row per day and period with a unique `(service_id, date, slot)`; a whole-day period occupies every part of the day, so overlaps fail at the database. Availability is per option, so booking one vehicle never blocks another. Public reads: `GET /venues/:id/periods?date&guests`, `GET /vendors/:slug/options/:option/availability`.
+
+**Suppliers** manage their own availability on `/manage` (venue and vendor organizations): offered periods (and venue hours), blocked dates (refused when a booking exists) and booked dates — `GET /organizations/:orgId/availability`, `PUT …/venues/:venueId/periods`, `POST/DELETE …/venues/:venueId/blocked-dates[/:date]`, `PUT …/options/:optionId/periods`, `POST/DELETE …/options/:optionId/blocked-dates[/:date]` (org-scoped, `venues:read` / `venues:write`, audited). The legacy request inbox stays for older requests.
+
+Migrations (additive only): `20261222111930_booking_periods_instant`, `20261222115000_booked_item_vendor_booking`.
+
+### 6.2 Planned endpoint groups
+
+`/venues`, `/venues/:id/spaces`, `/spaces/:id/availability?start&end`, `/spaces/:id/quotes`, `/selections`, `/booking-requests`, `/bookings`, `/events`, `/events/:id/checklist`, `/events/:id/guests`, `/events/:id/floor-plans`, `/vendors`, `/quote-requests`, `/payments`, `/webhooks/payments/:provider`, `/conversations`, `/notifications`, `/organizations/:orgId/employees`, `/uploads`.
+
+---
+
+## 7. Authentication
+
+* **Credentials:** email + password. Password 12–128 chars (upper bound prevents hashing DoS). Hash: argon2id (m=19 MiB, t=2, p=1).
+* **Sessions:** 256-bit random opaque token in `sid` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/`). Only the SHA-256 hash is stored. Absolute lifetime `SESSION_TTL_HOURS`, idle timeout `SESSION_IDLE_TIMEOUT_MINUTES`; `last_used_at` is written at most every 5 minutes (write amplification control). A new session is created on every login (no fixation). Password reset revokes all sessions.
+* **CSRF:** per-session synchronizer token. Its hash is stored on the session; the raw value is returned at login and in a readable `csrf_token` cookie. Unsafe requests authenticated by cookie must send `X-CSRF-Token`; compared in constant time. Plus Origin allowlist check and JSON content-type requirement.
+* **Email verification / password reset:** single-use, hashed, expiring tokens (`user_tokens`). Forgot-password and register responses are identical whether or not the account exists.
+* **Brute force:** per-IP rate limit on auth routes + per-account lockout (`LOGIN_MAX_FAILED_ATTEMPTS` within lockout window → locked for `LOGIN_LOCKOUT_MINUTES`). Failed logins against unknown emails still run a dummy argon2 verification (timing equalization).
+* **MFA readiness:** `users.mfa_enabled` exists; session model supports a future `mfa_verified_at` step-up. TOTP/WebAuthn **[PLANNED]**.
+
+## 8. Authorization
+
+Two layers, both enforced **only on the server**:
+
+1. **Platform role** (`users.platform_role`): `USER`, `ADMIN`. `requirePlatformRole('ADMIN')`.
+2. **Organization role** (`memberships.role`): `OWNER`, `MANAGER`, `STAFF`, mapped to permissions in `shared/src/authz/permissions.ts` (e.g. `org:read`, `org:update`, `members:read`, `members:manage`, planned `venues:write`, `bookings:respond`, `finance:read`). `requireOrgPermission(permission)` loads the caller's membership for `:orgId` in one indexed query.
+
+Object-level rule: a resource is fetched **with** its tenant/owner predicate (`WHERE id = $1 AND organization_id = $2`), never fetched and then compared. Non-members receive `404` (no existence oracle); members lacking a permission receive `403`. The frontend may use the shared permission matrix only to hide UI — it is never a security boundary.
+
+## 9. Integrations [PLANNED]
+
+| Integration | Pattern |
+|---|---|
+| Payments | `PaymentProvider` interface (`createIntent`, `verifyWebhook`, `refund`). Webhooks: raw-body signature verification, provider event id uniqueness, idempotent state transitions, ledger entries in same transaction. Amounts always taken from server-side records. |
+| Email | `Mailer` interface (implemented). Production adapter sends via provider API; sending happens from outbox worker. |
+| Object storage | Presigned PUT to quarantine bucket → scan job (ClamAV + magic-byte MIME check + re-encode images) → promote to private bucket → derivatives served via CDN with signed URLs where private. |
+| Maps/geocoding | Server-side calls only, allowlisted hosts (SSRF control), cached. |
+
+## 10. Data flow examples
+
+**Login:** `POST /auth/login` → validate (shared Zod) → rate-limit → find user by normalized email → lockout check → argon2 verify → create session (token+csrf hashes) → audit `auth.login.succeeded` → set cookies → `200 {user, csrfToken}`.
+
+**Booking confirmation (planned):** owner `POST /booking-requests/:id/accept` → `requireOrgPermission('bookings:respond')` scoped to request's venue org → transaction (lock request, re-validate quote, insert CONFIRMED reservation [exclusion constraint], create Booking, Event workspace, Checklist from template, OutboxEvent `booking.confirmed`) → commit → worker sends notifications.
+
+## 11. Development conventions
+
+* TDD is mandatory — see `tdd.md`. No feature merges without its tests.
+* All request/response shapes live in `shared/src/schemas`; never duplicate them.
+* Routes are thin; services own logic; pure functions get unit tests; DB behavior gets integration tests against real PostgreSQL (no mocking the database for integration).
+* Errors: throw `AppError` subclasses; never `res.status(500)` ad hoc. Never leak stack traces or DB messages.
+* Logging: structured, with `requestId`; never log secrets, tokens, passwords, full card data, or raw PII beyond IDs.
+* Migrations: forward-only, reviewed SQL, generated via `prisma migrate dev`; production uses `prisma migrate deploy`.
+* Configuration: only via validated env (`backend/src/config/env.ts`); the process exits on invalid config.
+* Formatting/linting: ESLint flat config; `npm run verify` must pass before merge.

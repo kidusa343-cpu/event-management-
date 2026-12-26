@@ -1,0 +1,192 @@
+/**
+ * Server-side API access for Server Components. Calls the Express API directly over the
+ * internal URL, forwarding only the session cookie, and validates every response against
+ * the shared contracts. Never import this from a Client Component.
+ */
+import { cookies } from 'next/headers';
+import {
+  COOKIES,
+  ROUTES,
+  apiPath,
+  bookingRequestSchema,
+  supplierAvailabilitySchema,
+  bookingSchema,
+  vendorBookingSchema,
+  dataEnvelope,
+  eventWorkspaceSchema,
+  organizationSchema,
+  pageEnvelope,
+  publicUserSchema,
+  selectionSchema,
+  vendorCategoryOverviewSchema,
+  vendorDetailSchema,
+  vendorSummarySchema,
+  venueDetailSchema,
+  activitySchema,
+  guestListSchema,
+  ideaSchema,
+  collectionSchema,
+  invitationPreviewSchema,
+  myInvitationSchema,
+  notificationListSchema,
+  notificationPreferencesSchema,
+  peopleSchema,
+  planSchema,
+  scheduleEntrySchema,
+  suggestionDetailSchema,
+  suggestionSchema,
+  taskSchema,
+  workspaceCardSchema,
+  workspaceOverviewSchema,
+  workspaceRecordSchema,
+  workspaceSchema,
+  venueSummarySchema,
+  type PublicUser,
+  type VendorCategory,
+  type VendorSort,
+} from '@event-platform/shared';
+import { z } from 'zod';
+
+const API = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
+
+export class ServerApiError extends Error {
+  override readonly name = 'ServerApiError';
+  constructor(readonly status: number) {
+    super(`API request failed with status ${status}`);
+  }
+}
+
+async function get<T extends z.ZodType>(path: string, schema: T, { auth = true } = {}): Promise<z.output<T>> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (auth) {
+    const sid = (await cookies()).get(COOKIES.session)?.value;
+    if (sid) headers['Cookie'] = `${COOKIES.session}=${encodeURIComponent(sid)}`;
+  }
+  const response = await fetch(`${API}${apiPath(path)}`, { headers, cache: 'no-store' });
+  if (!response.ok) throw new ServerApiError(response.status);
+  const parsed = schema.safeParse(await response.json());
+  if (!parsed.success) throw new ServerApiError(502);
+  return parsed.data;
+}
+
+const data = <T extends z.ZodType>(schema: T) => dataEnvelope(schema).transform((e) => (e as { data: z.output<T> }).data);
+
+/** Current user, or null when signed out (401). */
+export async function getCurrentUser(): Promise<PublicUser | null> {
+  try {
+    return await get(ROUTES.auth.me, data(publicUserSchema));
+  } catch (error) {
+    if (error instanceof ServerApiError && error.status === 401) return null;
+    throw error;
+  }
+}
+
+export type VenueQuery = Partial<Record<'location' | 'date' | 'eventType' | 'guests' | 'category' | 'featured' | 'cursor' | 'limit', string>>;
+
+export async function searchVenues(query: VenueQuery) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v) params.set(k, v);
+  const qs = params.toString();
+  return get(`${ROUTES.venues.collection}${qs ? `?${qs}` : ''}`, pageEnvelope(venueSummarySchema), { auth: false });
+}
+
+/** Venue by slug, or null when it does not exist / is not published. */
+export async function getVenue(slug: string) {
+  try {
+    return await get(ROUTES.venues.bySlug(slug), data(venueDetailSchema), { auth: false });
+  } catch (error) {
+    if (error instanceof ServerApiError && (error.status === 404 || error.status === 400)) return null;
+    throw error;
+  }
+}
+
+export interface VendorQuery {
+  category?: VendorCategory;
+  location?: string | undefined;
+  date?: string | undefined;
+  guests?: string | undefined;
+  tags?: readonly string[] | undefined;
+  sort?: VendorSort | undefined;
+  featured?: 'true';
+  cursor?: string;
+  limit?: string;
+}
+
+export async function searchVendors(query: VendorQuery) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    const value = Array.isArray(v) ? v.join(',') : (v as string | undefined);
+    if (value) params.set(k, value);
+  }
+  const qs = params.toString();
+  return get(`${ROUTES.vendors.collection}${qs ? `?${qs}` : ''}`, pageEnvelope(vendorSummarySchema), { auth: false });
+}
+
+/** Vendor by slug, or null when it does not exist / is not published. */
+export async function getVendor(slug: string) {
+  try {
+    return await get(ROUTES.vendors.bySlug(slug), data(vendorDetailSchema), { auth: false });
+  } catch (error) {
+    if (error instanceof ServerApiError && (error.status === 404 || error.status === 400)) return null;
+    throw error;
+  }
+}
+
+export const getVendorCategories = () => get(ROUTES.vendors.categories, data(z.array(vendorCategoryOverviewSchema)), { auth: false });
+
+export const getSelections = () => get(ROUTES.selections.collection, data(z.array(selectionSchema)));
+export const getBookingRequests = () => get(ROUTES.bookingRequests.collection, data(z.array(bookingRequestSchema)));
+export const getBookings = () => get(ROUTES.bookings.collection, data(z.array(bookingSchema)));
+export const getVendorBookings = () => get(ROUTES.instantBookings.vendorMine, data(z.array(vendorBookingSchema)));
+export const getEvents = () => get(ROUTES.events.collection, data(z.array(eventWorkspaceSchema)));
+export const getOrganizations = async () => (await get(`${ROUTES.organizations.collection}?limit=100`, pageEnvelope(organizationSchema))).data;
+export const getSupplierAvailability = (orgId: string) => get(ROUTES.supplier.availability(orgId), data(z.array(supplierAvailabilitySchema)));
+export const getOrgBookingRequests = (orgId: string) => get(ROUTES.manage.bookingRequests(orgId), data(z.array(bookingRequestSchema)));
+
+export async function getEvent(id: string) {
+  try {
+    return await get(ROUTES.events.item(id), data(eventWorkspaceSchema));
+  } catch (error) {
+    if (error instanceof ServerApiError && (error.status === 404 || error.status === 400)) return null;
+    throw error;
+  }
+}
+
+// ── My Event Workspace ─────────────────────────────────────────────────────────────────────
+
+const W = ROUTES.workspaces;
+
+/** null when the workspace does not exist or the person is not a member (the API answers 404). */
+async function orNull<T>(load: () => Promise<T>): Promise<T | null> {
+  try {
+    return await load();
+  } catch (error) {
+    if (error instanceof ServerApiError && (error.status === 404 || error.status === 400)) return null;
+    throw error;
+  }
+}
+
+export const getWorkspaces = (status: 'ACTIVE' | 'ARCHIVED' = 'ACTIVE') => get(`${W.collection}?status=${status}`, data(z.array(workspaceCardSchema)));
+export const getWorkspace = (id: string) => orNull(() => get(W.item(id), data(workspaceSchema)));
+export const getWorkspaceOverview = (id: string) => get(W.overview(id), data(workspaceOverviewSchema));
+export const getPlan = (id: string) => get(W.items(id), data(planSchema));
+export const getSchedule = (id: string) => get(W.schedule(id), data(z.array(scheduleEntrySchema)));
+export const getTasks = (id: string) => get(W.tasks(id), data(z.array(taskSchema)));
+export const getTaskSuggestions = (id: string) =>
+  get(W.taskSuggestions(id), data(z.array(z.object({ key: z.string(), title: z.string(), daysBefore: z.number(), category: z.string().optional(), dueDate: z.string().nullable() }))));
+export const getIdeas = (id: string) => get(W.ideas(id), data(z.object({ ideas: z.array(ideaSchema), collections: z.array(collectionSchema) })));
+export const getGuests = (id: string) => get(W.guests(id), data(guestListSchema));
+export const getPeople = (id: string) => get(W.people(id), data(peopleSchema));
+export const getSuggestions = (id: string) => get(W.suggestions(id), data(z.array(suggestionSchema)));
+export const getSuggestion = (id: string, sid: string) => orNull(() => get(W.suggestion(id, sid), data(suggestionDetailSchema)));
+export const getRecords = (id: string) => get(W.records(id), data(z.array(workspaceRecordSchema)));
+export const getActivity = (id: string) => get(W.activity(id), data(z.array(activitySchema)));
+export const getWorkspaceBookings = (id: string) =>
+  get(
+    W.bookings(id),
+    data(z.array(z.object({ id: z.string(), venueId: z.string(), venueName: z.string(), startsAt: z.string(), endsAt: z.string(), totalMinor: z.number(), currency: z.string() }))),
+  );
+export const getMyInvitations = () => get(ROUTES.invitations.mine, data(z.array(myInvitationSchema)));
+export const getNotifications = () => get(ROUTES.notifications.collection, data(notificationListSchema));
+export const getNotificationPreferences = () => get(ROUTES.notifications.preferences, data(notificationPreferencesSchema));
+export const getInvitationPreview = (token: string) => orNull(() => get(ROUTES.invitations.preview(token), data(invitationPreviewSchema), { auth: false }));

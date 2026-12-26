@@ -1,0 +1,1448 @@
+// Initial foundation schema: identity, sessions, tenancy and audit.
+// Business modules (venues, reservations, bookings, payments, ...) are added test-first
+// in later migrations — see design.md §5.2.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  runtime             = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PlatformRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum UserTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum OrganizationKind {
+  VENUE_OPERATOR
+  VENDOR
+  EVENT_PLANNER
+}
+
+enum OrgRole {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+model User {
+  id               String       @id @default(uuid()) @db.Uuid
+  /// Always stored lower-cased (CHECK constraint in migration).
+  email            String       @unique @db.VarChar(254)
+  displayName      String       @map("display_name") @db.VarChar(100)
+  passwordHash     String       @map("password_hash")
+  emailVerifiedAt  DateTime?    @map("email_verified_at") @db.Timestamptz(3)
+  platformRole     PlatformRole @default(USER) @map("platform_role")
+  status           UserStatus   @default(ACTIVE)
+  failedLoginCount Int          @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?    @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt      DateTime?    @map("last_login_at") @db.Timestamptz(3)
+  /// MFA readiness: enrollment flows are planned (security.md §1).
+  mfaEnabled       Boolean      @default(false) @map("mfa_enabled")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions        Session[]
+  tokens          UserToken[]
+  memberships     Membership[]
+  selections      Selection[]
+  bookingRequests BookingRequest[] @relation("CustomerRequests")
+  respondedTo     BookingRequest[] @relation("RespondedRequests")
+  bookings        Booking[]
+  events          Event[]
+
+  ownedWorkspaces      Workspace[]              @relation("WorkspaceOwner")
+  workspaceMemberships WorkspaceMember[]
+  invitationsReceived  WorkspaceInvitation[]    @relation("InvitationInvitee")
+  invitationsSent      WorkspaceInvitation[]    @relation("InvitationInviter")
+  invitationsAccepted  WorkspaceInvitation[]    @relation("InvitationAcceptor")
+  planItemsAdded       PlanItem[]               @relation("PlanItemAdder")
+  scheduleCreated      ScheduleEntry[]          @relation("ScheduleCreator")
+  tasksAssigned        WorkspaceTask[]          @relation("TaskAssignee")
+  tasksCreated         WorkspaceTask[]          @relation("TaskCreator")
+  ideas                Idea[]                   @relation("IdeaAuthor")
+  suggestionsAuthored  Suggestion[]             @relation("SuggestionAuthor")
+  suggestionsDecided   Suggestion[]             @relation("SuggestionDecider")
+  suggestionComments   SuggestionComment[]      @relation("SuggestionCommenter")
+  suggestionEvents     SuggestionEvent[]        @relation("SuggestionActor")
+  filesUploaded        WorkspaceFile[]          @relation("FileUploader")
+  recordsCreated       WorkspaceRecord[]        @relation("RecordCreator")
+  workspaceActivity    WorkspaceActivity[]      @relation("ActivityActor")
+  notifications        Notification[]
+  notificationPrefs    NotificationPreference[]
+  vendorBookings       VendorBooking[]          @relation("VendorBookings")
+
+  @@map("users")
+}
+
+model Session {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  /// SHA-256 hex of the opaque session token. The raw token is never stored.
+  tokenHash     String    @unique @map("token_hash") @db.Char(64)
+  csrfTokenHash String    @map("csrf_token_hash") @db.Char(64)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt    DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  ipAddress     String?   @map("ip_address") @db.VarChar(64)
+  userAgent     String?   @map("user_agent") @db.VarChar(512)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model UserToken {
+  id         String        @id @default(uuid()) @db.Uuid
+  userId     String        @map("user_id") @db.Uuid
+  type       UserTokenType
+  tokenHash  String        @unique @map("token_hash") @db.Char(64)
+  expiresAt  DateTime      @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime?     @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("user_tokens")
+}
+
+model Organization {
+  id        String           @id @default(uuid()) @db.Uuid
+  name      String           @db.VarChar(120)
+  slug      String           @unique @db.VarChar(160)
+  kind      OrganizationKind
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships Membership[]
+  venues      Venue[]
+  vendors     Vendor[]
+
+  @@map("organizations")
+}
+
+model Membership {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  role           OrgRole
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId, createdAt])
+  @@map("memberships")
+}
+
+/// Append-only (UPDATE/DELETE blocked by trigger in migration). Deliberately no foreign keys:
+/// audit history must survive deletion of the users/organizations it mentions.
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  action         String   @db.VarChar(100)
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  targetType     String?  @map("target_type") @db.VarChar(60)
+  targetId       String?  @map("target_id") @db.VarChar(64)
+  metadata       Json?
+  ipAddress      String?  @map("ip_address") @db.VarChar(64)
+  requestId      String?  @map("request_id") @db.VarChar(128)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 1: venue marketplace, scheduling and booking
+// ---------------------------------------------------------------------------
+
+enum VenueCategory {
+  BALLROOM
+  ROOFTOP
+  TERRACE
+  GARDEN
+  VILLA
+  HOTEL
+  RESTAURANT
+  LOFT
+  WATERFRONT
+}
+
+enum VenueSetting {
+  INDOOR
+  OUTDOOR
+  INDOOR_OUTDOOR
+}
+
+enum SpaceSetting {
+  INDOOR
+  OUTDOOR
+}
+
+enum VenueStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum EventType {
+  WEDDING
+  CORPORATE
+  BIRTHDAY
+  GALA
+  CONFERENCE
+  PRIVATE_DINNER
+  PRODUCT_LAUNCH
+  CELEBRATION
+}
+
+enum FeeKind {
+  FIXED
+  PERCENT
+}
+
+enum SelectionList {
+  MAYBE
+  MY_CHOICES
+}
+
+enum BookingRequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+/// Simple booking periods (shared catalog/booking.ts). No start/end times are chosen by customers.
+enum BookingPeriod {
+  MORNING
+  LUNCH
+  AFTERNOON
+  DINNER
+  EVENING
+  FULL_DAY
+  FULL_PACKAGE
+}
+
+enum EventStatus {
+  PLANNING
+  ARCHIVED
+}
+
+model Venue {
+  id                  String        @id @default(uuid()) @db.Uuid
+  organizationId      String        @map("organization_id") @db.Uuid
+  slug                String        @unique @db.VarChar(160)
+  name                String        @db.VarChar(160)
+  tagline             String        @db.VarChar(240)
+  description         String
+  category            VenueCategory
+  setting             VenueSetting
+  status              VenueStatus   @default(DRAFT)
+  /// Demonstration listing: photos are real, availability/pricing are simulated, not verified with a venue.
+  isDemo              Boolean       @default(false) @map("is_demo")
+  featured            Boolean       @default(false)
+  address             String        @db.VarChar(240)
+  city                String        @db.VarChar(100)
+  region              String        @db.VarChar(100)
+  country             String        @db.VarChar(100)
+  timezone            String        @db.VarChar(64)
+  currency            String        @db.Char(3)
+  hourlyRateMinor     Int           @map("hourly_rate_minor")
+  taxBasisPoints      Int           @default(0) @map("tax_basis_points")
+  depositBasisPoints  Int           @default(3000) @map("deposit_basis_points")
+  maxCapacity         Int           @map("max_capacity")
+  eventTypes          EventType[]   @map("event_types")
+  facilities          String[]
+  accessibility       String[]
+  parkingAvailable    Boolean       @default(false) @map("parking_available")
+  parkingSpaces       Int?          @map("parking_spaces")
+  parkingDetails      String        @default("") @map("parking_details")
+  bookingConditions   String[]      @map("booking_conditions")
+  cancellationPolicy  String        @default("") @map("cancellation_policy")
+  slotStepMinutes     Int           @default(30) @map("slot_step_minutes")
+  minDurationMinutes  Int           @default(120) @map("min_duration_minutes")
+  maxDurationMinutes  Int           @default(720) @map("max_duration_minutes")
+  leadTimeMinutes     Int           @default(2880) @map("lead_time_minutes")
+  horizonDays         Int           @default(540) @map("horizon_days")
+  bufferBeforeMinutes Int           @default(60) @map("buffer_before_minutes")
+  bufferAfterMinutes  Int           @default(60) @map("buffer_after_minutes")
+  /// The venue's own period windows { MORNING: [startMinute, endMinute] | null, … }; null = platform defaults.
+  periodWindows       Json?         @map("period_windows")
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  images          VenueImage[]
+  spaces          VenueSpace[]
+  pricingRules    VenuePricingRule[]
+  fees            VenueFee[]
+  openingHours    VenueOpeningHour[]
+  blackouts       VenueBlackout[]
+  reviews         VenueReview[]
+  selections      Selection[]
+  bookingRequests BookingRequest[]
+  bookings        Booking[]
+  events          Event[]
+  planItems       PlanItem[]
+
+  @@index([status, featured])
+  @@index([status, category])
+  @@index([status, city])
+  @@index([organizationId])
+  @@map("venues")
+}
+
+model VenueImage {
+  id       String  @id @default(uuid()) @db.Uuid
+  venueId  String  @map("venue_id") @db.Uuid
+  url      String  @db.VarChar(500)
+  alt      String  @db.VarChar(240)
+  credit   String? @db.VarChar(240)
+  position Int
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@unique([venueId, position])
+  @@map("venue_images")
+}
+
+model VenueSpace {
+  id                String       @id @default(uuid()) @db.Uuid
+  venueId           String       @map("venue_id") @db.Uuid
+  name              String       @db.VarChar(120)
+  setting           SpaceSetting
+  areaSqm           Decimal      @map("area_sqm") @db.Decimal(8, 1)
+  lengthM           Decimal?     @map("length_m") @db.Decimal(6, 1)
+  widthM            Decimal?     @map("width_m") @db.Decimal(6, 1)
+  ceilingHeightM    Decimal?     @map("ceiling_height_m") @db.Decimal(5, 1)
+  capacityStanding  Int?         @map("capacity_standing")
+  capacityBanquet   Int?         @map("capacity_banquet")
+  capacityTheatre   Int?         @map("capacity_theatre")
+  capacityClassroom Int?         @map("capacity_classroom")
+  capacityCocktail  Int?         @map("capacity_cocktail")
+  position          Int
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@index([venueId])
+  @@map("venue_spaces")
+}
+
+model VenuePricingRule {
+  id              String @id @default(uuid()) @db.Uuid
+  venueId         String @map("venue_id") @db.Uuid
+  label           String @db.VarChar(120)
+  daysOfWeek      Int[]  @map("days_of_week")
+  startMinute     Int    @map("start_minute")
+  endMinute       Int    @map("end_minute")
+  rateBasisPoints Int    @map("rate_basis_points")
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@index([venueId])
+  @@map("venue_pricing_rules")
+}
+
+model VenueFee {
+  id          String  @id @default(uuid()) @db.Uuid
+  venueId     String  @map("venue_id") @db.Uuid
+  label       String  @db.VarChar(120)
+  kind        FeeKind
+  amountMinor Int?    @map("amount_minor")
+  basisPoints Int?    @map("basis_points")
+  position    Int
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@index([venueId])
+  @@map("venue_fees")
+}
+
+model VenueOpeningHour {
+  id          String @id @default(uuid()) @db.Uuid
+  venueId     String @map("venue_id") @db.Uuid
+  dayOfWeek   Int    @map("day_of_week")
+  openMinute  Int    @map("open_minute")
+  closeMinute Int    @map("close_minute")
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@index([venueId, dayOfWeek])
+  @@map("venue_opening_hours")
+}
+
+model VenueBlackout {
+  id       String   @id @default(uuid()) @db.Uuid
+  venueId  String   @map("venue_id") @db.Uuid
+  startsAt DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt   DateTime @map("ends_at") @db.Timestamptz(3)
+  reason   String   @db.VarChar(240)
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@index([venueId, startsAt])
+  @@map("venue_blackouts")
+}
+
+model VenueReview {
+  id         String     @id @default(uuid()) @db.Uuid
+  venueId    String     @map("venue_id") @db.Uuid
+  authorName String     @map("author_name") @db.VarChar(100)
+  rating     Int
+  title      String     @db.VarChar(160)
+  body       String
+  eventType  EventType? @map("event_type")
+  /// Seeded demonstration review (not from a verified booking).
+  isDemo     Boolean    @default(false) @map("is_demo")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@index([venueId, createdAt])
+  @@map("venue_reviews")
+}
+
+/// Saved venue ("Maybe" or "My Choices"). Never holds inventory.
+model Selection {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  venueId   String        @map("venue_id") @db.Uuid
+  list      SelectionList
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, venueId])
+  @@index([userId, list])
+  @@map("selections")
+}
+
+/// Customer request. Does NOT hold inventory; only a confirmed Booking does.
+model BookingRequest {
+  id             String               @id @default(uuid()) @db.Uuid
+  venueId        String               @map("venue_id") @db.Uuid
+  customerId     String               @map("customer_id") @db.Uuid
+  status         BookingRequestStatus @default(PENDING)
+  startsAt       DateTime             @map("starts_at") @db.Timestamptz(3)
+  endsAt         DateTime             @map("ends_at") @db.Timestamptz(3)
+  timezone       String               @db.VarChar(64)
+  guestCount     Int                  @map("guest_count")
+  eventType      EventType            @map("event_type")
+  /// Set for period bookings (immediate); null for older custom-time requests.
+  period         BookingPeriod?
+  notes          String?
+  currency       String               @db.Char(3)
+  totalMinor     Int                  @map("total_minor")
+  depositMinor   Int                  @map("deposit_minor")
+  /// Server-computed quote snapshot at request time.
+  quote          Json
+  idempotencyKey String               @map("idempotency_key") @db.VarChar(128)
+  requestHash    String               @map("request_hash") @db.Char(64)
+  respondedAt    DateTime?            @map("responded_at") @db.Timestamptz(3)
+  respondedById  String?              @map("responded_by_id") @db.Uuid
+  declineReason  String?              @map("decline_reason") @db.VarChar(500)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  venue       Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  customer    User     @relation("CustomerRequests", fields: [customerId], references: [id], onDelete: Cascade)
+  respondedBy User?    @relation("RespondedRequests", fields: [respondedById], references: [id], onDelete: SetNull)
+  booking     Booking?
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, createdAt])
+  @@index([venueId, status, startsAt])
+  @@map("booking_requests")
+}
+
+/// Confirmed reservation. Overlap of CONFIRMED block periods per venue is impossible
+/// (EXCLUDE USING gist constraint in migration).
+model Booking {
+  id               String         @id @default(uuid()) @db.Uuid
+  bookingRequestId String         @unique @map("booking_request_id") @db.Uuid
+  venueId          String         @map("venue_id") @db.Uuid
+  customerId       String         @map("customer_id") @db.Uuid
+  status           BookingStatus  @default(CONFIRMED)
+  period           BookingPeriod?
+  startsAt         DateTime       @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime       @map("ends_at") @db.Timestamptz(3)
+  /// Event period expanded by setup/cleanup buffers; this is what blocks the venue.
+  blockStartsAt    DateTime       @map("block_starts_at") @db.Timestamptz(3)
+  blockEndsAt      DateTime       @map("block_ends_at") @db.Timestamptz(3)
+  currency         String         @db.Char(3)
+  totalMinor       Int            @map("total_minor")
+  depositMinor     Int            @map("deposit_minor")
+  confirmedAt      DateTime       @default(now()) @map("confirmed_at") @db.Timestamptz(3)
+  cancelledAt      DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+
+  bookingRequest BookingRequest    @relation(fields: [bookingRequestId], references: [id], onDelete: Restrict)
+  venue          Venue             @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  customer       User              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  event          Event?
+  planItems      PlanItem[]
+  records        WorkspaceRecord[]
+
+  @@index([customerId, startsAt])
+  @@index([venueId, blockStartsAt])
+  @@map("bookings")
+}
+
+/// Event workspace, created automatically and atomically when a booking is confirmed.
+model Event {
+  id         String      @id @default(uuid()) @db.Uuid
+  bookingId  String      @unique @map("booking_id") @db.Uuid
+  ownerId    String      @map("owner_id") @db.Uuid
+  venueId    String      @map("venue_id") @db.Uuid
+  title      String      @db.VarChar(200)
+  status     EventStatus @default(PLANNING)
+  eventType  EventType   @map("event_type")
+  startsAt   DateTime    @map("starts_at") @db.Timestamptz(3)
+  endsAt     DateTime    @map("ends_at") @db.Timestamptz(3)
+  timezone   String      @db.VarChar(64)
+  guestCount Int         @map("guest_count")
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  owner   User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  venue   Venue   @relation(fields: [venueId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId, startsAt])
+  @@map("events")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Vendor marketplace (EXP / VND-03). A vendor belongs to a VENDOR organization, offers services,
+// and each service has priced packages and optional extras. Discovery is public and read-only;
+// vendor self-service (VND-01/02) will write to these same tables.
+// ---------------------------------------------------------------------------------------------
+
+enum VendorCategory {
+  FOOD_CATERING
+  TRANSPORTATION
+  DECORATION_SETUP
+  PHOTOGRAPHY_MEDIA
+  RENTALS_EQUIPMENT
+  ACCOMMODATION
+  ENTERTAINMENT
+  ACTIVITIES_EXPERIENCES
+  OTHER_SERVICES
+}
+
+enum VendorStatus {
+  DRAFT
+  PUBLISHED
+  SUSPENDED
+}
+
+/// Granted by the platform after document checks. Demo listings are always UNVERIFIED.
+enum VendorVerification {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+}
+
+enum ServicePricingModel {
+  GUEST_TIERS
+  VEHICLE_HIRE
+  PACKAGE_TIERS
+  ITEM_RENTAL
+  TIME_BASED
+  ROOM_NIGHTS
+  PER_PERSON
+}
+
+enum PriceUnit {
+  PER_EVENT
+  PER_PERSON
+  PER_HOUR
+  PER_DAY
+  PER_ITEM
+  PER_ITEM_PER_DAY
+  PER_TRIP
+  PER_ROOM_PER_NIGHT
+}
+
+model Vendor {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  slug               String             @unique @db.VarChar(160)
+  name               String             @db.VarChar(160)
+  tagline            String             @db.VarChar(240)
+  description        String
+  category           VendorCategory
+  status             VendorStatus       @default(DRAFT)
+  verification       VendorVerification @default(UNVERIFIED)
+  verifiedAt         DateTime?          @map("verified_at") @db.Timestamptz(3)
+  /// Demonstration listing: photos are real, the business, prices, reviews and availability are simulated.
+  isDemo             Boolean            @default(false) @map("is_demo")
+  featured           Boolean            @default(false)
+  city               String             @db.VarChar(100)
+  region             String             @db.VarChar(100)
+  country            String             @db.VarChar(100)
+  timezone           String             @db.VarChar(64)
+  currency           String             @db.Char(3)
+  /// Cities and regions the vendor travels to.
+  serviceAreas       String[]           @map("service_areas")
+  /// Category filter tags, `key:value` (see shared VENDOR_CATEGORY_INFO).
+  tags               String[]
+  features           String[]
+  policies           String[]
+  cancellationPolicy String             @default("") @map("cancellation_policy")
+  /// Largest group served (guests or passengers); null when capacity does not apply.
+  maxCapacity        Int?               @map("max_capacity")
+  /// 0 = Sunday … 6 = Saturday, vendor-local.
+  workingDays        Int[]              @map("working_days")
+  leadTimeDays       Int                @default(7) @map("lead_time_days")
+  /// Denormalised from packages and reviews by refreshVendorStats(); used for sorting and cards.
+  startingPriceMinor Int?               @map("starting_price_minor")
+  startingPriceUnit  PriceUnit?         @map("starting_price_unit")
+  ratingAverage      Float?             @map("rating_average")
+  reviewCount        Int                @default(0) @map("review_count")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  images       VendorImage[]
+  services     VendorService[]
+  reviews      VendorReview[]
+  blackouts    VendorBlackout[]
+  planItems    PlanItem[]
+  bookings     VendorBooking[]
+
+  @@index([status, category, featured])
+  @@index([organizationId])
+  @@map("vendors")
+}
+
+model VendorImage {
+  id       String  @id @default(uuid()) @db.Uuid
+  vendorId String  @map("vendor_id") @db.Uuid
+  url      String  @db.VarChar(500)
+  alt      String  @db.VarChar(240)
+  credit   String? @db.VarChar(240)
+  position Int
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, position])
+  @@map("vendor_images")
+}
+
+/// One option a vendor offers: a vehicle, a menu, a decoration package, a room type, an equipment item…
+model VendorService {
+  id           String              @id @default(uuid()) @db.Uuid
+  vendorId     String              @map("vendor_id") @db.Uuid
+  /// URL slug, unique within the vendor (/vendors/:vendor/:option).
+  slug         String              @db.VarChar(80)
+  name         String              @db.VarChar(160)
+  /// Model, edition or short qualifier; empty when none.
+  subtitle     String              @default("") @db.VarChar(160)
+  description  String
+  pricingModel ServicePricingModel @map("pricing_model")
+  /// Seats, guests or people served at most; null when it does not apply. CHECK capacity > 0.
+  capacity     Int?
+  features     String[]            @default([])
+  /// [{ label, value }] — category-specific details (vehicle seats, menu courses, coverage hours…).
+  specs        Json                @default("[]")
+  position     Int
+  /// Periods this option is offered in (period categories); empty = every period of its category.
+  periods      BookingPeriod[]     @default([])
+
+  vendor    Vendor                  @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  images    VendorServiceImage[]
+  blackouts VendorServiceBlackout[]
+  packages  VendorPackage[]
+  extras    VendorExtra[]
+  bookings  VendorBooking[]
+  slots     VendorBookingSlot[]
+
+  @@unique([vendorId, position])
+  @@unique([vendorId, slug])
+  @@map("vendor_services")
+}
+
+model VendorServiceImage {
+  id        String  @id @default(uuid()) @db.Uuid
+  serviceId String  @map("service_id") @db.Uuid
+  url       String  @db.VarChar(500)
+  alt       String  @db.VarChar(240)
+  credit    String? @db.VarChar(240)
+  position  Int
+
+  service VendorService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, position])
+  @@map("vendor_service_images")
+}
+
+/// A date one option alone is taken (e.g. one vehicle is out on another job).
+model VendorServiceBlackout {
+  id        String   @id @default(uuid()) @db.Uuid
+  serviceId String   @map("service_id") @db.Uuid
+  date      DateTime @db.Date
+  reason    String   @default("") @db.VarChar(160)
+
+  service VendorService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, date])
+  @@map("vendor_service_blackouts")
+}
+
+model VendorPackage {
+  id          String    @id @default(uuid()) @db.Uuid
+  serviceId   String    @map("service_id") @db.Uuid
+  name        String    @db.VarChar(160)
+  description String    @default("")
+  priceMinor  Int       @map("price_minor")
+  unit        PriceUnit
+  /// Guests or passengers the package is sized for.
+  capacity    Int?
+  minQuantity Int       @default(1) @map("min_quantity")
+  maxQuantity Int?      @map("max_quantity")
+  includes    String[]
+  position    Int
+
+  service VendorService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, position])
+  @@map("vendor_packages")
+}
+
+model VendorExtra {
+  id          String    @id @default(uuid()) @db.Uuid
+  serviceId   String    @map("service_id") @db.Uuid
+  name        String    @db.VarChar(160)
+  description String    @default("")
+  priceMinor  Int       @map("price_minor")
+  unit        PriceUnit
+  maxQuantity Int?      @map("max_quantity")
+  position    Int
+
+  service VendorService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, position])
+  @@map("vendor_extras")
+}
+
+model VendorReview {
+  id         String     @id @default(uuid()) @db.Uuid
+  vendorId   String     @map("vendor_id") @db.Uuid
+  authorName String     @map("author_name") @db.VarChar(100)
+  rating     Int
+  title      String     @db.VarChar(160)
+  body       String
+  eventType  EventType? @map("event_type")
+  /// Seeded demonstration review (not from a verified booking).
+  isDemo     Boolean    @default(false) @map("is_demo")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, createdAt])
+  @@map("vendor_reviews")
+}
+
+/// A vendor-local date the vendor cannot take (already booked or closed).
+model VendorBlackout {
+  id       String   @id @default(uuid()) @db.Uuid
+  vendorId String   @map("vendor_id") @db.Uuid
+  date     DateTime @db.Date
+  reason   String   @default("") @db.VarChar(160)
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, date])
+  @@map("vendor_blackouts")
+}
+
+/// A confirmed reservation of one vendor option (a vehicle, a menu, a room type…), made immediately.
+model VendorBooking {
+  id             String         @id @default(uuid()) @db.Uuid
+  serviceId      String         @map("service_id") @db.Uuid
+  vendorId       String         @map("vendor_id") @db.Uuid
+  customerId     String         @map("customer_id") @db.Uuid
+  workspaceId    String?        @map("workspace_id") @db.Uuid
+  status         BookingStatus  @default(CONFIRMED)
+  period         BookingPeriod?
+  startDate      DateTime       @map("start_date") @db.Date
+  endDate        DateTime       @map("end_date") @db.Date
+  packageName    String         @map("package_name") @db.VarChar(160)
+  /// { packageId, packageName, quantities, extras } as priced.
+  configuration  Json
+  currency       String         @db.Char(3)
+  totalMinor     Int            @map("total_minor")
+  priceLines     Json           @map("price_lines")
+  notes          String?
+  idempotencyKey String         @map("idempotency_key") @db.VarChar(128)
+  requestHash    String         @map("request_hash") @db.Char(64)
+  confirmedAt    DateTime       @default(now()) @map("confirmed_at") @db.Timestamptz(3)
+  cancelledAt    DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+
+  service   VendorService       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  vendor    Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  customer  User                @relation("VendorBookings", fields: [customerId], references: [id], onDelete: Cascade)
+  workspace Workspace?          @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  slots     VendorBookingSlot[]
+  planItems PlanItem[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, startDate])
+  @@index([serviceId, startDate])
+  @@map("vendor_bookings")
+}
+
+/// One occupied (option, date, period) slot. The unique index makes a double booking impossible:
+/// whole-day periods occupy every period of their category, so they conflict with any part taken.
+model VendorBookingSlot {
+  id        String   @id @default(uuid()) @db.Uuid
+  bookingId String   @map("booking_id") @db.Uuid
+  serviceId String   @map("service_id") @db.Uuid
+  date      DateTime @db.Date
+  slot      String   @db.VarChar(20)
+
+  booking VendorBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  service VendorService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([serviceId, date, slot])
+  @@index([bookingId])
+  @@map("vendor_booking_slots")
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════
+// My Event Workspace — the customer's planning space. Listings are referenced, never copied
+// beyond a display/price snapshot; bookings stay in the booking tables and are only linked.
+// ════════════════════════════════════════════════════════════════════════════════════════
+
+enum WorkspaceEventType {
+  WEDDING
+  BIRTHDAY
+  TRIP
+  CORPORATE
+  FESTIVAL
+  FAMILY
+  PRIVATE_PARTY
+  CUSTOM
+}
+
+enum WorkspaceLocationKind {
+  HOME
+  OFFICE
+  VENUE
+  OTHER
+  UNDECIDED
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum PlanCategory {
+  VENUES
+  FOOD_CATERING
+  TRANSPORTATION
+  DECORATION_SETUP
+  PHOTOGRAPHY_MEDIA
+  RENTALS_EQUIPMENT
+  ACCOMMODATION
+  ENTERTAINMENT
+  ACTIVITIES_EXPERIENCES
+  OTHER_SERVICES
+}
+
+enum PlanItemStatus {
+  SAVED
+  SELECTED
+}
+
+enum PlanItemSource {
+  VENUE
+  VENDOR_OPTION
+  CUSTOM
+}
+
+enum PriceStatus {
+  LISTED
+  AWAITING
+  CUSTOM
+  BOOKED
+}
+
+enum ListingState {
+  AVAILABLE
+  CHANGED
+  UNAVAILABLE
+}
+
+enum ScheduleKind {
+  ACTIVITY
+  APPOINTMENT
+  SETUP
+  VENDOR_ARRIVAL
+  TRAVEL
+  DEADLINE
+  REMINDER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  NOT_NEEDED
+}
+
+enum TaskPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum IdeaKind {
+  MARKETPLACE_PHOTO
+  UPLOAD
+  LINK
+  NOTE
+}
+
+enum IdeaStatus {
+  UNDECIDED
+  CONSIDERING
+  SELECTED
+}
+
+enum GuestInvitationStatus {
+  NOT_INVITED
+  INVITED
+}
+
+enum GuestRsvp {
+  PENDING
+  ATTENDING
+  DECLINED
+  MAYBE
+}
+
+enum InvitationChannel {
+  ACCOUNT
+  PHONE
+  LINK
+}
+
+enum SuggestionKind {
+  PLACE
+  VENDOR
+  TRANSPORT
+  SCHEDULE
+  BUDGET
+  TASK
+  ACTIVITY
+  INSPIRATION
+  GENERAL
+}
+
+enum SuggestionStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  CHANGES_REQUESTED
+  WITHDRAWN
+}
+
+enum SuggestionEventKind {
+  CREATED
+  REVISED
+  COMMENTED
+  APPROVED
+  DECLINED
+  CHANGES_REQUESTED
+  WITHDRAWN
+  APPLY_FAILED
+}
+
+enum RecordKind {
+  BOOKING_CONFIRMATION
+  VENDOR_DETAILS
+  RECEIPT
+  INVOICE
+  CONTRACT
+  DOCUMENT
+  IMPORTANT_DATE
+  PRICE_CHANGE
+}
+
+enum NotificationKind {
+  INVITATION
+  SUGGESTION
+  COMMENT
+  DECISION
+  TASK_ASSIGNED
+  DEADLINE
+  BOOKING
+  PRICE_CHANGE
+}
+
+model Workspace {
+  id              String                @id @default(uuid()) @db.Uuid
+  ownerId         String                @map("owner_id") @db.Uuid
+  name            String                @db.VarChar(120)
+  eventType       WorkspaceEventType    @map("event_type")
+  customTypeLabel String?               @map("custom_type_label") @db.VarChar(60)
+  locationKind    WorkspaceLocationKind @default(UNDECIDED) @map("location_kind")
+  locationNote    String?               @map("location_note") @db.VarChar(200)
+  startDate       DateTime?             @map("start_date") @db.Date
+  endDate         DateTime?             @map("end_date") @db.Date
+  guestEstimate   Int?                  @map("guest_estimate")
+  budgetMinor     Int?                  @map("budget_minor")
+  currency        String                @default("ETB") @db.Char(3)
+  description     String?
+  coverImage      String?               @map("cover_image") @db.VarChar(300)
+  status          WorkspaceStatus       @default(ACTIVE)
+  archivedAt      DateTime?             @map("archived_at") @db.Timestamptz(3)
+  version         Int                   @default(1)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner          User                  @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members        WorkspaceMember[]
+  invitations    WorkspaceInvitation[]
+  items          PlanItem[]
+  schedule       ScheduleEntry[]
+  tasks          WorkspaceTask[]
+  collections    IdeaCollection[]
+  ideas          Idea[]
+  guests         Guest[]
+  suggestions    Suggestion[]
+  files          WorkspaceFile[]
+  records        WorkspaceRecord[]
+  activity       WorkspaceActivity[]
+  notifications  Notification[]
+  vendorBookings VendorBooking[]
+
+  @@index([ownerId, status])
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  workspaceId String        @map("workspace_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        WorkspaceRole
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+}
+
+model WorkspaceInvitation {
+  id           String            @id @default(uuid()) @db.Uuid
+  workspaceId  String            @map("workspace_id") @db.Uuid
+  channel      InvitationChannel
+  role         WorkspaceRole
+  email        String?           @db.VarChar(254)
+  phone        String?           @db.VarChar(24)
+  /// The invited account (ACCOUNT channel), who can accept without a token.
+  inviteeId    String?           @map("invitee_id") @db.Uuid
+  /// SHA-256 of the secret link token; the token itself is never stored.
+  tokenHash    String            @unique @map("token_hash") @db.Char(64)
+  invitedById  String?           @map("invited_by_id") @db.Uuid
+  expiresAt    DateTime          @map("expires_at") @db.Timestamptz(3)
+  acceptedAt   DateTime?         @map("accepted_at") @db.Timestamptz(3)
+  acceptedById String?           @map("accepted_by_id") @db.Uuid
+  revokedAt    DateTime?         @map("revoked_at") @db.Timestamptz(3)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitee    User?     @relation("InvitationInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+  invitedBy  User?     @relation("InvitationInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  acceptedBy User?     @relation("InvitationAcceptor", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([inviteeId])
+  @@map("workspace_invitations")
+}
+
+model PlanItem {
+  id              String         @id @default(uuid()) @db.Uuid
+  workspaceId     String         @map("workspace_id") @db.Uuid
+  category        PlanCategory
+  status          PlanItemStatus @default(SAVED)
+  source          PlanItemSource
+  title           String         @db.VarChar(160)
+  subtitle        String?        @db.VarChar(200)
+  providerName    String?        @map("provider_name") @db.VarChar(160)
+  imageUrl        String?        @map("image_url") @db.VarChar(300)
+  imageAlt        String?        @map("image_alt") @db.VarChar(300)
+  venueId         String?        @map("venue_id") @db.Uuid
+  vendorId        String?        @map("vendor_id") @db.Uuid
+  /// Stable listing keys: they survive listing edits that re-create option rows.
+  listingSlug     String?        @map("listing_slug") @db.VarChar(160)
+  optionSlug      String?        @map("option_slug") @db.VarChar(80)
+  /// Vendor: { packageName, quantities, extras: [{ name, quantity }] }; venue: { schedule }.
+  configuration   Json           @default("{}")
+  priceStatus     PriceStatus    @map("price_status")
+  priceCurrency   String?        @map("price_currency") @db.Char(3)
+  priceLines      Json           @default("[]") @map("price_lines")
+  priceTotalMinor Int?           @map("price_total_minor")
+  pricedAt        DateTime?      @map("priced_at") @db.Timestamptz(3)
+  priceNote       String?        @map("price_note") @db.VarChar(300)
+  listingState    ListingState   @default(AVAILABLE) @map("listing_state")
+  /// The listing's current price when it differs from the snapshot: { currency, lines, totalMinor, pricedAt }.
+  pendingPrice    Json?          @map("pending_price")
+  notes           String?
+  bookingId       String?        @map("booking_id") @db.Uuid
+  vendorBookingId String?        @map("vendor_booking_id") @db.Uuid
+  /// Listing facts kept with the item: package inclusions, vehicle details, venue capacity…
+  details         String[]       @default([])
+  /// Where the supplier is (venue address/city, vendor city).
+  location        String?        @db.VarChar(200)
+  addedById       String?        @map("added_by_id") @db.Uuid
+  version         Int            @default(1)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Soft delete so a removal can be undone; removed items never count.
+  deletedAt       DateTime?      @map("deleted_at") @db.Timestamptz(3)
+
+  workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  venue         Venue?            @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  vendor        Vendor?           @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  booking       Booking?          @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  vendorBooking VendorBooking?    @relation(fields: [vendorBookingId], references: [id], onDelete: SetNull)
+  addedBy       User?             @relation("PlanItemAdder", fields: [addedById], references: [id], onDelete: SetNull)
+  schedule      ScheduleEntry[]
+  records       WorkspaceRecord[]
+
+  @@index([workspaceId, deletedAt])
+  @@index([vendorId])
+  @@index([venueId])
+  @@index([vendorBookingId])
+  @@map("workspace_items")
+}
+
+model ScheduleEntry {
+  id          String       @id @default(uuid()) @db.Uuid
+  workspaceId String       @map("workspace_id") @db.Uuid
+  title       String       @db.VarChar(140)
+  kind        ScheduleKind
+  startsAt    DateTime     @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime?    @map("ends_at") @db.Timestamptz(3)
+  allDay      Boolean      @default(false) @map("all_day")
+  location    String?      @db.VarChar(200)
+  notes       String?
+  itemId      String?      @map("item_id") @db.Uuid
+  remindAt    DateTime?    @map("remind_at") @db.Timestamptz(3)
+  createdById String?      @map("created_by_id") @db.Uuid
+  version     Int          @default(1)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  item      PlanItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  createdBy User?     @relation("ScheduleCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, startsAt])
+  @@map("workspace_schedule_entries")
+}
+
+model WorkspaceTask {
+  id           String        @id @default(uuid()) @db.Uuid
+  workspaceId  String        @map("workspace_id") @db.Uuid
+  parentId     String?       @map("parent_id") @db.Uuid
+  title        String        @db.VarChar(200)
+  notes        String?
+  status       TaskStatus    @default(TODO)
+  priority     TaskPriority  @default(NORMAL)
+  dueDate      DateTime?     @map("due_date") @db.Date
+  remindAt     DateTime?     @map("remind_at") @db.Timestamptz(3)
+  assigneeId   String?       @map("assignee_id") @db.Uuid
+  category     PlanCategory?
+  suggestedKey String?       @map("suggested_key") @db.VarChar(60)
+  completedAt  DateTime?     @map("completed_at") @db.Timestamptz(3)
+  createdById  String?       @map("created_by_id") @db.Uuid
+  version      Int           @default(1)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parent    WorkspaceTask?  @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks  WorkspaceTask[] @relation("Subtasks")
+  assignee  User?           @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy User?           @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, dueDate])
+  @@index([assigneeId])
+  @@map("workspace_tasks")
+}
+
+model IdeaCollection {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  name        String   @db.VarChar(80)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ideas     Idea[]
+
+  @@unique([workspaceId, name])
+  @@map("workspace_idea_collections")
+}
+
+model Idea {
+  id           String        @id @default(uuid()) @db.Uuid
+  workspaceId  String        @map("workspace_id") @db.Uuid
+  kind         IdeaKind
+  title        String?       @db.VarChar(140)
+  note         String?
+  imageUrl     String?       @map("image_url") @db.VarChar(300)
+  fileId       String?       @map("file_id") @db.Uuid
+  linkUrl      String?       @map("link_url") @db.VarChar(2000)
+  sourceHref   String?       @map("source_href") @db.VarChar(300)
+  category     PlanCategory?
+  collectionId String?       @map("collection_id") @db.Uuid
+  status       IdeaStatus    @default(UNDECIDED)
+  authorId     String?       @map("author_id") @db.Uuid
+  version      Int           @default(1)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace  Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  file       WorkspaceFile?  @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  collection IdeaCollection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+  author     User?           @relation("IdeaAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@map("workspace_ideas")
+}
+
+model Guest {
+  id               String                @id @default(uuid()) @db.Uuid
+  workspaceId      String                @map("workspace_id") @db.Uuid
+  name             String                @db.VarChar(120)
+  email            String?               @db.VarChar(254)
+  phone            String?               @db.VarChar(40)
+  group            String?               @map("group_name") @db.VarChar(60)
+  invitationStatus GuestInvitationStatus @default(NOT_INVITED) @map("invitation_status")
+  rsvp             GuestRsvp             @default(PENDING)
+  plusOnes         Int                   @default(0) @map("plus_ones")
+  dietary          String?               @db.VarChar(300)
+  notes            String?               @db.VarChar(1000)
+  version          Int                   @default(1)
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, name])
+  @@map("workspace_guests")
+}
+
+model Suggestion {
+  id           String           @id @default(uuid()) @db.Uuid
+  workspaceId  String           @map("workspace_id") @db.Uuid
+  kind         SuggestionKind
+  title        String           @db.VarChar(140)
+  description  String?
+  reason       String?
+  /// What approving would change (validated against the shared proposal schema).
+  proposal     Json?
+  /// Server-resolved display of what the proposal refers to, and its listed price at suggestion time.
+  subject      Json?
+  price        Json?
+  status       SuggestionStatus @default(PENDING)
+  authorId     String?          @map("author_id") @db.Uuid
+  decidedById  String?          @map("decided_by_id") @db.Uuid
+  decidedAt    DateTime?        @map("decided_at") @db.Timestamptz(3)
+  decisionNote String?          @map("decision_note")
+  appliedType  String?          @map("applied_type") @db.VarChar(30)
+  appliedId    String?          @map("applied_id") @db.Uuid
+  version      Int              @default(1)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace   Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  author      User?                  @relation("SuggestionAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  decidedBy   User?                  @relation("SuggestionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  comments    SuggestionComment[]
+  events      SuggestionEvent[]
+  attachments SuggestionAttachment[]
+
+  @@index([workspaceId, status, createdAt])
+  @@map("workspace_suggestions")
+}
+
+model SuggestionAttachment {
+  suggestionId String @map("suggestion_id") @db.Uuid
+  fileId       String @map("file_id") @db.Uuid
+
+  suggestion Suggestion    @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  file       WorkspaceFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@id([suggestionId, fileId])
+  @@map("workspace_suggestion_attachments")
+}
+
+model SuggestionComment {
+  id           String   @id @default(uuid()) @db.Uuid
+  suggestionId String   @map("suggestion_id") @db.Uuid
+  authorId     String?  @map("author_id") @db.Uuid
+  body         String   @db.VarChar(2000)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  suggestion Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  author     User?      @relation("SuggestionCommenter", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([suggestionId, createdAt])
+  @@map("workspace_suggestion_comments")
+}
+
+/// Decision history: append-only.
+model SuggestionEvent {
+  id           String              @id @default(uuid()) @db.Uuid
+  suggestionId String              @map("suggestion_id") @db.Uuid
+  kind         SuggestionEventKind
+  actorId      String?             @map("actor_id") @db.Uuid
+  note         String?
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  suggestion Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  actor      User?      @relation("SuggestionActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([suggestionId, createdAt])
+  @@map("workspace_suggestion_events")
+}
+
+model WorkspaceFile {
+  id           String   @id @default(uuid()) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  uploadedById String?  @map("uploaded_by_id") @db.Uuid
+  name         String   @db.VarChar(200)
+  mimeType     String   @map("mime_type") @db.VarChar(60)
+  sizeBytes    Int      @map("size_bytes")
+  sha256       String   @db.Char(64)
+  data         Bytes
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace   Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  uploadedBy  User?                  @relation("FileUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  ideas       Idea[]
+  records     WorkspaceRecord[]
+  attachments SuggestionAttachment[]
+
+  @@index([workspaceId, createdAt])
+  @@map("workspace_files")
+}
+
+model WorkspaceRecord {
+  id          String     @id @default(uuid()) @db.Uuid
+  workspaceId String     @map("workspace_id") @db.Uuid
+  kind        RecordKind
+  title       String     @db.VarChar(160)
+  note        String?
+  date        DateTime?  @db.Date
+  fileId      String?    @map("file_id") @db.Uuid
+  itemId      String?    @map("item_id") @db.Uuid
+  bookingId   String?    @map("booking_id") @db.Uuid
+  /// Written by the platform (booking confirmations, price-change notices); members cannot edit them.
+  system      Boolean    @default(false)
+  createdById String?    @map("created_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  file      WorkspaceFile? @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  item      PlanItem?      @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  booking   Booking?       @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  createdBy User?          @relation("RecordCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@map("workspace_records")
+}
+
+/// Activity history: append-only.
+model WorkspaceActivity {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  actorId     String?  @map("actor_id") @db.Uuid
+  action      String   @db.VarChar(60)
+  summary     String   @db.VarChar(300)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@map("workspace_activity")
+}
+
+model Notification {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  workspaceId String?          @map("workspace_id") @db.Uuid
+  kind        NotificationKind
+  title       String           @db.VarChar(200)
+  body        String?          @db.VarChar(500)
+  href        String?          @db.VarChar(300)
+  /// Makes generated reminders idempotent (e.g. one deadline notice per task and day).
+  dedupeKey   String?          @map("dedupe_key") @db.VarChar(120)
+  readAt      DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  userId  String           @map("user_id") @db.Uuid
+  kind    NotificationKind
+  enabled Boolean
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, kind])
+  @@map("notification_preferences")
+}

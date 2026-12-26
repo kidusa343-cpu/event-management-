@@ -1,0 +1,140 @@
+import Link from 'next/link';
+import { HeroSlideshow } from '@/components/HeroSlideshow';
+import { Picture } from '@/components/Picture';
+import { Reveal } from '@/components/Reveal';
+import { ShowcaseCarousel } from '@/components/ShowcaseCarousel';
+import { getVendorCategories, searchVendors, searchVenues } from '@/lib/server-api';
+import { vendorShowcaseItem } from '@/lib/vendor-items';
+import { marketLinks } from '@/lib/market-links';
+import { exploreEntries } from '@/lib/vendors';
+
+/**
+ * The ten categories as photo tiles. On the public marketplace they follow a cinematic hero; inside
+ * an event (`base` set) they come first, so planning starts with one click.
+ */
+export async function ExploreHome({ base = '', eventName }: { base?: string; eventName?: string }) {
+  const links = marketLinks(base);
+  const [categories, featured, venues] = await Promise.all([
+    getVendorCategories(),
+    searchVendors({ featured: 'true', limit: '24' }),
+    searchVenues({ featured: 'true', limit: '1' }),
+  ]);
+  const byCategory = new Map(categories.map((c) => [c.category, c]));
+  const venueCover = venues.data[0]?.coverImage ?? null;
+  const tiles = exploreEntries(base).map((e) => {
+    const overview = e.key === 'VENUES' ? null : byCategory.get(e.key);
+    return { ...e, cover: e.key === 'VENUES' ? venueCover : overview?.coverImage ?? null, count: overview?.vendorCount ?? null };
+  });
+  const slides = tiles.filter((t) => t.cover).slice(0, 6).map((t) => ({ src: t.cover!.url, caption: t.label }));
+  const vendorTotal = categories.reduce((n, c) => n + c.vendorCount, 0);
+
+  const grid = (
+    <ul className="explore-tiles stagger" data-testid="explore-categories">
+      {tiles.map((t, i) => (
+        <li key={t.key} className="explore-tile" data-feature={i === 0 || undefined}>
+          <Link href={t.href} {...(links.inWorkspace ? { prefetch: false } : {})} className="explore-tile__link">
+            {t.cover && (
+              <Picture src={t.cover.url} alt="" priority={i < 4} className="explore-tile__image"
+                sizes={i === 0 ? '(max-width: 640px) 92vw, 50vw' : '(max-width: 640px) 46vw, 25vw'} />
+            )}
+            <span className="explore-tile__label">
+              <span className="explore-tile__name">{t.label}</span>
+              <span className="explore-tile__blurb">{t.blurb}</span>
+              {t.count !== null && <span className="explore-tile__count">{t.count} {t.count === 1 ? 'vendor' : 'vendors'}</span>}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (links.inWorkspace) {
+    return (
+      <>
+        <section className="container section explore-start" aria-labelledby="categories">
+          <header className="section__header section__header--split">
+            <div>
+              <p className="eyebrow">Explore for {eventName}</p>
+              <h1 id="categories" className="section__title">What would you like to plan?</h1>
+            </div>
+            <p className="section__lede">Open a category, choose the exact option and add it to My Choices or Maybe — you stay right here in your event.</p>
+          </header>
+          {grid}
+        </section>
+        {featured.data.length > 0 && (
+          <section className="section section--stage" aria-labelledby="featured-vendors-heading">
+            <div className="container section__header section__header--center">
+              <p className="eyebrow eyebrow--light">Featured vendors</p>
+              <h2 id="featured-vendors-heading" className="section__title">The people behind remarkable days</h2>
+            </div>
+            <ShowcaseCarousel items={featured.data.map((f) => vendorShowcaseItem(f, base))} label="Featured vendors" />
+          </section>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <section className="hero hero--marketplace" aria-labelledby="explore-title">
+        <HeroSlideshow slides={slides} controls={false} />
+        <div className="hero__content container">
+          <p className="eyebrow eyebrow--light">Explore</p>
+          <h1 id="explore-title" className="display display--hero">Everything your event needs, in one place</h1>
+          <p className="hero__lede">
+            Start with the room, then find the food, the cars, the flowers, the music and the people who make the day.
+            Browse freely: no event or venue needed.
+          </p>
+          <div className="hero__actions">
+            <a className="button button--light button--arrow" href="#categories">Browse categories</a>
+          </div>
+        </div>
+      </section>
+
+      <Reveal className="container section" aria-labelledby="categories">
+        <header className="section__header section__header--split">
+          <div>
+            <p className="eyebrow">Ten ways to plan</p>
+            <h2 id="categories" className="section__title">Choose where to begin</h2>
+          </div>
+          {vendorTotal > 0 && <p className="section__lede">{vendorTotal} vendors across nine categories, plus the venue collection.</p>}
+        </header>
+        {grid}
+      </Reveal>
+
+      {featured.data.length > 0 && (
+        <section className="section section--stage" aria-labelledby="featured-vendors-heading">
+          <div className="container section__header section__header--center">
+            <p className="eyebrow eyebrow--light">Featured vendors</p>
+            <h2 id="featured-vendors-heading" className="section__title">The people behind remarkable days</h2>
+          </div>
+          <ShowcaseCarousel items={featured.data.map((f) => vendorShowcaseItem(f, base))} label="Featured vendors" />
+        </section>
+      )}
+
+      <Reveal className="container section steps" aria-labelledby="pricing-heading">
+        <header className="section__header section__header--center">
+          <p className="eyebrow">Clear pricing</p>
+          <h2 id="pricing-heading" className="section__title">How vendor pricing works</h2>
+        </header>
+        <ol className="steps__list stagger">
+          <li className="step">
+            <span className="step__number" aria-hidden="true">01</span>
+            <h3 className="step__title">Pick a package</h3>
+            <p>Caterers price by guest count, drivers by vehicle and trip, decorators by Basic, Standard or Premium, rentals per item or per day.</p>
+          </li>
+          <li className="step">
+            <span className="step__number" aria-hidden="true">02</span>
+            <h3 className="step__title">See what is included</h3>
+            <p>Every package lists what it includes, and every add-on shows what it costs, before you commit to anything.</p>
+          </li>
+          <li className="step">
+            <span className="step__number" aria-hidden="true">03</span>
+            <h3 className="step__title">Get an honest estimate</h3>
+            <p>Set the quantities and extras you need and the estimate adds up line by line, with no hidden fees.</p>
+          </li>
+        </ol>
+      </Reveal>
+    </>
+  );
+}

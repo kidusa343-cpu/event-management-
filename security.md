@@ -1,0 +1,279 @@
+# Security Specification
+
+Principles:
+1. **The backend enforces every permission independently.** Frontend checks are UX only.
+2. **Deny by default.** Routes are private unless explicitly public; permissions are allow-lists.
+3. **Defense in depth.** Every critical invariant (no double booking, ledger integrity, tenant isolation) is enforced at the database layer as well as in application code.
+4. **Least data.** Collect, return and log the minimum.
+5. **Every control has an executable test.** Test IDs (`SEC-…`) are tracked in `traceability-matrix.md`. Status: ✅ implemented + test passing, 🕓 planned (test specified as `it.todo`), ⛔ blocked (needs infrastructure not yet present).
+
+Format per area: **Threats → Attack scenarios → Prevention → Implementation controls → Test requirements.**
+
+---
+
+## 1. Authentication
+
+**Threats:** credential stuffing, brute force, password-hash theft, account enumeration, session hijacking/fixation, token replay, weak reset flows.
+
+**Attack scenarios**
+* Attacker replays leaked credential lists against `/auth/login`.
+* Attacker probes `/auth/register` or `/auth/password/forgot` to learn which emails have accounts.
+* Attacker steals a DB backup and tries to crack hashes or reuse session tokens.
+* Attacker plants a known session id in a victim's browser before login (fixation).
+* Attacker reuses a password reset link from an old email.
+
+**Prevention / controls**
+| Control | Implementation | Status |
+|---|---|---|
+| argon2id hashing (m=19456 KiB, t=2, p=1) | `backend/src/lib/password.ts` | ✅ |
+| Password length 12–128, NFKC-normalized not required (byte-exact) | `shared/src/schemas/auth.ts` | ✅ |
+| Breached-password check (k-anonymity range API) | — | 🕓 |
+| Generic `401 INVALID_CREDENTIALS` for unknown email / wrong password / locked / suspended | `auth.service.ts` | ✅ |
+| Dummy hash verification for unknown emails (timing) | `auth.service.ts` | ✅ |
+| Per-account lockout after N **consecutive** failures (counter resets on success) | `users.failed_login_count`, `locked_until` | ✅ |
+| Per-IP auth rate limit | `middleware/rate-limit.ts` | ✅ |
+| Register & forgot-password return identical `202` regardless of existence | `auth.routes.ts` | ✅ |
+| Opaque 256-bit session token, only SHA-256 stored | `lib/crypto.ts`, `sessions.token_hash` | ✅ |
+| New session per login (fixation) ; revoke on logout ; revoke all on password reset | `session.service.ts` | ✅ |
+| Absolute + idle session expiry | `SESSION_TTL_HOURS`, `SESSION_IDLE_TIMEOUT_MINUTES` | ✅ |
+| Email verification & reset tokens: random, hashed, single-use, expiring (24h / 30m) | `user_tokens` | ✅ |
+| Sensitive actions require verified email (e.g. create organization) | `organization.routes.ts` | ✅ |
+| MFA readiness: `mfa_enabled` column; step-up design | schema | ✅ (column) / 🕓 TOTP + WebAuthn |
+| Re-authentication for password/email change | — | 🕓 |
+
+**Test requirements**
+* SEC-AUTH-01 stored hash is argon2id and never equals password ✅
+* SEC-AUTH-02 wrong password and unknown email return identical status/body ✅
+* SEC-AUTH-03 lockout after N consecutive failures; correct password rejected while locked; unlock after window ✅
+* SEC-AUTH-04 register response identical for new and existing email ✅
+* SEC-AUTH-05 session token stored only as hash ✅
+* SEC-AUTH-06 logout revokes session (subsequent `/me` → 401) ✅
+* SEC-AUTH-07 expired / idle / revoked sessions rejected ✅
+* SEC-AUTH-08 reset token single-use, expires, revokes all sessions ✅
+* SEC-AUTH-09 verification token single-use and expires ✅
+* SEC-AUTH-10 suspended user cannot log in and existing sessions stop working ✅
+* SEC-AUTH-11 login creates a fresh session token every time ✅
+
+## 2. Authorization, ownership, IDOR/BOLA, multi-tenancy
+
+**Threats:** horizontal privilege escalation (reading another tenant's data by changing an ID), vertical escalation (user → admin, staff → owner), mass assignment of `role`/`organizationId`.
+
+**Attack scenarios**
+* A STAFF member calls `GET /organizations/{otherOrgId}/members` with a different org id.
+* A customer changes `bookingId` in a URL to read someone else's booking.
+* A user sends `{"platformRole":"ADMIN"}` in a register body.
+
+**Prevention / controls**
+| Control | Implementation | Status |
+|---|---|---|
+| Central permission matrix | `shared/src/authz/permissions.ts` | ✅ |
+| `requireAuth`, `requirePlatformRole`, `requireOrgPermission` middleware | `backend/src/middleware/authorize.ts` | ✅ |
+| Tenant-scoped queries (`WHERE id AND organization_id`) | services | ✅ for organizations; mandatory pattern for all modules |
+| Non-member → 404, member without permission → 403 | `authorize.ts` | ✅ |
+| Strict Zod schemas (`.strict()`) reject unknown fields → no mass assignment | `shared/src/schemas` | ✅ |
+| UUID validation on path params before DB access | `shared/src/schemas/common.ts` | ✅ |
+| PostgreSQL Row-Level Security as a second layer for tenant tables | — | 🕓 (evaluate when tenant tables land) |
+
+**Test requirements**
+* SEC-AUTHZ-01 unauthenticated → 401 on every protected route ✅
+* SEC-AUTHZ-02 non-member reading another org → 404 ✅
+* SEC-AUTHZ-03 STAFF lacking `members:read` → 403 ✅
+* SEC-AUTHZ-04 non-admin on `/admin/*` → 403 ✅
+* SEC-AUTHZ-05 unknown fields (e.g. `platformRole`) → 400 ✅
+* SEC-AUTHZ-06 permission matrix unit tests (every role × permission) ✅
+* SEC-AUTHZ-07 list endpoints return only caller's tenant data ✅
+* Every planned module: cross-tenant read/write/delete tests 🕓 (in `backend/tests/specs/*.todo.test.ts`)
+
+## 3. Injection & request forgery (SQLi, XSS, CSRF, SSRF, command injection, path traversal)
+
+| Threat | Scenario | Control | Status |
+|---|---|---|---|
+| SQL injection | `email=' OR 1=1--` | Prisma parameterized queries only; `$queryRawUnsafe` banned (ESLint `no-restricted-properties`); raw SQL only via tagged `$queryRaw` | ✅ |
+| Stored/reflected XSS | Venue description containing `<script>` | React escapes by default; `dangerouslySetInnerHTML` banned by lint; strict nonce CSP; API serves `application/json` with `nosniff` | ✅ |
+| Rich text XSS | Future rich descriptions | Server-side sanitization allow-list (planned) | 🕓 |
+| CSRF | Malicious site auto-posts to `/auth/logout` or future `/bookings` | SameSite=Lax cookie + per-session CSRF token header + Origin allow-list + JSON-only content type | ✅ |
+| Login CSRF | Attacker logs victim into attacker account | Origin allow-list + JSON content-type requirement on login | ✅ |
+| SSRF | User-supplied image URL fetched by server | Server never fetches user URLs; future fetchers use allowlisted hosts, block private ranges, no redirects | ✅ (no fetch paths) / 🕓 fetcher |
+| Command injection | Filename passed to shell | No `child_process` with user input; lint ban on `child_process` in `src/` | ✅ |
+| Path traversal | `../../etc/passwd` as file key | Storage keys are server-generated UUIDs; user filenames stored as metadata only | 🕓 (uploads) |
+| Prototype pollution | `{"__proto__":{...}}` | Zod strict object parsing produces fresh objects; unknown keys rejected | ✅ |
+
+**Tests:** SEC-INJ-01 SQL-meta characters in email are rejected/handled ✅; SEC-INJ-02 `__proto__` payload rejected ✅; SEC-CSRF-01 missing CSRF header → 403 ✅; SEC-CSRF-02 wrong CSRF token → 403 ✅; SEC-CSRF-03 disallowed Origin → 403 ✅; SEC-CSRF-04 non-JSON content type → 415 ✅; SEC-XSS-01 CSP header with nonce present on pages ✅ (e2e).
+
+## 4. API security, input validation, rate limiting, request limits
+
+| Control | Value | Status |
+|---|---|---|
+| JSON body limit | `100kb` (`REQUEST_BODY_LIMIT`) → `413` | ✅ |
+| URL-encoded/multipart parsers | not mounted (uploads go direct to storage) | ✅ |
+| Validation | Every body/query/param parsed with shared Zod schema; failures → `400 VALIDATION_ERROR` with field paths, no echo of values | ✅ |
+| Global API rate limit | `RATE_LIMIT_WINDOW_MS`/`RATE_LIMIT_MAX` per IP → `429` + `RateLimit-*` headers | ✅ |
+| Auth rate limit | `AUTH_RATE_LIMIT_MAX` per window per IP | ✅ |
+| Server-rendered requests share the web server's IP | Every SSR call reaches the API from the Next.js server, so all signed-in and anonymous visitors' page renders count against **one** per-IP budget (`RATE_LIMIT_MAX`, 300/min). Found in workspace E2E (2026-12-22): one user's prefetch-heavy journey hit 429. Workspace prefetching was removed (≈3× fewer calls), but the shared bucket remains. Fix before production: forward the client IP from the web tier over a trusted hop (or key authenticated traffic by verified session after `authenticate`), without letting browsers spoof it | ⛔ unresolved (pre-existing; single-user dev unaffected) |
+| Shared rate-limit store across instances | Redis store | ⛔ until Redis is introduced; single-instance only |
+| Pagination caps | `limit` 1..100 | ✅ |
+| Server timeouts | `requestTimeout`, `headersTimeout`, `keepAliveTimeout` set on HTTP server | ✅ |
+| Malformed JSON | `400 MALFORMED_JSON` (no parser internals leaked) | ✅ |
+| `X-Powered-By` | disabled | ✅ |
+| Trust proxy | `TRUST_PROXY` explicit hop count; API must not be publicly reachable bypassing the proxy | ✅ (config) |
+
+**Tests:** SEC-API-01 oversize body → 413 ✅; SEC-API-02 malformed JSON → 400 ✅; SEC-API-03 rate limit → 429 ✅; SEC-API-04 limit >100 rejected ✅; SEC-API-05 unknown route → 404 envelope ✅; SEC-API-06 500 responses contain no stack/DB message ✅.
+
+## 5. Cookies, CORS, CSP, HSTS, headers
+
+| Header / setting | API | Frontend | Status |
+|---|---|---|---|
+| `sid` cookie | `HttpOnly; SameSite=Lax; Path=/; Secure` (prod) | — | ✅ |
+| `csrf_token` cookie | `SameSite=Lax; Path=/; Secure` (prod), readable by JS by design | — | ✅ |
+| CORS | explicit `CORS_ORIGINS` allow-list, `credentials: true`, no wildcard | same-origin via rewrite | ✅ |
+| CSP | `default-src 'none'; frame-ancestors 'none'` (JSON API) | nonce-based `script-src 'self' 'nonce-…' 'strict-dynamic'`, `style-src 'self' 'nonce-…'`, `style-src-attr 'none'`* (production), `img-src 'self' blob: data:`, `font-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`, `form-action 'self'` | ✅ |
+| HSTS | `max-age=31536000; includeSubDomains` in production | same | ✅ |
+| `X-Content-Type-Options: nosniff` | ✅ | ✅ | ✅ |
+| `Referrer-Policy: strict-origin-when-cross-origin` / `no-referrer` (API) | ✅ | ✅ | ✅ |
+| `X-Frame-Options: DENY` | ✅ | ✅ | ✅ |
+| `Permissions-Policy` | — | camera/mic/geolocation disabled | ✅ |
+| `Cross-Origin-Opener-Policy: same-origin` | ✅ | — | ✅ |
+
+\* **Relaxation removed (Phase 1 review, 2026-12-18).** Phase 1 allowed `style-src-attr 'unsafe-inline'` because `next/image` writes inline `style` attributes. All images now render through `<Picture>`, a plain `<img>` whose `srcset` points at the same-origin optimizer (`/_next/image`). No component writes a `style` attribute: the 3D carousel moves through the Web Animations API, and autoplay progress uses CSS animations with `data-playing`. So production sends `style-src-attr 'none'`. Development keeps `'unsafe-inline'` only because the Next dev overlay needs it.
+* The image optimizer accepts only `localPatterns: /venues/**` with no query string and `qualities: [75]`. Arbitrary URLs and quality values are rejected, which closes the optimizer as an SSRF or resource-amplification surface.
+* Fonts are self-hosted at build time by `next/font`, so there are no third-party requests at runtime.
+
+Evidence:
+* `FU/form-and-csp.test.ts`: production policy contains `style-src-attr 'none'` and no `unsafe`.
+* `FE/foundation.spec.ts`.
+* `FE/phase1.spec.ts` (SEC-CSP-E2E), across seven pages:
+  * the header carries `style-src-attr 'none'`;
+  * the server HTML contains no `style=` attribute;
+  * the hydrated DOM has none, except Next's `<next-route-announcer>`, which the framework positions through the CSSOM (CSP does not govern CSSOM changes);
+  * the console reports no CSP violation.
+
+**Tests:** SEC-HDR-01 API security headers ✅; SEC-HDR-02 cookie flags (HttpOnly, SameSite, Secure in production config) ✅; SEC-HDR-03 CORS rejects unknown origin ✅; SEC-HDR-04 frontend CSP/nonce headers (Playwright) ✅.
+
+## 6. Booking integrity, race conditions, pricing [IMPLEMENTED in Phase 1, except where marked]
+
+**Threats:** two customers confirm the same slot concurrently; client tampers with price; replayed confirmation; owner accepts overlapping requests; time-zone confusion; a venue manager confirming another organization's request (IDOR).
+
+**Controls**
+* ✅ PostgreSQL exclusion constraint `bookings_no_overlap`: `EXCLUDE USING gist (venue_id WITH =, tstzrange(block_starts_at, block_ends_at, '[)') WITH &&) WHERE (status = 'CONFIRMED')` (`btree_gist`). The block period includes set-up/clean-up buffers. The database is the final authority; `23P01` → `409 SLOT_UNAVAILABLE` and the whole confirmation transaction rolls back.
+* ✅ Booking **requests do not hold inventory**; only a confirmed booking blocks the calendar. Saved venues (Maybe / My Choices) never reserve anything.
+* ✅ Half-open ranges; venue-local wall times converted with the venue's IANA time zone; DST-gap times rejected (`400`).
+* ✅ Compare-and-set transitions: `UPDATE … SET status='ACCEPTED' WHERE id=$1 AND status='PENDING'` — zero rows → `409 INVALID_STATE_TRANSITION`; requests whose start has passed cannot be confirmed.
+* ✅ Object-level scoping: requests are looked up by `id` **and** `venue.organizationId = :orgId`; non-members get `404`, STAFF (read-only) get `403`; customers only see their own requests/bookings/events (`404` otherwise).
+* ✅ Price is **never** accepted from the client: strict schemas reject price fields (`400`); the server recomputes availability and price on every quote and request and stores the quote snapshot on the request. `expectedTotalMinor` is used only to detect drift (`409 PRICE_CHANGED`), never as the price.
+* ✅ Money in integer minor units with banker's rounding.
+* ✅ `Idempotency-Key` required for booking requests (scoped per customer; stores a SHA-256 request hash; replay returns the original request, a different body → `422 IDEMPOTENCY_KEY_REUSED`; concurrent duplicates resolved by a unique index).
+* 🕓 Stored, expiring quote tokens; request expiry; cancellations and refunds.
+
+* ✅ **Contention hardening (2026-12-18).** Under 50 concurrent accepts for one slot, the old path deadlocked on the GiST index and every attempt failed: 0 accepted, 50 errors. No double booking occurred, but legitimate confirmation was denied. Three changes fixed this:
+  * Accept now takes a transaction-scoped advisory lock per venue (`pg_advisory_xact_lock`) after its reads and before any write.
+  * Deadlocks (`P2034`) are retried up to 3 times.
+  * Pool or transaction timeouts (`P2028`, pg-pool connect timeout) return `503`, not `500`.
+
+  The exclusion constraint stays the final authority, and the lock is an availability measure only. k6 `booking-contention.k6.js` gave exactly 1 × 200 and 49 × 409 with 0 unexpected responses in 3 of 3 runs, and one booking per run.
+
+**Tests ✅:** `backend/tests/integration/booking-requests.test.ts` (6 parallel confirmations → exactly 1 success + 5 × `409`, losers rolled back; buffers and back-to-back; IDOR; idempotency incl. concurrency; drift; past-start), `venues.test.ts` (price fields rejected; quotes advisory), `database.test.ts` (constraint present), `shared/tests/pricing.test.ts`, `availability.test.ts`, `zoned-time.test.ts`. Additional evidence: the 20-way accept race (`BKG-09 / PERF-06`) and `backend/tests/unit/error-handler.test.ts` (P2028 and pool timeout → 503). **Pending 🕓:** expiry, cancellation (`backend/tests/specs/bookings.todo.test.ts`).
+
+## 6a. Development test account (Phase 1)
+
+* Credentials come **only** from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` in the git-ignored root `.env`; nothing is hard-coded. `.env.example` contains a placeholder email and an **empty** password.
+* `npm run db:seed` validates the password against the platform policy, rejects placeholder-looking values, hashes with argon2id, and never prints the password.
+* The seed refuses to run when `NODE_ENV=production`. The seed code is not imported by the server, so production builds expose no credentials or seeding endpoint.
+* The account is labelled "Development Admin (dev-only test account)". Re-running is idempotent; if the `.env` password changes, the hash is rotated and existing sessions are revoked.
+* Demo venues are flagged `isDemo` and shown with a "Demo listing" badge; the seed refuses to overwrite a non-demo venue that shares a slug.
+* CI generates a random throwaway password per run.
+* Tests: `backend/tests/unit/seed-config.test.ts`, `backend/tests/integration/seed.test.ts`.
+
+## 6b. My Event Workspace (implemented 2026-12-22)
+
+* **Authorization on the server, per action.** Every workspace route runs `requireWorkspace(action)`: non-members and unknown ids get `404` (existence is not revealed), members without the permission `403`, writes to an archived workspace `409`. Service methods re-check finer rules (choosing a SELECTED item needs `plan:decide`; editors may change only the status of tasks assigned to them and create subtasks only under them; ideas: own vs `ideas:manage-any`; system records cannot be deleted). The UI hides what a role cannot do, but tests call the API directly (`workspace-*.test.ts`, E2E 403 on an editor's approval).
+* **Owner authority.** Exactly one OWNER per workspace (partial unique index); invitations can never grant OWNER (CHECK); admins cannot invite admins, change roles or decide; only the owner approves suggestions, accepts price changes, links bookings and deletes the workspace.
+* **No invented money or bookings.** Listing prices are computed by the server from published data; request schemas for listings have no price fields and are `strict`. Approvals never create bookings or payments; a booking can only be *linked* if it is the owner's own CONFIRMED booking of that venue. Receipts, invoices and contracts exist only as files a member uploads; booking confirmations and price-change notices are system records nobody can edit or delete.
+* **Integrity.** Optimistic concurrency (`version`) on every editable row → `409 VERSION_CONFLICT`; price re-checks under a per-item advisory lock; suggestion decisions and invitation acceptance are atomic conditional updates (`updateMany … where status`), so double-approval or double-accept is impossible; `suggestion_events` and `workspace_activity` are append-only (trigger; only the actor FK may be nulled on account deletion).
+* **Invitations.** 32-byte random tokens, stored only as SHA-256; shown once; 14-day expiry; revocable; ACCOUNT invitations can be accepted only by the account with that email. Creating an ACCOUNT invitation answers the same whether or not the email has an account (no enumeration). Phone invitations send nothing: the inviter shares the link. Invitations are written to the audit log.
+* **CSV.** Imports are size- and row-capped and parsed without evaluation; exports prefix cells that start with `= + - @`, tab or CR (formula injection).
+* **Limits.** 100 workspaces per owner, 300 plan items, task/guest/idea caps, 50 open suggestions per author, 10 attachments per suggestion; uploads have their own rate limit (`UPLOAD_RATE_LIMIT_MAX`).
+
+**Tests ✅:** `backend/tests/integration/workspaces.test.ts`, `workspace-plan.test.ts`, `workspace-collab.test.ts`, `workspace-organize.test.ts`, `shared/tests/workspace.test.ts`, `frontend/tests/e2e/workspace.spec.ts`. A mutation check (admin allowed to decide, price refresh disabled, non-atomic accept, archived writes allowed) made the corresponding tests fail.
+
+## 6c. My Events planning context, immediate booking and supplier availability (2026-12-22)
+
+- **Planning context** is no longer a cookie: workspace browsing lives under `/my-events/<id>/explore/...`, and the server loads the event through the API on every request (membership enforced by the API; foreign, unknown or archived events give 404). The `ep_plan` cookie and its redirect handler were removed. sessionStorage holds only same-site browse paths (the back trail) and scroll offsets. Nothing sensitive is stored there, and only same-origin paths are ever navigated to.
+- **Customer cancellation** (`POST /bookings/venue/:id/cancel`, `/bookings/vendor/:id/cancel`) requires a session and CSRF. A booking is found only by id plus the signed-in customer (otherwise 404, so other customers' bookings are not revealed). Repeating a cancellation is idempotent. A booking that has already started is refused with 409 INVALID_STATE_TRANSITION. Every cancellation is audited (`booking.cancelled_by_customer`, `vendor_booking.cancelled_by_customer`) and runs in a transaction that releases the database-level slot.
+- **Open-redirect guard:** the Explore route handler accepts only a UUID event id, a known category slug, or a `to=` that matches `^/(venues|vendors|explore)(/[a-z0-9-]+){0,2}(\?plan_item=<uuid>)?$`; anything else is 404 with no cookie. Stored "return to browsing" URLs must start with a single `/`. Unit tests PLN-03, PLN-05 and PLN-R-04 cover it.
+- **Immediate booking:** sign-in, verified email, CSRF and an `Idempotency-Key` are required; the body is strict (no client price — `expectedTotalMinor` only detects a change). The server re-checks availability and re-prices inside the transaction under an advisory lock; double booking is impossible at the database (gist exclusion for venues; unique `(service_id, date, slot)` for vendors). Replays return the first result; a reused key with a different body is 422. Only the event owner can book into an event (admin 403, non-member 404). Concurrency tests: VEN-PER-04 and VND-BKG-05 (one winner).
+- **Supplier availability** endpoints are organization-scoped (`venues:read` / `venues:write`), return 404 for other organizations' listings, refuse to block a booked date, and are audited.
+- Vehicles cannot be booked by the hour: hourly packages/extras are refused by the API (400), not only hidden.
+
+## 7. Payments, webhooks, idempotency, ledger [PLANNED]
+
+* Webhook endpoint uses raw body; verifies HMAC signature + timestamp tolerance (5 min); rejects unsigned/invalid with `400` and logs.
+* `payment_webhook_events.provider_event_id` unique → duplicate deliveries are no-ops.
+* Payment success is only trusted from verified webhook or server-side provider API lookup — never from a client redirect.
+* Amount/currency compared against server record; mismatch → flag + no state change.
+* Double-entry `ledger_entries` (append-only; DB trigger forbids UPDATE/DELETE; per-transaction sum = 0 CHECK via deferred constraint trigger).
+* Refunds ≤ captured amount enforced in a transaction with row lock.
+
+**Tests 🕓:** invalid signature rejected; replayed event ignored; amount mismatch flagged; ledger balances to zero; concurrent refunds cannot exceed capture.
+
+## 8. File uploads [workspace attachments IMPLEMENTED; media pipeline PLANNED]
+
+**Implemented (workspace attachments, 2026-12-22):** `POST /api/v1/workspaces/:id/files` takes the raw body (JPEG, PNG, WebP, PDF; 5 MB), requires sign-in, CSRF and the `files:upload` permission, and has its own rate limit. The type is decided by **magic bytes**, not the declared type or name (an SVG or a renamed file → `422 FILE_REJECTED`); the file name is cleaned and used only as metadata; the bytes are stored in PostgreSQL with a SHA-256; per-workspace quotas (200 files, 200 MB). Files are served only to members, with `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: private`, and PDFs as attachments. **Not done:** no antivirus scan and no image re-encoding (EXIF/GPS metadata in uploaded photos is kept) — required before storing files for public display or moving to object storage.
+
+**Planned (marketplace media):**
+
+* Presigned PUT to a **quarantine** bucket with content-length-range and content-type conditions; max sizes: image 15 MB, video 500 MB, document 20 MB.
+* Server-generated object keys (UUID); original filename stored as sanitized metadata only.
+* Scan job: magic-byte MIME sniffing (must match declared type and allow-list), ClamAV scan, image re-encode (strips EXIF/GPS and polyglots), derivatives generation.
+* Only promoted, clean objects are readable; private media served via short-lived signed URLs after an authorization check.
+
+**Tests 🕓:** disallowed MIME rejected; mismatched magic bytes rejected; oversize rejected; EICAR test file quarantined; another tenant cannot obtain a signed URL.
+
+## 9. Database security, encryption, backups, secrets, dependencies
+
+| Control | Status |
+|---|---|
+| App DB role is non-superuser with only DML on app schema (migrations run with a separate role in production) | 🕓 (documented in README deployment notes) |
+| TLS to DB in production (`sslmode=require` / `verify-full`) | 🕓 deployment |
+| Encryption at rest (managed volume/disk encryption); column encryption for future MFA secrets | 🕓 |
+| Statement timeout on pool connections (`DATABASE_STATEMENT_TIMEOUT_MS`) | ✅ |
+| Backups: daily full + WAL/PITR, encrypted, restore drill monthly | 🕓 ops |
+| Secrets only via environment / secret manager; `.env` git-ignored; env validated; `SESSION_SECRET`-class values ≥ 32 chars | ✅ |
+| Dependency scanning: `npm audit` in CI (gate at `critical`), lockfile committed; Dependabot/Renovate recommended | ✅ (CI step) |
+| Load-test credentials: `backend/tests/load/*.js` read `LOAD_USER_PASSWORD` / `SEED_ADMIN_*` from the environment only (the hard-coded k6 password was removed). The load environment (`npm run load:env`) refuses `NODE_ENV=production`, only resets a database whose name ends in `_load`, and raises rate limits for its own API process only | ✅ |
+| **Known advisory (accepted, tracked; re-investigated 2026-12-18):** `effect` ≤ 3.22.0 (GHSA-7589-6fvf-x4pw), reported by `npm audit` as 3 × high (`effect`, `@prisma/config`, `prisma`). Path: `prisma@7.10.1` (CLI, devDependency) → `@prisma/config@7.10.1` → `effect@3.20.0` (exact pin). Findings: (1) the vulnerable `Schema.TemplateLiteral` code is not referenced by `@prisma/config`; (2) nothing in the running API or the frontend imports `effect` — the runtime uses `@prisma/client` + `@prisma/adapter-pg`; (3) the CLI only reads our own `prisma.config.ts`, never user input. Remediation attempts: npm `overrides` (nested and flat) do not apply, because npm 11 does not override through the `peerOptional` edge `@prisma/client → prisma`; hand-editing the lockfile broke `@prisma/config` resolution at install time and was reverted. `npm audit fix --force` would downgrade to `prisma@6.12.0`, a breaking major downgrade incompatible with the Prisma 7 driver-adapter setup, so it was rejected. The only forward fix is Prisma 8 (currently `8.0.0-rc.45`, a release candidate — not adopted in a stabilization review). CI keeps gating `npm audit` at `critical`. **Unresolved:** remove the exception when a stable Prisma release ships a patched `@prisma/config`. **2026-12-22:** a fourth high finding appeared, `mysql2@3.24.4` (GHSA-f763-mv98-7rv9, SQL injection under MySQL's `NO_BACKSLASH_ESCAPES` mode), also pulled in only by the `prisma` CLI. The platform uses PostgreSQL only; no source or build output imports `mysql2`, and the CLI never connects to MySQL here. Same treatment: accepted and tracked until a patched Prisma release. | ⚠ accepted (dev tooling only) |
+| Test-DB safety guard: test setup refuses any database whose name does not end in `_test`/`_e2e` | ✅ |
+
+## 10. Privacy, logging, audit, monitoring, incident response
+
+* Logs: pino JSON with `redact` for `authorization`, `cookie`, `set-cookie`, `password`, `token`, `csrfToken`, `newPassword`. ✅ (SEC-LOG-01 test)
+* No request bodies logged. IPs logged for security events only.
+* Audit log (append-only table) for: register, login success/failure, logout, password reset, email verify, org create, admin access. ✅ for implemented events.
+* Data subject rights (export/delete) and retention schedule (audit 1 year, sessions purged 30 days after expiry) 🕓.
+* Monitoring: request latency/error metrics, auth failure spikes, 5xx alerts 🕓 (see `performance.md`).
+* Incident response: severity matrix, on-call, containment (revoke all sessions via `UPDATE sessions SET revoked_at=now()`), credential rotation, user notification within legal deadlines, post-mortem. Runbook 🕓.
+
+## 11. Resource exhaustion & DoS
+
+| Vector | Control | Status |
+|---|---|---|
+| Large bodies | 100 kb limit | ✅ |
+| Expensive hashing | Password max 128; auth rate limit | ✅ |
+| Slowloris | `headersTimeout`, `requestTimeout` | ✅ |
+| Unbounded queries | Pagination cap 100; statement timeout | ✅ |
+| Connection exhaustion | Bounded pg pool (`DATABASE_POOL_MAX`), connection timeout; exhaustion → `503` (not 500) | ✅ |
+| Search abuse | location ≤ 100 chars, `LIKE` metacharacters escaped, parameterized SQL, trigram indexes, keyset pagination, rate limits ✅; cached facets 🕓 | ✅ / 🕓 |
+| Workspace abuse | per-owner/per-workspace caps (workspaces, items, tasks, guests, ideas, files, open suggestions), CSV row/size caps, upload rate limit | ✅ |
+| Floor plan JSON bombs | element count and document size caps | 🕓 |
+| Edge protection | CDN/WAF rate rules | 🕓 ops |
+
+---
+
+## 12. Security verification checklist (per feature, mandatory)
+
+Before a feature is complete:
+- [ ] Unauthenticated, wrong-role, and cross-tenant tests exist and pass.
+- [ ] Invalid input/boundary tests exist (types, lengths, enums, unknown fields).
+- [ ] Unsafe routes require CSRF + JSON content type.
+- [ ] Mutations write audit entries where business-relevant.
+- [ ] No new raw SQL without review; no secrets in logs.
+- [ ] Concurrency/duplicate-submission tests where state transitions or money are involved.

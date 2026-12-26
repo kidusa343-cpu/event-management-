@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: event-platform-postgres
+    # Come back with the Docker daemon after a reboot; without this the API answered every
+    # venue query with an error until someone ran `npm run db:up` (2026-12-21 /venues outage).
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: event_platform
+      POSTGRES_PASSWORD: event_platform_dev_password
+      POSTGRES_DB: event_platform_dev
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U event_platform -d event_platform_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  pgdata:

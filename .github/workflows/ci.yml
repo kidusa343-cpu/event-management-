@@ -1,0 +1,45 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: event_platform
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: event_platform_dev
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U event_platform" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      CI: 'true'
+      DATABASE_URL: postgresql://event_platform:ci_password@127.0.0.1:5433/event_platform_dev
+      DATABASE_URL_TEST: postgresql://event_platform:ci_password@127.0.0.1:5433/event_platform_test
+      DATABASE_URL_E2E: postgresql://event_platform:ci_password@127.0.0.1:5433/event_platform_e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Gate at critical: GHSA-7589-6fvf-x4pw (effect ReDoS) reaches us only through the Prisma CLI
+      # config loader (prisma -> @prisma/config -> effect@3.20.0). Accepted + tracked in security.md §9.
+      - run: npm audit --audit-level=critical
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:coverage
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Generate a throwaway dev-only seed account for e2e (never a real secret)
+        run: |
+          echo "SEED_ADMIN_EMAIL=ci-admin@event-platform.local" >> "$GITHUB_ENV"
+          echo "SEED_ADMIN_PASSWORD=ci-$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - run: npm run test:e2e
