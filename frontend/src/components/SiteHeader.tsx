@@ -10,7 +10,7 @@ export function SiteHeader({ user, theme }: { user: PublicUser | null; theme: Th
   return (
     <header className="site-header">
       <div className="site-header__inner">
-        <Link href={user ? '/venues' : '/'} className="wordmark" aria-label="Event Platform home">
+        <Link prefetch={false} href={user ? '/venues' : '/'} className="wordmark" aria-label="Event Platform home">
           <span className="wordmark__mark" aria-hidden="true" />
           <span className="wordmark__text">Event Platform</span>
         </Link>
@@ -21,7 +21,7 @@ export function SiteHeader({ user, theme }: { user: PublicUser | null; theme: Th
               <li><NavLink href="/venues">Venues</NavLink></li>
               {user && <li><NavLink href="/my-events">My events</NavLink></li>}
               {user && <li><PlanningNavLink /></li>}
-              {user && <li><NavLink href="/manage">Manage</NavLink></li>}
+              {user && <li><NavLink href="/vendor">Manage</NavLink></li>}
               {user ? (
                 <>
                   <li><NavLink href="/account">Account</NavLink></li>
@@ -30,7 +30,7 @@ export function SiteHeader({ user, theme }: { user: PublicUser | null; theme: Th
               ) : (
                 <>
                   <li><NavLink href="/login">Sign in</NavLink></li>
-                  <li><Link href="/register" className="button button--primary button--small">Create account</Link></li>
+                  <li><Link prefetch={false} href="/register" className="button button--primary button--small">Create account</Link></li>
                 </>
               )}
             </ul>

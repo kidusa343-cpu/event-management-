@@ -1,9 +1,10 @@
-import Link from 'next/link';
+import { MarketLink as Link } from '@/components/market/MarketLink';
 import { VENDOR_CATEGORY_INFO, type VendorDetail } from '@event-platform/shared';
 import { EVENT_TYPE_LABELS, formatRating } from '@/lib/format';
 import { marketLinks } from '@/lib/market-links';
 import { UNIT_SUFFIX, formatPrice, tagLabels } from '@/lib/vendor-format';
 import { optionCountLabel, optionWords } from '@/lib/vendor-options';
+import { AboutBusiness } from './AboutBusiness';
 import { OptionComparison } from './OptionComparison';
 import { OptionDetail } from './OptionDetail';
 import { Picture } from './Picture';
@@ -101,6 +102,12 @@ export function VendorProfile({ vendor, base = '' }: { vendor: VendorDetail; bas
               </div>
             )}
           </Reveal>
+
+          {vendor.business && (
+            <Reveal aria-labelledby="business-h">
+              <AboutBusiness id="business-h" business={vendor.business} />
+            </Reveal>
+          )}
 
           <Reveal aria-labelledby="coverage-h">
             <h2 id="coverage-h" className="section__title section__title--small">Where they work</h2>

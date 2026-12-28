@@ -109,7 +109,7 @@ Format per area: **Threats → Attack scenarios → Prevention → Implementatio
 | Validation | Every body/query/param parsed with shared Zod schema; failures → `400 VALIDATION_ERROR` with field paths, no echo of values | ✅ |
 | Global API rate limit | `RATE_LIMIT_WINDOW_MS`/`RATE_LIMIT_MAX` per IP → `429` + `RateLimit-*` headers | ✅ |
 | Auth rate limit | `AUTH_RATE_LIMIT_MAX` per window per IP | ✅ |
-| Server-rendered requests share the web server's IP | Every SSR call reaches the API from the Next.js server, so all signed-in and anonymous visitors' page renders count against **one** per-IP budget (`RATE_LIMIT_MAX`, 300/min). Found in workspace E2E (2026-12-22): one user's prefetch-heavy journey hit 429. Workspace prefetching was removed (≈3× fewer calls), but the shared bucket remains. Fix before production: forward the client IP from the web tier over a trusted hop (or key authenticated traffic by verified session after `authenticate`), without letting browsers spoof it | ⛔ unresolved (pre-existing; single-user dev unaffected) |
+| Server-rendered requests share the web server's IP | Every SSR call reaches the API from the Next.js server, so all signed-in and anonymous visitors' page renders count against **one** per-IP budget (`RATE_LIMIT_MAX`, 300/min). Found in workspace E2E (2026-12-22): one user's prefetch-heavy journey hit 429. Workspace prefetching was removed (≈3× fewer calls), but the shared bucket remains. Seen again on 2026-12-27: a 429 was treated as "signed out" and sent a signed-in customer to `/login`; now only a 401 does (`lib/require-user.ts`), other failures show an error page with "Try again", and header and in-event marketplace links no longer prefetch. The vendor website adds server-rendered pages to the same budget. The browser tests wait for the next minute instead of raising the limit (`frontend/tests/e2e/test.ts`, 2026-12-28). Fix before production: forward the client IP from the web tier over a trusted hop (or key authenticated traffic by verified session after `authenticate`), without letting browsers spoof it | ⛔ unresolved (pre-existing; blocks production: several customers browsing at once share 300 calls/min) |
 | Shared rate-limit store across instances | Redis store | ⛔ until Redis is introduced; single-instance only |
 | Pagination caps | `limit` 1..100 | ✅ |
 | Server timeouts | `requestTimeout`, `headersTimeout`, `keepAliveTimeout` set on HTTP server | ✅ |
@@ -135,7 +135,7 @@ Format per area: **Threats → Attack scenarios → Prevention → Implementatio
 | `Cross-Origin-Opener-Policy: same-origin` | ✅ | — | ✅ |
 
 \* **Relaxation removed (Phase 1 review, 2026-12-18).** Phase 1 allowed `style-src-attr 'unsafe-inline'` because `next/image` writes inline `style` attributes. All images now render through `<Picture>`, a plain `<img>` whose `srcset` points at the same-origin optimizer (`/_next/image`). No component writes a `style` attribute: the 3D carousel moves through the Web Animations API, and autoplay progress uses CSS animations with `data-playing`. So production sends `style-src-attr 'none'`. Development keeps `'unsafe-inline'` only because the Next dev overlay needs it.
-* The image optimizer accepts only `localPatterns: /venues/**` with no query string and `qualities: [75]`. Arbitrary URLs and quality values are rejected, which closes the optimizer as an SSRF or resource-amplification surface.
+* The image optimizer accepts only `localPatterns` `/venues/**`, `/vendors/**` and `/photos/**` (photos vendors uploaded) with no query string and `qualities: [75]`. Arbitrary URLs and quality values are rejected, which closes the optimizer as an SSRF or resource-amplification surface.
 * Fonts are self-hosted at build time by `next/font`, so there are no third-party requests at runtime.
 
 Evidence:
@@ -182,6 +182,7 @@ Evidence:
 * Demo venues are flagged `isDemo` and shown with a "Demo listing" badge; the seed refuses to overwrite a non-demo venue that shares a slug.
 * CI generates a random throwaway password per run.
 * Tests: `backend/tests/unit/seed-config.test.ts`, `backend/tests/integration/seed.test.ts`.
+* **Vendor test account (2026-12-27):** the same rules for `SEED_VENDOR_EMAIL` / `SEED_VENDOR_PASSWORD`. It is optional (both or neither), must differ from the administrator's email, and is an ordinary verified user who owns one business — never an administrator. The seed refuses to take over an account that already belongs to someone else, never resets what the account changed, and its sample customer has no usable password (`backend/tests/integration/seed-vendor-account.test.ts`).
 
 ## 6b. My Event Workspace (implemented 2026-12-22)
 
@@ -204,6 +205,18 @@ Evidence:
 - **Supplier availability** endpoints are organization-scoped (`venues:read` / `venues:write`), return 404 for other organizations' listings, refuse to block a booked date, and are audited.
 - Vehicles cannot be booked by the hour: hourly packages/extras are refused by the API (400), not only hidden.
 
+## 6d. Vendor website (2026-12-27)
+
+- **One business never reaches another.** Every route is under `/organizations/:orgId`, checks membership and permission first (`requireOrgPermission`: strangers 404, members without the permission 403), and every query repeats the organization id. An id of another business inside one's own organization is 404 too, and a package id of theirs inside one's own option is refused (BUS-01a..c, VW-E2E-04). The `business` cookie only picks among the caller's own memberships.
+- **What a vendor cannot set.** Bodies are strict and per category: status, verification, "featured", owner and facet tags of another category are refused (BUS-03h). Publishing, unpublishing and deleting are separate, audited actions; a platform suspension cannot be lifted by the owner (BUS-03f).
+- **Money.** Staff do not see business figures (`finance:read`). A price change is audited with the old and new amount and never touches a confirmed booking (BUS-05a, BUS-05e).
+- **Bookings and calendars** are looked up by id and business together: those of another business cannot be read, answered, cancelled or changed (BUS-01b, BUS-07f). Each of these checks was removed once on purpose, and the tests noticed every time (`tdd.md` §15).
+- **Cancelling** needs `bookings:respond` and a reason, works once, and is refused after the booking has started (BUS-07c..e). Both actions of a request (confirm, decline) notify the customer in the same transaction.
+- **Contact details** of a business go only to customers with a confirmed booking; on listings customers read just its name and "about" (BUS-02b).
+- **Text is text.** Everything a vendor writes is rendered by React as plain text; `dangerouslySetInnerHTML` is banned by lint, and the strict CSP holds on every vendor page (VW-E2E-06). Website addresses must be `http(s)`.
+- **Private answers** carry `Cache-Control: no-store`.
+- **Records.** Every change writes an audit entry with who, which business and the request id (BUS-03l).
+
 ## 7. Payments, webhooks, idempotency, ledger [PLANNED]
 
 * Webhook endpoint uses raw body; verifies HMAC signature + timestamp tolerance (5 min); rejects unsigned/invalid with `400` and logs.
@@ -215,9 +228,14 @@ Evidence:
 
 **Tests 🕓:** invalid signature rejected; replayed event ignored; amount mismatch flagged; ledger balances to zero; concurrent refunds cannot exceed capture.
 
-## 8. File uploads [workspace attachments IMPLEMENTED; media pipeline PLANNED]
+## 8. File uploads [workspace attachments and listing photos IMPLEMENTED; media pipeline PLANNED]
 
 **Implemented (workspace attachments, 2026-12-22):** `POST /api/v1/workspaces/:id/files` takes the raw body (JPEG, PNG, WebP, PDF; 5 MB), requires sign-in, CSRF and the `files:upload` permission, and has its own rate limit. The type is decided by **magic bytes**, not the declared type or name (an SVG or a renamed file → `422 FILE_REJECTED`); the file name is cleaned and used only as metadata; the bytes are stored in PostgreSQL with a SHA-256; per-workspace quotas (200 files, 200 MB). Files are served only to members, with `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: private`, and PDFs as attachments. **Not done:** no antivirus scan and no image re-encoding (EXIF/GPS metadata in uploaded photos is kept) — required before storing files for public display or moving to object storage.
+
+**Implemented (listing photos, 2026-12-27):** `POST /api/v1/organizations/:orgId/photos` takes one raw JPEG, PNG or WebP up to 5 MB from a member with `venues:write`, with CSRF and the upload rate limit. The content must match the declared type by magic bytes; no file name is accepted or stored; the id is a server-made UUID; bytes are stored in PostgreSQL with a SHA-256; a business has room for 400 photos or 600 MB, and unused ones are cleared first. A listing can show only its own business's uploads, never a link (BUS-04a..d). `GET /api/v1/photos/:id` is public and answers with `nosniff`, `Content-Security-Policy: default-src 'none'` and an immutable cache, so a file cannot run as anything else.
+
+* The vendor website re-encodes every photo in the browser, which removes EXIF and GPS data. **The API itself does not**: a photo sent to it directly keeps its metadata, and there is no antivirus scan. Both belong to the media pipeline below.
+* A photo's address cannot be guessed, but it is not protected: a photo on a draft can be opened by anyone who has the address.
 
 **Planned (marketplace media):**
 
@@ -262,6 +280,7 @@ Evidence:
 | Unbounded queries | Pagination cap 100; statement timeout | ✅ |
 | Connection exhaustion | Bounded pg pool (`DATABASE_POOL_MAX`), connection timeout; exhaustion → `503` (not 500) | ✅ |
 | Search abuse | location ≤ 100 chars, `LIKE` metacharacters escaped, parameterized SQL, trigram indexes, keyset pagination, rate limits ✅; cached facets 🕓 | ✅ / 🕓 |
+| Vendor photo storage | 400 photos / 600 MB per business, 5 MB each, unused photos cleared first, upload rate limit; public photo reads have a limit of their own | ✅ |
 | Workspace abuse | per-owner/per-workspace caps (workspaces, items, tasks, guests, ideas, files, open suggestions), CSV row/size caps, upload rate limit | ✅ |
 | Floor plan JSON bombs | element count and document size caps | 🕓 |
 | Edge protection | CDN/WAF rate rules | 🕓 ops |

@@ -69,8 +69,8 @@ export class VendorDiscoveryService {
       filters.push(Prisma.sql`${dayOfWeekOfDate(q.date)}::int = ANY (v.working_days)`);
       filters.push(Prisma.sql`NOT EXISTS (SELECT 1 FROM vendor_blackouts b WHERE b.vendor_id = v.id AND b.date = ${q.date}::date)`);
       // A vendor stays bookable while at least one of its options (vehicle, room…) is free that day.
-      filters.push(Prisma.sql`(NOT EXISTS (SELECT 1 FROM vendor_services s WHERE s.vendor_id = v.id)
-        OR EXISTS (SELECT 1 FROM vendor_services s WHERE s.vendor_id = v.id AND NOT EXISTS (
+      filters.push(Prisma.sql`(NOT EXISTS (SELECT 1 FROM vendor_services s WHERE s.vendor_id = v.id AND s.active)
+        OR EXISTS (SELECT 1 FROM vendor_services s WHERE s.vendor_id = v.id AND s.active AND NOT EXISTS (
           SELECT 1 FROM vendor_service_blackouts sb WHERE sb.service_id = s.id AND sb.date = ${q.date}::date)))`);
     }
 

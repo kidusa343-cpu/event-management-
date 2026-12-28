@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { MarketLink as Link } from '@/components/market/MarketLink';
 import { VENDOR_CATEGORY_INFO, type VendorDetail } from '@event-platform/shared';
 import { formatStartingPrice } from '@/lib/vendor-format';
 import { marketLinks } from '@/lib/market-links';

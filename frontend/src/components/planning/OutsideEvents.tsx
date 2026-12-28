@@ -7,6 +7,7 @@ import { EVENT_TYPE_LABELS, formatMoney, formatRange } from '@/lib/format';
 import { getBookingRequests, getBookings, getSelections, getVendorBookings } from '@/lib/server-api';
 import { formatPrice } from '@/lib/vendor-format';
 import { shortDate } from '@/lib/workspace-format';
+import { ContactLine } from './SupplierContacts';
 
 function VenueThumb({ venue }: { venue: Selection['venue'] }) {
   return (
@@ -50,6 +51,9 @@ function RequestCard({ r }: { r: BookingRequestDto }) {
   );
 }
 
+/** Only a cancellation by the business comes with a reason for the customer. */
+const cancelledWords = (reason: string | null | undefined) => (reason ? `Cancelled by the business: ${reason}` : 'Cancelled · the date is free again');
+
 function BookingCard({ b }: { b: BookingDto }) {
   return (
     <li className={b.status === 'CONFIRMED' ? 'mini-card mini-card--confirmed' : 'mini-card'}>
@@ -59,8 +63,9 @@ function BookingCard({ b }: { b: BookingDto }) {
         <p>{formatRange(b.startsAt, b.endsAt, b.timezone)} · {b.guestCount} guests</p>
         {b.status === 'CONFIRMED'
           ? <p className="status-pill status-pill--confirmed">Confirmed · date secured</p>
-          : <p className="status-pill status-pill--neutral">Cancelled · the date is free again</p>}
+          : <p className="status-pill status-pill--neutral">{cancelledWords(b.cancelReason)}</p>}
         <p className="field-hint">Total {formatMoney(b.totalMinor, b.currency)} · deposit {formatMoney(b.depositMinor, b.currency)}</p>
+        {b.status === 'CONFIRMED' && <ContactLine contact={b.contact} />}
         {b.eventId && b.status === 'CONFIRMED' && <Link className="button button--primary button--small" href={`/events/${b.eventId}`}>Open event workspace</Link>}
       </div>
     </li>
@@ -70,12 +75,15 @@ function BookingCard({ b }: { b: BookingDto }) {
 function VendorBookingCard({ b }: { b: VendorBookingDto }) {
   const days = b.startDate === b.endDate ? shortDate(b.startDate) : `${shortDate(b.startDate)} – ${shortDate(b.endDate)}`;
   return (
-    <li className="mini-card mini-card--confirmed">
+    <li className={b.status === 'CONFIRMED' ? 'mini-card mini-card--confirmed' : 'mini-card'}>
       <div>
         <h3 className="mini-card__title"><Link href={`/vendors/${b.vendor.slug}/${b.option.slug}`}>{b.option.name}</Link></h3>
         <p>{b.vendor.name} · {b.packageName} · {days}</p>
-        <p className="status-pill status-pill--confirmed">Confirmed · date secured</p>
+        {b.status === 'CONFIRMED'
+          ? <p className="status-pill status-pill--confirmed">Confirmed · date secured</p>
+          : <p className="status-pill status-pill--neutral">{cancelledWords(b.cancelReason)}</p>}
         <p className="field-hint">Total {formatPrice(b.totalMinor, b.currency)}</p>
+        {b.status === 'CONFIRMED' && <ContactLine contact={b.contact} />}
       </div>
     </li>
   );
@@ -94,8 +102,11 @@ export async function OutsideEvents({ plannedHrefs = [], inEvent = false }: { pl
   const loose = bookings.filter((b) => b.workspaceId === null);
   const confirmed = loose.filter((b) => b.status === 'CONFIRMED');
   const cancelled = loose.filter((b) => b.status === 'CANCELLED');
-  const vendors = vendorBookings.filter((b) => b.planItemId === null && b.status === 'CONFIRMED');
-  if (saved.length + pending.length + closed.length + loose.length + vendors.length === 0) return null;
+  const looseVendors = vendorBookings.filter((b) => b.planItemId === null);
+  const vendors = looseVendors.filter((b) => b.status === 'CONFIRMED');
+  const cancelledVendors = looseVendors.filter((b) => b.status === 'CANCELLED');
+  const past = closed.length + cancelled.length + cancelledVendors.length;
+  if (saved.length + pending.length + confirmed.length + vendors.length + past === 0) return null;
 
   return (
     <section className="plan-outside" aria-labelledby="outside-h" data-testid="outside-events">
@@ -129,12 +140,13 @@ export async function OutsideEvents({ plannedHrefs = [], inEvent = false }: { pl
           </section>
         )}
       </div>
-      {closed.length + cancelled.length > 0 && (
+      {past > 0 && (
         <details className="ws-more">
-          <summary>Past requests and cancelled bookings ({closed.length + cancelled.length})</summary>
+          <summary>Past requests and cancelled bookings ({past})</summary>
           <ul className="mini-list">
             {closed.map((r) => <RequestCard key={r.id} r={r} />)}
             {cancelled.map((b) => <BookingCard key={b.id} b={b} />)}
+            {cancelledVendors.map((b) => <VendorBookingCard key={b.id} b={b} />)}
           </ul>
         </details>
       )}

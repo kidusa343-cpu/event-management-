@@ -95,7 +95,7 @@ export class PlanService {
         city: true,
         region: true,
         images: { orderBy: { position: 'asc' }, take: 1, select: { url: true, alt: true } },
-        services: { where: { slug: optionSlug }, include: VENDOR_OPTION_INCLUDE },
+        services: { where: { slug: optionSlug, active: true }, include: VENDOR_OPTION_INCLUDE },
       },
     });
     const option = vendor?.services[0];
@@ -525,7 +525,7 @@ export class PlanService {
     const vendors = vendorIds.length
       ? await this.prisma.vendor.findMany({
           where: { id: { in: vendorIds } },
-          select: { id: true, status: true, currency: true, city: true, region: true, services: { include: VENDOR_OPTION_INCLUDE } },
+          select: { id: true, status: true, currency: true, city: true, region: true, services: { where: { active: true }, include: VENDOR_OPTION_INCLUDE } },
         })
       : [];
     const vendorById = new Map(vendors.map((v) => [v.id, v]));

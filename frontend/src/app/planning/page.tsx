@@ -3,14 +3,14 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { OutsideEvents } from '@/components/planning/OutsideEvents';
 import { lastPlannedEvent, myPlanningHref } from '@/lib/planning';
-import { getCurrentUser, getWorkspaces } from '@/lib/server-api';
+import { requireUser } from '@/lib/require-user';
+import { getWorkspaces } from '@/lib/server-api';
 
 export const metadata: Metadata = { title: 'My Planning' };
 
 /** Opens the plan of the event the customer last worked on; without any event, explains how to start one. */
 export default async function PlanningPage() {
-  const user = await getCurrentUser().catch(() => null);
-  if (!user) redirect('/login?next=%2Fplanning');
+  await requireUser('/planning');
   const event = lastPlannedEvent(await getWorkspaces());
   if (event) redirect(myPlanningHref(event.id));
 

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { MarketLink as Link } from '@/components/market/MarketLink';
 import type { VenueSummary } from '@event-platform/shared';
 import { CATEGORY_LABELS, formatMoney, formatRating } from '@/lib/format';
 import { marketLinks } from '@/lib/market-links';

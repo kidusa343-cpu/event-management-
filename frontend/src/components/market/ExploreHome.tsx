@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { MarketLink as Link } from '@/components/market/MarketLink';
 import { HeroSlideshow } from '@/components/HeroSlideshow';
 import { Picture } from '@/components/Picture';
 import { Reveal } from '@/components/Reveal';

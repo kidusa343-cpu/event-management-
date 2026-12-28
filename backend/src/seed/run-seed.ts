@@ -5,6 +5,7 @@ import { refreshVendorStats } from '../modules/vendors/vendor-stats.js';
 import { DEMO_VENDORS, optionSlug, type DemoVendor } from './demo-vendors.js';
 import { DEMO_VENUES, type DemoVenue } from './demo-venues.js';
 import type { SeedConfig } from './seed-config.js';
+import { seedVendorAccount, type VendorAccountResult } from './vendor-account.js';
 
 export const DEMO_ORG_SLUG = 'demo-venue-collection';
 export const DEMO_VENDOR_ORG_SLUG = 'demo-vendor-collection';
@@ -17,6 +18,10 @@ export interface SeedResult {
   passwordUpdated: boolean;
   venues: number;
   vendors: number;
+  /** Sample listings left alone because their owner changed or deleted them on the vendor website. */
+  kept: string[];
+  /** Null when no vendor test account is configured. */
+  vendorAccount: VendorAccountResult | null;
 }
 
 const minute = (hhmm: string): number => {
@@ -69,7 +74,10 @@ export async function runSeed(prisma: PrismaClient, config: SeedConfig): Promise
     update: { role: 'OWNER' },
   });
 
-  for (const v of DEMO_VENUES) await upsertVenue(prisma, org.id, v);
+  const kept: string[] = [];
+  const isVenueWork = await ownersWork(prisma, org.id);
+  for (const v of DEMO_VENUES) if (!(await upsertVenue(prisma, org.id, v, isVenueWork))) kept.push(v.name);
+  const venues = DEMO_VENUES.length - kept.length;
 
   const vendorOrg = await prisma.organization.upsert({
     where: { slug: DEMO_VENDOR_ORG_SLUG },
@@ -81,30 +89,60 @@ export async function runSeed(prisma: PrismaClient, config: SeedConfig): Promise
     create: { organizationId: vendorOrg.id, userId: admin.id, role: 'OWNER' },
     update: { role: 'OWNER' },
   });
+  const isVendorWork = await ownersWork(prisma, vendorOrg.id);
   const today = localDateOf(new Date(), 'Africa/Addis_Ababa');
   for (const [i, v] of DEMO_VENDORS.entries()) {
     const optionBlackouts = v.services.map((_, j) => demoOptionBlackouts(today, i, j, v.services.length));
-    await upsertVendor(prisma, vendorOrg.id, v, demoBlackouts(today, i), optionBlackouts);
+    if (!(await upsertVendor(prisma, vendorOrg.id, v, demoBlackouts(today, i), optionBlackouts, isVendorWork))) kept.push(v.name);
   }
+  const vendors = DEMO_VENDORS.length - (kept.length - (DEMO_VENUES.length - venues));
+
+  const vendorAccount = config.vendor ? await seedVendorAccount(prisma, config.vendor) : null;
 
   await prisma.auditLog.create({
-    data: { action: 'seed.applied', actorUserId: admin.id, organizationId: org.id, targetType: 'seed', metadata: { venues: DEMO_VENUES.length, vendors: DEMO_VENDORS.length } },
+    data: { action: 'seed.applied', actorUserId: admin.id, organizationId: org.id, targetType: 'seed', metadata: { venues, vendors, kept } },
   });
 
   return {
     adminEmail: admin.email,
     adminCreated: !existing,
     passwordUpdated: !!existing && !passwordMatches,
-    venues: DEMO_VENUES.length,
-    vendors: DEMO_VENDORS.length,
+    venues,
+    vendors,
+    kept,
+    vendorAccount,
   };
 }
 
-async function upsertVenue(prisma: PrismaClient, organizationId: string, v: DemoVenue): Promise<void> {
+type IsOwnersWork = (slug: string, id: string | undefined) => boolean;
+
+/**
+ * Which sample listings their owner has changed, or deleted, on the vendor website: the audit log knows.
+ * A re-seed refreshes sample data; it never undoes somebody's work.
+ */
+async function ownersWork(prisma: PrismaClient, organizationId: string): Promise<IsOwnersWork> {
+  const entries = await prisma.auditLog.findMany({
+    where: { organizationId, OR: [{ action: { startsWith: 'listing.' } }, { action: { startsWith: 'option.' } }] },
+    select: { action: true, targetType: true, targetId: true, metadata: true },
+  });
+  const changed = new Set<string>();
+  const deleted = new Set<string>();
+  for (const { action, targetType, targetId, metadata } of entries) {
+    const about = (metadata ?? {}) as { listingId?: string; slug?: string };
+    const listing = targetType === 'listing' ? targetId : about.listingId;
+    if (listing) changed.add(listing);
+    if (action === 'listing.deleted' && about.slug) deleted.add(about.slug);
+  }
+  return (slug, id) => (id ? changed.has(id) : deleted.has(slug));
+}
+
+/** False when the venue was left alone because it is its owner's work by now. */
+async function upsertVenue(prisma: PrismaClient, organizationId: string, v: DemoVenue, isOwnersWork: IsOwnersWork): Promise<boolean> {
   const current = await prisma.venue.findUnique({ where: { slug: v.slug }, select: { id: true, isDemo: true } });
   if (current && !current.isDemo) {
     throw new Error(`Refusing to overwrite non-demo venue with slug "${v.slug}"`);
   }
+  if (isOwnersWork(v.slug, current?.id)) return false;
   const scalars = {
     name: v.name,
     tagline: v.tagline,
@@ -199,6 +237,7 @@ async function upsertVenue(prisma: PrismaClient, organizationId: string, v: Demo
     await tx.venueReview.deleteMany({ where: { venueId: current.id, isDemo: true } });
     await tx.venue.update({ where: { id: current.id }, data: { organizationId, ...scalars, ...children } });
   });
+  return true;
 }
 
 
@@ -233,11 +272,13 @@ const SEED_OPTION_BLOCK = 'Not available for this option';
 /** Earlier seed versions' wording, replaced like the current one. */
 const LEGACY_SEED_BLOCKS = ['Booked (simulated)', 'Out on another job (simulated)'];
 
-async function upsertVendor(prisma: PrismaClient, organizationId: string, v: DemoVendor, blackouts: string[], optionBlackouts: string[][]): Promise<void> {
+/** False when the listing was left alone because it is its owner's work by now. */
+async function upsertVendor(prisma: PrismaClient, organizationId: string, v: DemoVendor, blackouts: string[], optionBlackouts: string[][], isOwnersWork: IsOwnersWork): Promise<boolean> {
   const current = await prisma.vendor.findUnique({ where: { slug: v.slug }, select: { id: true, isDemo: true } });
   if (current && !current.isDemo) {
     throw new Error(`Refusing to overwrite non-demo vendor with slug "${v.slug}"`);
   }
+  if (isOwnersWork(v.slug, current?.id)) return false;
   const image = (n: number) => ({ url: `/vendors/${v.slug}/${n}.jpg`, alt: v.images[n - 1]! });
   const scalars = {
     name: v.name,
@@ -368,4 +409,5 @@ async function upsertVendor(prisma: PrismaClient, organizationId: string, v: Dem
     }
     await refreshVendorStats(tx, id);
   });
+  return true;
 }

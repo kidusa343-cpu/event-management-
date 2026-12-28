@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { MarketLink as Link } from '@/components/market/MarketLink';
 import { VENDOR_CATEGORY_INFO, vendorSearchQuerySchema, type VendorCategory } from '@event-platform/shared';
 import { CategoryShowcase } from '@/components/CategoryShowcase';
 import { HeroSlideshow } from '@/components/HeroSlideshow';

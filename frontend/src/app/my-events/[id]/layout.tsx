@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { WorkspaceShell } from '@/components/workspace/WorkspaceShell';
+import { requireUser } from '@/lib/require-user';
 import { getCurrentUser, getWorkspace } from '@/lib/server-api';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -15,8 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  */
 export default async function WorkspaceLayout({ params, children }: { params: Promise<{ id: string }>; children: ReactNode }) {
   const { id } = await params;
-  const user = await getCurrentUser().catch(() => null);
-  if (!user) redirect(`/login?next=${encodeURIComponent(`/my-events/${id}`)}`);
+  const user = await requireUser(`/my-events/${id}`);
   const workspace = await getWorkspace(id);
   if (!workspace) notFound();
   return <WorkspaceShell workspace={workspace} userId={user.id}>{children}</WorkspaceShell>;

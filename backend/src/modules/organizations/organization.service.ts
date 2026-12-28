@@ -12,14 +12,19 @@ import type { PrismaClient } from '../../lib/prisma.js';
 import { recordAudit } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 
-export function slugify(name: string): string {
-  const base = name
+/** "Abyssinia Fleet & Co." → "abyssinia-fleet-co"; empty when the name has no Latin letters or digits. */
+export function slugBase(name: string, max = 140): string {
+  return name
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 140);
+    .slice(0, max)
+    .replace(/^-+|-+$/g, '');
+}
+
+export function slugify(name: string): string {
+  const base = slugBase(name);
   const suffix = randomBytes(4).toString('hex');
   return base ? `${base}-${suffix}` : `org-${suffix}`;
 }

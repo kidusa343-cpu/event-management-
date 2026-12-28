@@ -1,12 +1,14 @@
 import cookieParser from 'cookie-parser';
 import express, { type Express } from 'express';
 import { pinoHttp } from 'pino-http';
-import { API_PREFIX } from '@event-platform/shared';
+import { API_PREFIX, LISTING_PHOTO_MIME_TYPES, idParamsSchema } from '@event-platform/shared';
 import type { AppConfig } from './config/env.js';
 import { systemClock, type Clock } from './lib/clock.js';
+import { parseInput, sendData } from './lib/http.js';
 import type { Logger } from './lib/logger.js';
 import type { PrismaClient } from './lib/prisma.js';
 import { authenticate } from './middleware/authenticate.js';
+import { requireOrgPermission } from './middleware/authorize.js';
 import { requireJsonContentType } from './middleware/content-type.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
@@ -32,6 +34,14 @@ import { venueRouter } from './modules/venues/venue.routes.js';
 import { VendorDiscoveryService } from './modules/vendors/vendor.service.js';
 import { vendorRouter } from './modules/vendors/vendor.routes.js';
 import { OrganizationService } from './modules/organizations/organization.service.js';
+import { businessActor } from './modules/business/actor.js';
+import { BookingDeskService } from './modules/business/booking-desk.service.js';
+import { businessRouter, type BusinessServices } from './modules/business/business.routes.js';
+import { CalendarService } from './modules/business/calendar.service.js';
+import { DashboardService } from './modules/business/dashboard.service.js';
+import { ListingService } from './modules/business/listing.service.js';
+import { PhotoService } from './modules/business/photo.service.js';
+import { ProfileService } from './modules/business/profile.service.js';
 import { requireWorkspace } from './modules/workspaces/access.js';
 import { NotificationService } from './modules/workspaces/notification.service.js';
 import { OrganizeService } from './modules/workspaces/organize.service.js';
@@ -66,6 +76,15 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
   const instant = new InstantBookingService(prisma, clock, plan);
   const suppliers = new SupplierService(prisma, clock);
   const organize = new OrganizeService(prisma, clock);
+  const photos = new PhotoService(prisma, clock);
+  const desk = new BookingDeskService(prisma, clock, plan);
+  const business: BusinessServices = {
+    listings: new ListingService(prisma, clock, photos),
+    calendar: new CalendarService(prisma, clock),
+    desk,
+    dashboard: new DashboardService(prisma, clock, desk),
+    profile: new ProfileService(prisma, photos),
+  };
   const workspaceServices: WorkspaceServices = {
     workspaces: new WorkspaceService(prisma, plan, clock),
     plan,
@@ -103,8 +122,20 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
 
   const api = express.Router();
   api.use('/health', health);
+  // Listing photos are public, immutable and fetched by the web server's image optimiser, which caches
+  // them. They get a limit of their own (same size) so a page full of photos never uses up the API's.
+  api.get('/photos/:id', createRateLimiter({ windowMs: config.rateLimit.windowMs, limit: config.rateLimit.max }), async (req, res) => {
+    const { id } = parseInput(idParamsSchema, req.params);
+    const photo = await photos.read(id);
+    res.setHeader('Content-Type', photo.mimeType);
+    res.setHeader('Content-Length', String(photo.sizeBytes));
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('ETag', `"${photo.sha256}"`);
+    res.setHeader('Content-Disposition', 'inline');
+    res.end(Buffer.from(photo.data));
+  });
   api.use(createRateLimiter({ windowMs: config.rateLimit.windowMs, limit: config.rateLimit.max }));
-  // Workspace file uploads carry raw image/PDF bytes, so they are the one route mounted before the
+  // Workspace file uploads carry raw image/PDF bytes, so they (and listing photos) are mounted before the
   // JSON-only pipeline. They get the same authentication and CSRF checks, their own (stricter) rate
   // limit, a 5 MB parser limited to the accepted types, and content sniffing in the service.
   api.post(
@@ -120,6 +151,17 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
       res.status(201).json({ data: file });
     },
   );
+  // Listing photos: the same pipeline for a business's members, images only.
+  api.post(
+    '/organizations/:orgId/photos',
+    createRateLimiter({ windowMs: config.rateLimit.windowMs, limit: config.rateLimit.uploadMax }),
+    cookieParser(),
+    authenticate(sessions),
+    csrfProtection(config),
+    requireOrgPermission(prisma, 'venues:write'),
+    express.raw({ type: [...LISTING_PHOTO_MIME_TYPES], limit: '5mb' }),
+    async (req, res) => sendData(res, 201, await photos.upload(businessActor(req), req.body, req.get('content-type'))),
+  );
   api.use(requireJsonContentType);
   api.use(express.json({ limit: config.bodyLimit, strict: true }));
   api.use(cookieParser());
@@ -131,6 +173,7 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
   api.use('/organizations', organizationRouter(orgs, prisma));
   api.use('/organizations', manageBookingRouter(bookings, prisma));
   api.use('/organizations', supplierRouter(suppliers, prisma));
+  api.use('/organizations', businessRouter(business, prisma));
   api.use('/venues', venuePeriodRouter(instant));
   api.use('/venues', venueRouter(venues));
   api.use('/vendors', optionAvailabilityRouter(instant));

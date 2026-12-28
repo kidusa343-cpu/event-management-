@@ -4,7 +4,10 @@ import { VENDOR_CATEGORIES, isKnownFacetTag, vendorDetailSchema, vendorOptionSlu
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { DEMO_VENDORS, optionSlug } from '../../src/seed/demo-vendors.js';
-import { DEMO_VENDOR_ORG_SLUG, runSeed } from '../../src/seed/run-seed.js';
+import { DEMO_VENUES } from '../../src/seed/demo-venues.js';
+import { DEMO_ORG_SLUG, DEMO_VENDOR_ORG_SLUG, runSeed } from '../../src/seed/run-seed.js';
+import { ListingService } from '../../src/modules/business/listing.service.js';
+import { PhotoService } from '../../src/modules/business/photo.service.js';
 import { createUser } from '../helpers/factories.js';
 import { createTestApp } from '../helpers/test-app.js';
 
@@ -172,5 +175,40 @@ describe('SEED-VND demo vendor catalogue', () => {
     expect(await prisma.vendorBookingSlot.count({ where: { bookingId: booking.id } })).toBe(1);
     expect(await prisma.vendorServiceBlackout.findFirst({ where: { serviceId: option.id, reason: 'Maintenance' } })).not.toBeNull();
     expect((await prisma.vendorService.findUniqueOrThrow({ where: { id: photo.id } })).periods).toEqual(['MORNING']);
+  });
+
+  it('SEED-VND-05 a listing its owner changed or deleted on the vendor website is left alone; the others are refreshed', async () => {
+    const { prisma } = createTestApp();
+    const first = await runSeed(prisma, config);
+    expect(first).toMatchObject({ venues: DEMO_VENUES.length, vendors: DEMO_VENDORS.length, kept: [] });
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: config.adminEmail } });
+    const actor = async (slug: string) => ({ organizationId: (await prisma.organization.findUniqueOrThrow({ where: { slug } })).id, userId: admin.id, meta: { requestId: 'test' } });
+    const [asVendor, asVenue] = [await actor(DEMO_VENDOR_ORG_SLUG), await actor(DEMO_ORG_SLUG)];
+    const listings = new ListingService(prisma, () => new Date(), new PhotoService(prisma, () => new Date()));
+    const vendorId = async (i: number) => (await prisma.vendor.findUniqueOrThrow({ where: { slug: DEMO_VENDORS[i]!.slug } })).id;
+    const venue = await prisma.venue.findUniqueOrThrow({ where: { slug: DEMO_VENUES[0]!.slug } });
+
+    const reworded = await vendorId(0);
+    await listings.update(asVendor, reworded, { tagline: 'Written by its owner' });
+    const extended = await vendorId(1);
+    const { options } = await listings.addOption(asVendor, extended, {
+      name: 'Added by its owner', subtitle: '', description: '', capacity: null, features: [], specs: [], photos: [], active: true, extras: [],
+      packages: [{ name: 'Standard', description: '', priceMinor: 1_000_00, unit: 'PER_EVENT', capacity: null, minQuantity: 1, maxQuantity: null, includes: [] }],
+    }) as { options: { name: string }[] };
+    expect(options.map((o) => o.name)).toContain('Added by its owner');
+    await listings.remove(asVendor, await vendorId(2));
+    await listings.update(asVenue, venue.id, { tagline: 'A venue in its owner’s words' });
+    const untouched = await vendorId(3);
+    await prisma.vendor.update({ where: { id: untouched }, data: { tagline: 'Out of date' } });
+
+    const again = await runSeed(prisma, config);
+
+    expect((await prisma.vendor.findUniqueOrThrow({ where: { id: reworded } })).tagline).toBe('Written by its owner');
+    expect(await prisma.vendorService.count({ where: { vendorId: extended, name: 'Added by its owner' } })).toBe(1);
+    expect(await prisma.vendor.findUnique({ where: { slug: DEMO_VENDORS[2]!.slug } })).toBeNull();
+    expect((await prisma.venue.findUniqueOrThrow({ where: { id: venue.id } })).tagline).toBe('A venue in its owner’s words');
+    expect((await prisma.vendor.findUniqueOrThrow({ where: { id: untouched } })).tagline).toBe(DEMO_VENDORS[3]!.tagline);
+    expect(again).toMatchObject({ venues: DEMO_VENUES.length - 1, vendors: DEMO_VENDORS.length - 3 });
+    expect(again.kept.sort()).toEqual([DEMO_VENUES[0]!.name, ...DEMO_VENDORS.slice(0, 3).map((v) => v.name)].sort());
   });
 });

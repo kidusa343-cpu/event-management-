@@ -156,3 +156,40 @@ Coverage is a floor, not a goal: a test without meaningful assertions that raise
   * Playwright: 35/35 in one full run. After the last CSS-only layout changes, the workspace and responsive layout specs were rerun (8/8), not the whole suite.
 * An earlier full run had 6 failures: 2 were the 320 px defect, 2 were mistakes in new tests, and 2 were 60 s timeouts under load that did not recur.
 * **Not covered:** WS-E2E-04 races two sessions of one account; races between different customers are covered at API level (VEN-PER-03). k6 was not rerun.
+
+## 14. One My Planning in the main navigation evidence (2026-12-27)
+
+* **Defects found by the browser tests, fixed at the root:**
+  * a rate-limited request (429) was treated as "signed out" and sent a signed-in customer to `/login` (now only a 401 does; SES-UI-01..04);
+  * header and in-event marketplace links preloaded per-person pages, using up the request allowance (SES-UI-05..06);
+  * the booking calendar opened on a month without any open day late in the month;
+  * cancelled bookings were labelled as confirmed on the old planning page.
+* **Results.**
+  * Lint and typecheck: clean. Builds: shared and frontend pass; the backend production build was not rerun.
+  * shared 265/265; frontend 300/300; backend 322 passed and 122 todo.
+  * Coverage: every threshold met, none lowered.
+  * Playwright: 36/36 in one full run on the final code.
+* **Repeat run:** AUTH-E2E, WS-E2E-04 and WS-E2E-05 three times back to back: 8/9. The one failure was a 429 from the shared per-IP limit (security.md §4), which was not raised.
+* **Earlier runs** with swap full on this machine had stalled page changes (sign-in, category links). Forty instrumented sign-ins did not reproduce it, and it did not recur after a reboot. Memory pressure is the likely cause, not a proven one.
+* **Not covered:** k6 was not rerun; WS-E2E-04 uses two sessions of one account.
+
+## 15. Vendor website and dashboard evidence (2026-12-27)
+
+* **Order of work, recorded honestly.** Shared schemas, backend services and components were written before their tests; the tests were written against the brief, not against the code. Written first and seen failing: BUS-05e (agreed names and inclusions), VW-UI-02b (a page opens at its top), VW-UI-18b and VW-ED-18b (a session that ends while working), the frosted-bar check in VW-E2E-06, SEED-VND-05 (a new seed leaves edited sample listings alone), PLN-10 ("Back" inside an event), and BIZ-SH-02 with the matching `parseWhole` cases (amounts that can be read two ways).
+* **Defects found by tests, screenshots and the layout checker, fixed at the root:**
+  * renaming an option or removing an inclusion also changed what a confirmed booking showed (now kept with the booking);
+  * the vendor header ran over its edge at 834, 961 and 1100 px, some targets were 21–23 px high, and a draft card's link ran under its buttons (692 findings, now 0);
+  * hidden "to do" labels made the phone page wider than the screen, and nothing showed that a strip of tabs continued;
+  * after a page change the browser glided to the top for about 0.7 s and ignored the wheel. This is as old as the first commit; WS-E2E-01 caught it. Fixed everywhere except on the venue marketplace, which stays as approved. **That fix first broke "Back" inside an event:** the page being left saved the next page's jump to the top as its own position. WS-E2E-01 caught it in the next full run; a position now counts only while its own address is open (PLN-10);
+  * running the seed again would have undone edits the administrator can now make to sample listings, and removed options added there (found by reading the seed before using it on the development database);
+  * "12,50" was read as 1,250.00 and "1,5" as 15. A comma now counts only between groups of three digits; anything else is refused with an example;
+  * the build dropped the standard `backdrop-filter` line where a `-webkit-` line followed it, so the frosted bars were not frosted. Fixed in `vendor.css`; `globals.css` and `planning.css` still have it (customer site, not changed here).
+* **Coverage gate.** The shared workspace failed its own threshold (85.65 % of functions, 95 % required), because the new shared code was only tested through the other two workspaces. `shared/tests/business.test.ts` (BIZ-SH-01..14) closes that, and writing it is what exposed the "12,50" misreading. No threshold was changed.
+* **The browser suite and the request limit.** All tests share one address, and the API allows 300 requests per minute and address. On a fast machine WS-E2E-05 was answered 429. The limit stays. `frontend/tests/e2e/test.ts` lets a test wait for the next minute when fewer than 200 requests are left; the busiest test uses 173. The suite takes longer for it. Real customers can meet the same limit, see `security.md` §4.
+* **Sabotage checks.** Nine ownership checks (listings; reading and cancelling vendor and venue bookings; reading a request; calendars of a venue, a listing and an option) were removed one at a time. At first some removals went unnoticed, so BUS-07f was added and BUS-01b extended. Now all nine are caught. Every file was restored and compared by hash.
+* **A test that proved nothing was rewritten:** the first VW-E2E-07 also passed without the fix. It now records the scroll positions and fails on the old behaviour.
+* **Replaced tests.** The old availability form and `/manage` inbox are gone. Their checks moved to the calendar tests (SUP-UI), `AnswerRequest` (BKG-UI) and the vendor journeys; none was dropped. Thirteen `it.todo` entries that are now covered were removed.
+* **Browser runs, all of them.** 43 of 46 (one real regression, "Back" inside an event; one page load and one sign-in too slow), 44 of 46 (database connections timed out while the machine was out of memory; both tests passed when repeated), 45 of 46 (one test ran out of its total time, no failed check), 45 of 46 (the 429 above), then 46 of 46 twice. No time limit, threshold or assertion was relaxed.
+* **Final results (2026-12-28).** Shared 279, backend 372 (109 `it.todo` for later phases), frontend 416, Playwright 46; lint, types and all builds clean. Coverage is in the README.
+* **Checked by hand on the development database.** The vendor account signs in, opens all five sections and signs out at 1440 px and on a phone size: no failed request, console error, missing photo or sideways scrolling. Customers see the published listings; the draft answers 404.
+* **Not covered:** email delivery (messages are only written to the API log), load on the new endpoints (k6 not re-run), and browsers other than Chromium.

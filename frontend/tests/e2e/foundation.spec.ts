@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './test';
 
 test.describe('FND-FE-01 / SEC-HDR-04 foundation', () => {
   test('home page renders and reports API + database readiness through the proxy', async ({ page }) => {

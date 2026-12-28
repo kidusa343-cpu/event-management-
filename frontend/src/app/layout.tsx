@@ -3,6 +3,7 @@ import { Cormorant_Garamond, Inter } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { SiteChrome } from '@/components/SiteChrome';
 import { SiteHeader } from '@/components/SiteHeader';
 import { getCurrentUser } from '@/lib/server-api';
 import { parseTheme, THEME_COOKIE } from '@/lib/theme';
@@ -30,27 +31,33 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" data-theme={theme} className={`${display.variable} ${body.variable}`}>
       <body>
         <a href="#main" className="skip-link">Skip to content</a>
-        <SiteHeader user={user} theme={theme} />
-        <main id="main">{children}</main>
-        <footer className="site-footer">
-          <div className="container site-footer__inner">
-            <div className="site-footer__brand">
-              <p className="wordmark"><span className="wordmark__mark" aria-hidden="true" /><span className="wordmark__text">Event Platform</span></p>
-              <p className="site-footer__tagline">Remarkable venues, your own date and hours, and every detail in one place.</p>
-            </div>
-            <nav aria-label="Footer" className="site-footer__nav">
-              <ul>
-                <li><Link href="/explore">Explore vendors</Link></li>
-                <li><Link href="/venues">Browse venues</Link></li>
-                <li><Link href="/my-events">My Events</Link></li>
-                <li><Link href="/account">Account</Link></li>
-              </ul>
-            </nav>
-            <p className="site-footer__note">
-              Venue and vendor photography via Unsplash (Unsplash License); vehicle photos via Wikimedia Commons, credited on each photo.
-            </p>
-          </div>
-        </footer>
+        <SiteChrome
+          header={<SiteHeader user={user} theme={theme} />}
+          footer={(
+            <footer className="site-footer">
+              <div className="container site-footer__inner">
+                <div className="site-footer__brand">
+                  <p className="wordmark"><span className="wordmark__mark" aria-hidden="true" /><span className="wordmark__text">Event Platform</span></p>
+                  <p className="site-footer__tagline">Remarkable venues, your own date and hours, and every detail in one place.</p>
+                </div>
+                <nav aria-label="Footer" className="site-footer__nav">
+                  <ul>
+                    <li><Link prefetch={false} href="/explore">Explore vendors</Link></li>
+                    <li><Link prefetch={false} href="/venues">Browse venues</Link></li>
+                    <li><Link prefetch={false} href="/my-events">My Events</Link></li>
+                    <li><Link prefetch={false} href="/account">Account</Link></li>
+                    <li><Link prefetch={false} href="/vendor">For vendors</Link></li>
+                  </ul>
+                </nav>
+                <p className="site-footer__note">
+                  Venue and vendor photography via Unsplash (Unsplash License); vehicle photos via Wikimedia Commons, credited on each photo.
+                </p>
+              </div>
+            </footer>
+          )}
+        >
+          {children}
+        </SiteChrome>
       </body>
     </html>
   );

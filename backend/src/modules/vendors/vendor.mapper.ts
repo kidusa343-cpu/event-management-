@@ -32,6 +32,7 @@ export const VENDOR_SUMMARY_SELECT = {
   tags: true,
   images: { orderBy: { position: 'asc' }, take: 1, ...IMAGE },
   services: {
+    where: { active: true },
     orderBy: { position: 'asc' },
     take: 3,
     select: { slug: true, name: true, images: { orderBy: { position: 'asc' }, take: 1, ...IMAGE }, packages: CHEAPEST },
@@ -41,6 +42,7 @@ export const VENDOR_SUMMARY_SELECT = {
 export const VENDOR_DETAIL_INCLUDE = {
   images: { orderBy: { position: 'asc' } },
   services: {
+    where: { active: true }, // paused options are the vendor's business, not the customer's
     orderBy: { position: 'asc' },
     include: {
       images: { orderBy: { position: 'asc' }, ...IMAGE },
@@ -49,6 +51,7 @@ export const VENDOR_DETAIL_INCLUDE = {
     },
   },
   reviews: { orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 30 },
+  organization: { select: { name: true, about: true, city: true, country: true } },
 } satisfies Prisma.VendorInclude;
 
 type SummaryRow = Prisma.VendorGetPayload<{ select: typeof VENDOR_SUMMARY_SELECT }>;
@@ -155,5 +158,6 @@ export function toVendorDetail(
       leadTimeDays: v.leadTimeDays,
       unavailableDates: availability.unavailableDates,
     },
+    business: v.organization.about.trim() ? v.organization : null,
   };
 }

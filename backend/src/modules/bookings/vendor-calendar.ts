@@ -39,7 +39,7 @@ export async function loadBookableOption(db: Db, vendorSlug: string, optionSlug:
       city: true,
       region: true,
       images: { orderBy: { position: 'asc' }, take: 1, select: { url: true, alt: true } },
-      services: { where: { slug: optionSlug }, include: VENDOR_OPTION_INCLUDE },
+      services: { where: { slug: optionSlug, active: true }, include: VENDOR_OPTION_INCLUDE },
     },
   });
   const option = vendor?.services[0];

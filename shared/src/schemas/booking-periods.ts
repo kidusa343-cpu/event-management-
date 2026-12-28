@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BOOKING_PERIODS } from '../catalog/booking.js';
 import { PLAN_CATEGORIES } from '../catalog/workspace.js';
+import { supplierContactSchema } from './booking.js';
 import { isoDateTimeSchema, uuidSchema } from './common.js';
 import { availabilityIssueSchema, eventTypeSchema, localDateSchema, quoteSchema } from './venue.js';
 import { vendorOptionSlugSchema } from './vendor.js';
@@ -133,6 +134,9 @@ export const vendorBookingSchema = z.object({
   confirmedAt: isoDateTimeSchema,
   workspaceId: uuidSchema.nullable(),
   planItemId: uuidSchema.nullable(),
+  /** Why the business cancelled it, when it did. */
+  cancelReason: z.string().nullable().optional(),
+  contact: supplierContactSchema.nullable().optional(),
 });
 export type VendorBookingDto = z.infer<typeof vendorBookingSchema>;
 

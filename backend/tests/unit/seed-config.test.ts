@@ -22,4 +22,14 @@ describe('SEED-CFG dev test-account configuration', () => {
     expect(() => readSeedConfig(env)).toThrow(SeedConfigError);
     expect(() => readSeedConfig(env)).toThrow(message);
   });
+
+  it('the vendor test account is optional, but never half-configured or shared with the administrator', () => {
+    const vendor = { SEED_VENDOR_EMAIL: 'Vendor@Dev.Local', SEED_VENDOR_PASSWORD: 'another-Unique-secret-7' };
+    expect(readSeedConfig(good).vendor).toBeUndefined();
+    expect(readSeedConfig({ ...good, ...vendor }).vendor).toEqual({ email: 'vendor@dev.local', password: 'another-Unique-secret-7' });
+    expect(() => readSeedConfig({ ...good, SEED_VENDOR_EMAIL: vendor.SEED_VENDOR_EMAIL })).toThrow(/SEED_VENDOR_PASSWORD/);
+    expect(() => readSeedConfig({ ...good, SEED_VENDOR_PASSWORD: vendor.SEED_VENDOR_PASSWORD })).toThrow(/SEED_VENDOR_EMAIL/);
+    expect(() => readSeedConfig({ ...good, ...vendor, SEED_VENDOR_PASSWORD: 'change-me-please-now' })).toThrow(/placeholder/);
+    expect(() => readSeedConfig({ ...good, ...vendor, SEED_VENDOR_EMAIL: 'admin@dev.local' })).toThrow(/differ/);
+  });
 });

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { EventSwitcher } from '@/components/planning/EventSwitcher';
 import { RefreshOnReturn } from '@/components/planning/RefreshOnReturn';
 import { SaveIndicator, WorkspaceProvider } from '@/components/workspace/WorkspaceContext';
 import { myPlanningHref, planningExploreHref } from '@/lib/planning';
+import { requireUser } from '@/lib/require-user';
 import { getCurrentUser, getWorkspace, getWorkspaces } from '@/lib/server-api';
 import { eventTypeLabel, formatEventDates } from '@/lib/workspace-format';
 
@@ -20,8 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  */
 export default async function EventPlanningLayout({ params, children }: { params: Promise<{ id: string }>; children: ReactNode }) {
   const { id } = await params;
-  const user = await getCurrentUser().catch(() => null);
-  if (!user) redirect(`/login?next=${encodeURIComponent(myPlanningHref(id))}`);
+  const user = await requireUser(myPlanningHref(id));
   const [workspace, active] = await Promise.all([getWorkspace(id), getWorkspaces()]);
   if (!workspace) notFound();
   const events = active.some((e) => e.id === workspace.id) ? active : [workspace, ...active];

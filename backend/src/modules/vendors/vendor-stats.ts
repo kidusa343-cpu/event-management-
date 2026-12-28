@@ -4,7 +4,7 @@ import type { Prisma, PrismaClient } from '../../lib/prisma.js';
 
 /**
  * Recomputes a vendor's denormalised starting price (cheapest package) and rating. Call it after
- * any change to the vendor's packages or reviews (the seed does; vendor self-service will too), so
+ * any change to the vendor's packages, options or reviews (the seed and the vendor website do), so
  * cards and price/rating sorting never need to aggregate across services at query time.
  */
 export async function refreshVendorStats(db: PrismaClient | Prisma.TransactionClient, vendorId: string): Promise<void> {
@@ -13,7 +13,7 @@ export async function refreshVendorStats(db: PrismaClient | Prisma.TransactionCl
   const refused = (UNBOOKABLE_UNITS[vendor.category] ?? []) as PriceUnit[];
   const [cheapest, rating] = await Promise.all([
     db.vendorPackage.findFirst({
-      where: { service: { vendorId }, ...(refused.length ? { unit: { notIn: refused } } : {}) },
+      where: { service: { vendorId, active: true }, ...(refused.length ? { unit: { notIn: refused } } : {}) },
       orderBy: [{ priceMinor: 'asc' }, { id: 'asc' }],
       select: { priceMinor: true, unit: true },
     }),

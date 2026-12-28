@@ -62,11 +62,11 @@ export const amountMinorSchema = z.number().int().min(0).max(2_000_000_000);
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
 
-/** A photo already published on the marketplace (served from /venues/** or /vendors/**). */
+/** A photo already published on the marketplace: bundled (/venues/**, /vendors/**) or uploaded by a business (/photos/<id>). */
 export const marketplaceImagePathSchema = z
   .string()
   .max(300)
-  .regex(/^\/(venues|vendors)\/[A-Za-z0-9_\-/]+\.(jpe?g|png|webp)$/, 'Only marketplace photos can be used')
+  .regex(/^\/((venues|vendors)\/[A-Za-z0-9_\-/]+\.(jpe?g|png|webp)|photos\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/, 'Only marketplace photos can be used')
   .refine((p) => !p.includes('//') && !p.split('/').includes('..'), 'Only marketplace photos can be used');
 
 /** A marketplace page the customer came from, e.g. /vendors/meridian-chauffeurs/rolls-royce-ghost. */

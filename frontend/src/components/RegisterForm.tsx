@@ -1,12 +1,14 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { PASSWORD_POLICY, registerRequestSchema } from '@event-platform/shared';
 import { ApiError, api, userMessageFor } from '@/lib/api-client';
 import { validateForm, type FieldErrors } from '@/lib/form';
 import { PasswordField } from './PasswordField';
 
-export function RegisterForm() {
+/** `signIn`: where to go next once the account exists (shown as a link when given). */
+export function RegisterForm({ signIn }: { signIn?: string }) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -48,6 +50,7 @@ export function RegisterForm() {
       <p role="status" className="notice notice--success">
         Thanks! If the details are valid you will receive an email with a link to verify your address.
         You can sign in now.
+        {signIn && <> <Link prefetch={false} href={signIn}>Sign in</Link></>}
       </p>
     );
   }

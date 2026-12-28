@@ -9,7 +9,8 @@ import { validateForm, type FieldErrors } from '@/lib/form';
 import { safeNextPath } from '@/lib/safe-redirect';
 import { PasswordField } from './PasswordField';
 
-export function LoginForm({ next }: { next?: string | undefined }) {
+/** `home` is where people land when they did not come from a particular page. */
+export function LoginForm({ next, home = '/venues' }: { next?: string | undefined; home?: string }) {
   const router = useRouter();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -32,7 +33,7 @@ export function LoginForm({ next }: { next?: string | undefined }) {
     setSubmitting(true);
     try {
       await api.login(result.data);
-      router.push(safeNextPath(next));
+      router.push(safeNextPath(next, home));
       router.refresh();
     } catch (error) {
       setFormError(userMessageFor(error));

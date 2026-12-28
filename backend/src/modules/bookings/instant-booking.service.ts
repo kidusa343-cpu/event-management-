@@ -25,6 +25,8 @@ import { loadSchedulingVenue } from '../venues/scheduling.js';
 import { loadAccess, type WorkspaceAccess } from '../workspaces/access.js';
 import type { PlanService, ResolvedItem } from '../workspaces/plan.service.js';
 import { priceVendorOption } from '../workspaces/pricing.js';
+import { agreedOption, bookedOption } from './booked-option.js';
+import { SUPPLIER_CONTACT_SELECT, supplierContact } from './supplier-contact.js';
 import {
   CALENDAR_DAYS,
   calendarFor,
@@ -62,13 +64,15 @@ const VENDOR_BOOKING_SELECT = {
   startDate: true,
   endDate: true,
   packageName: true,
+  configuration: true,
   currency: true,
   totalMinor: true,
   priceLines: true,
   confirmedAt: true,
   workspaceId: true,
   requestHash: true,
-  vendor: { select: { slug: true, name: true, category: true } },
+  cancelReason: true,
+  vendor: { select: { slug: true, name: true, category: true, organization: { select: SUPPLIER_CONTACT_SELECT } } },
   service: { select: { slug: true, name: true, subtitle: true } },
   planItems: { select: { id: true }, where: { deletedAt: null }, take: 1 },
 } satisfies Prisma.VendorBookingSelect;
@@ -76,12 +80,13 @@ const VENDOR_BOOKING_SELECT = {
 type VendorBookingRow = Prisma.VendorBookingGetPayload<{ select: typeof VENDOR_BOOKING_SELECT }>;
 
 function toVendorBooking(b: VendorBookingRow): VendorBookingDto {
+  const { name, subtitle } = bookedOption(b.configuration, b.service);
   return {
     id: b.id,
     status: b.status === 'CONFIRMED' ? 'CONFIRMED' : 'CANCELLED',
     category: b.vendor.category,
     vendor: { slug: b.vendor.slug, name: b.vendor.name },
-    option: { slug: b.service.slug, name: b.service.name, subtitle: b.service.subtitle },
+    option: { slug: b.service.slug, name, subtitle },
     packageName: b.packageName,
     period: b.period,
     startDate: isoDate(b.startDate),
@@ -92,6 +97,8 @@ function toVendorBooking(b: VendorBookingRow): VendorBookingDto {
     confirmedAt: b.confirmedAt.toISOString(),
     workspaceId: b.workspaceId,
     planItemId: b.planItems[0]?.id ?? null,
+    cancelReason: b.cancelReason,
+    contact: b.status === 'CONFIRMED' ? supplierContact(b.vendor.organization) : null,
   };
 }
 
@@ -394,7 +401,7 @@ export class InstantBookingService {
             startDate: new Date(`${startDate}T00:00:00Z`),
             endDate: new Date(`${endDate}T00:00:00Z`),
             packageName: pkg.name,
-            configuration: config as unknown as Prisma.InputJsonValue,
+            configuration: { ...config, ...agreedOption(b.option, pkg) },
             currency: b.vendor.currency,
             totalMinor: price.totalMinor!,
             priceLines: price.lines.map((l) => ({ label: l.label, detail: l.detail, amountMinor: l.amountMinor })),

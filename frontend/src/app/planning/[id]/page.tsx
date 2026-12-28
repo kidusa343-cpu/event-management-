@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { PlanCategory, PlanItem } from '@event-platform/shared';
 import { OutsideEvents } from '@/components/planning/OutsideEvents';
+import { SupplierContacts } from '@/components/planning/SupplierContacts';
 import { SelectedTotals } from '@/components/workspace/PlanBits';
 import { PlanItemCard } from '@/components/workspace/PlanItemCard';
 import { EXPLORE_ORDER, exploreLabel, myPlanningHref, planningExploreHref } from '@/lib/planning';
@@ -74,6 +75,8 @@ export default async function MyPlanningPage({ params }: { params: Promise<{ id:
           </div>
         ))}
       </section>
+
+      <SupplierContacts workspaceId={id} />
 
       <section aria-labelledby="maybe" className="ws-stack ws-plan-list" data-list="maybe">
         <h2 id="maybe" className="ws-section-title">Maybe <span className="ws-section-title__count">{maybe.length}</span> <span className="ws-muted">— not counted in the total</span></h2>

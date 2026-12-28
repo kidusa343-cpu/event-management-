@@ -60,6 +60,10 @@ export const bookingRequestSchema = z.object({
 
 export const declineRequestSchema = z.object({ reason: z.string().trim().max(500).optional() }).strict();
 
+/** How to reach the business; only ever sent to a customer with a confirmed booking there. */
+export const supplierContactSchema = z.object({ business: z.string(), email: z.string().nullable(), phone: z.string().nullable(), website: z.string().nullable() });
+export type SupplierContact = z.infer<typeof supplierContactSchema>;
+
 export const bookingSchema = z.object({
   id: uuidSchema,
   status: z.enum(['CONFIRMED', 'CANCELLED']),
@@ -75,6 +79,9 @@ export const bookingSchema = z.object({
   eventId: uuidSchema.nullable(),
   /** The customer's event (My Events) whose plan holds this booking; null when it belongs to none. */
   workspaceId: uuidSchema.nullable(),
+  /** Why the business cancelled it, when it did. */
+  cancelReason: z.string().nullable().optional(),
+  contact: supplierContactSchema.nullable().optional(),
 });
 
 /** Planning modules that are specified but not yet implemented are reported honestly. */

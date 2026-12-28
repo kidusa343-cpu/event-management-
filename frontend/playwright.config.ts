@@ -1,5 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { defineConfig, devices } from '@playwright/test';
 
@@ -9,6 +11,16 @@ const rootEnv = resolve(import.meta.dirname, '..', '.env');
 if (existsSync(rootEnv)) {
   const parsed = parseEnv(readFileSync(rootEnv, 'utf8'));
   for (const key of ['SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD'] as const) process.env[key] ??= parsed[key];
+}
+// The vendor test account lives only in the e2e database, which every run rebuilds: its password is made up per run.
+// Workers inherit these from the main process, so they sign in with the same values the seed used.
+process.env['SEED_VENDOR_EMAIL'] ||= 'e2e-vendor@event-platform.local';
+process.env['SEED_VENDOR_PASSWORD'] ||= `e2e-${randomUUID()}`;
+// Mail is only logged outside production; the e2e API copies it here so that a test can open a confirmation link.
+if (!process.env['E2E_MAIL_FILE']) {
+  const dir = mkdtempSync(join(tmpdir(), 'event-platform-e2e-'));
+  process.env['E2E_MAIL_FILE'] = join(dir, 'mail.jsonl');
+  process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 }
 
 /**

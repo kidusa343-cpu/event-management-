@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './test';
 
 test('AUTH-E2E register → sign in → account → sign out', async ({ page, context }) => {
   const email = `e2e-${Date.now()}@example.com`;

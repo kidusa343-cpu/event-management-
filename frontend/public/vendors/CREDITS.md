@@ -2,6 +2,25 @@
 
 Vendor photos in `<vendor>/N.jpg` are from [Unsplash](https://unsplash.com) under the [Unsplash License](https://unsplash.com/license).
 
+Photos added for the vendor website (2026-12-27), by their Unsplash photo id (`https://images.unsplash.com/photo-<id>`). They illustrate the development-only sample business "Signature Events" and the pages for vendors; each was resized and saved again as JPEG. The files are not evidence of any real business, vehicle or place.
+
+| File | Unsplash photo id |
+|---|---|
+| `signature-motors/1.jpg` | `1606664515524-ed2f786a0bd6` |
+| `signature-motors/2.jpg` | `1555215695-3004980ad54e` |
+| `signature-motors/3.jpg` | `1553440569-bcc63803a83d` |
+| `signature-floral-and-decor/1.jpg` | `1530023367847-a683933f4172` |
+| `signature-floral-and-decor/2.jpg` | `1487530811176-3780de880c2d` |
+| `signature-floral-and-decor/3.jpg` | `1519741497674-611481863552` |
+| `signature-dining/1.jpg` | `1504674900247-0877df9cc836` |
+| `signature-dining/2.jpg` | `1467003909585-2f8a72700288` |
+| `for-business/welcome.jpg` | `1527529482837-4698179dc6ce` |
+| `for-business/sign-in.jpg` | `1515169067868-5387ec356754` |
+| `for-business/register.jpg` | `1519671482749-fd09be7ccebf` |
+| `../venues/blue-hour-pavilion/1.jpg` | `1571896349842-33c89424de2d` |
+| `../venues/blue-hour-pavilion/2.jpg` | `1550966871-3ed3cdb5ed0c` |
+| `../venues/blue-hour-pavilion/3.jpg` | `1549488344-1f9b8d2bd1f3` |
+
 Vehicle photos in `<vendor>/options/<vehicle>/N.jpg` are from [Wikimedia Commons](https://commons.wikimedia.org). Each one was cropped to 3:2 and resized to 1600 × 1067. They are used under the licence shown, and changes are shared under the same licence where it requires that.
 
 | File | Author | Licence | Source |

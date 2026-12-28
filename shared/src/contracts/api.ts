@@ -70,6 +70,26 @@ export const ROUTES = {
     optionBlockedDate: (orgId: string, optionId: string, date: string) =>
       `/organizations/${encodeURIComponent(orgId)}/options/${encodeURIComponent(optionId)}/blocked-dates/${encodeURIComponent(date)}`,
   },
+  /** The vendor website: everything one business manages, always scoped to its organization. */
+  business: {
+    dashboard: (orgId: string) => `${org(orgId)}/dashboard`,
+    profile: (orgId: string) => `${org(orgId)}/profile`,
+    photos: (orgId: string) => `${org(orgId)}/photos`,
+    listings: (orgId: string) => `${org(orgId)}/listings`,
+    listing: (orgId: string, id: string) => `${org(orgId)}/listings/${encodeURIComponent(id)}`,
+    listingPhotos: (orgId: string, id: string) => `${org(orgId)}/listings/${encodeURIComponent(id)}/photos`,
+    publish: (orgId: string, id: string) => `${org(orgId)}/listings/${encodeURIComponent(id)}/publish`,
+    unpublish: (orgId: string, id: string) => `${org(orgId)}/listings/${encodeURIComponent(id)}/unpublish`,
+    options: (orgId: string, id: string) => `${org(orgId)}/listings/${encodeURIComponent(id)}/options`,
+    option: (orgId: string, id: string, optionId: string) => `${org(orgId)}/listings/${encodeURIComponent(id)}/options/${encodeURIComponent(optionId)}`,
+    calendar: (orgId: string, target: 'venue' | 'listing' | 'option', id: string) => `${org(orgId)}/calendar/${target}/${encodeURIComponent(id)}`,
+    calendarDates: (orgId: string, target: 'venue' | 'listing' | 'option', id: string) => `${org(orgId)}/calendar/${target}/${encodeURIComponent(id)}/dates`,
+    bookings: (orgId: string) => `${org(orgId)}/bookings`,
+    booking: (orgId: string, source: 'REQUEST' | 'VENUE' | 'VENDOR', id: string) => `${org(orgId)}/bookings/${source}/${encodeURIComponent(id)}`,
+    cancelBooking: (orgId: string, source: 'VENUE' | 'VENDOR', id: string) => `${org(orgId)}/bookings/${source}/${encodeURIComponent(id)}/cancel`,
+  },
+  /** Listing photos are public (they are shown on published listings) and never change once uploaded. */
+  photos: { item: (id: string) => `/photos/${encodeURIComponent(id)}` },
   selections: {
     collection: '/me/selections',
     item: (venueId: string) => `/me/selections/${encodeURIComponent(venueId)}`,
@@ -147,6 +167,10 @@ export const ROUTES = {
     preferences: '/me/notification-preferences',
   },
 } as const;
+
+function org(id: string): string {
+  return `/organizations/${encodeURIComponent(id)}`;
+}
 
 function ws(id: string): string {
   return `/workspaces/${encodeURIComponent(id)}`;

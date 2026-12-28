@@ -17,6 +17,13 @@ function restoreScroll(y: number) {
   requestAnimationFrame(step);
 }
 
+/** The address right now. The router changes it together with the page, a moment before this bar hears of it. */
+function currentUrl(): string {
+  const { pathname, search } = window.location;
+  const query = new URLSearchParams(search).toString();
+  return `${pathname}${query ? `?${query}` : ''}`;
+}
+
 /**
  * The small bar shown while browsing inside an event: a back arrow that returns to the exact previous
  * view (its search, filters and scroll position), a shortcut to all ten categories, the event's name,
@@ -49,7 +56,10 @@ export function BrowseBar() {
     let frame = 0;
     const onScroll = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => rememberScroll(url, window.scrollY));
+      // In that moment the next page already opens at its top, which is not where this one was left.
+      frame = requestAnimationFrame(() => {
+        if (currentUrl() === url) rememberScroll(url, window.scrollY);
+      });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     // The previous view is read from session storage, so it is only known in the browser.

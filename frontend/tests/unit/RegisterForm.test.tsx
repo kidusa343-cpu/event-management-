@@ -40,6 +40,13 @@ describe('AUTH-01 RegisterForm', () => {
     });
   });
 
+  it('leads new vendors to their own sign-in page', async () => {
+    stubFetch({ status: 202, body: { data: { message: 'ok' } } });
+    render(<RegisterForm signIn="/vendor/login?next=%2Fvendor%2Fsetup" />);
+    await submit({ name: 'Alice', email: 'alice@example.com', password: 'x'.repeat(12) });
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/vendor/login?next=%2Fvendor%2Fsetup');
+  });
+
   it('maps server validation details onto fields', async () => {
     stubFetch({
       status: 400,

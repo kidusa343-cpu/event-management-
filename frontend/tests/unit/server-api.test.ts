@@ -63,21 +63,18 @@ describe('SSR-API server-side API access', () => {
       { status: 200, body: { data: [] } },
       { status: 200, body: { data: [] } },
       { status: 200, body: { data: [], page: { nextCursor: null, limit: 100 } } },
-      { status: 200, body: { data: [bookingRequestDto()] } },
     );
     expect(await api.getSelections()).toEqual([]);
     expect(await api.getBookingRequests()).toHaveLength(1);
     expect(await api.getBookings()).toEqual([]);
     expect(await api.getEvents()).toEqual([]);
     expect(await api.getOrganizations()).toEqual([]);
-    expect(await api.getOrgBookingRequests('org-1')).toHaveLength(1);
     expect(fetchMock.mock.calls.map((c) => String(c[0]).replace(API, ''))).toEqual([
       '/me/selections',
       '/booking-requests',
       '/bookings',
       '/events',
       '/organizations?limit=100',
-      '/organizations/org-1/booking-requests',
     ]);
   });
 });

@@ -25,9 +25,10 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: repoRoot,
   turbopack: { root: repoRoot },
   images: {
-    // The optimiser only serves the bundled venue and vendor photography, at the one quality <Picture> requests.
+    // The optimiser only serves the bundled photography and photos vendors uploaded (app/photos/[id]),
+    // at the one quality <Picture> requests.
     qualities: [75],
-    localPatterns: [{ pathname: '/venues/**', search: '' }, { pathname: '/vendors/**', search: '' }],
+    localPatterns: [{ pathname: '/venues/**', search: '' }, { pathname: '/vendors/**', search: '' }, { pathname: '/photos/**', search: '' }],
   },
   async rewrites() {
     // Same-origin API: the browser only ever talks to this origin, so session cookies stay first-party.

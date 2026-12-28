@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { MarketLink as Link } from '@/components/market/MarketLink';
 import { VENUE_CATEGORIES, venueSearchQuerySchema } from '@event-platform/shared';
 import { VenueCard } from '@/components/VenueCard';
 import { HeroSlideshow } from '@/components/HeroSlideshow';

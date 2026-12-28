@@ -1,5 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './test';
 import { firstOpenDay, pickDay } from './calendar';
+import { signInAsVendor } from './vendor';
 
 /**
  * RESP-E2E: every page must fit every screen. Each page is loaded once and resized through the
@@ -57,7 +59,7 @@ async function layoutProblems(page: Page): Promise<string[]> {
       const ar = a.getBoundingClientRect();
       for (const b of controls.slice(i + 1)) {
         // The sticky header/category bar and fields with a button inside them overlap by design.
-        if (a.contains(b) || b.contains(a) || a.closest('.site-header') !== b.closest('.site-header')) continue;
+        if (a.contains(b) || b.contains(a) || a.closest('.site-header, .vd-top') !== b.closest('.site-header, .vd-top')) continue;
         if (a.closest('.category-rail') !== b.closest('.category-rail') || (a.tagName === 'INPUT' && b.parentElement === a.parentElement)) continue;
         const br = b.getBoundingClientRect();
         const w = Math.min(ar.right, br.right) - Math.max(ar.left, br.left);
@@ -66,16 +68,41 @@ async function layoutProblems(page: Page): Promise<string[]> {
       }
     });
 
-    const bar = document.querySelector('.site-header')!.getBoundingClientRect();
+    // Every item of a bar is visible, uncovered, inside the bar and on one line.
+    const checkBar = (barEl: Element, items: Element[]) => {
+      const bar = barEl.getBoundingClientRect();
+      for (const el of items) {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!shown(el) || !hit || !el.contains(hit)) problems.add(`header item not reachable: ${name(el)}`);
+        if (r.top < bar.top || r.bottom > bar.bottom) problems.add(`header item outside the bar: ${name(el)}`);
+        if (el.matches('a:not(.wordmark, .vd-nav__link), .link-button') && r.height > 50) problems.add(`header item wraps: ${name(el)}`);
+      }
+    };
+    const vendorBar = document.querySelector('.vd-top__inner');
+    if (vendorBar) {
+      // The vendor website: its bar at the top, and its five sections there or (on a phone) at the bottom.
+      for (const words of vendorBar.querySelectorAll('.wordmark__text, .vd-nav__link span, .vd-account__name, .vd-top__links a')) {
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+        if (shown(words) && lines.size > 1) problems.add(`header item wraps: ${name(words)}`);
+        if (shown(words) && words.scrollWidth > words.clientWidth + 1) problems.add(`header item shortened: ${name(words)}`);
+      }
+      checkBar(vendorBar, [vendorBar.querySelector('.wordmark')!, ...vendorBar.querySelectorAll('.vd-account__toggle, .vd-top__links .button')]);
+      const sections = vendorBar.querySelector('.vd-nav');
+      if (sections) {
+        const links = [...sections.querySelectorAll('.vd-nav__link')];
+        if (links.length !== 5) problems.add(`the vendor navigation has ${links.length} sections`);
+        checkBar(sections, links);
+        const box = sections.getBoundingClientRect();
+        if (box.bottom > window.innerHeight + 1 || box.top < -1) problems.add('the vendor navigation is off the screen');
+      }
+      return [...problems];
+    }
     const toggle = document.querySelector('.site-nav__toggle')!;
     const items = shown(toggle) ? [toggle] : [...document.querySelectorAll('.site-nav__links a, .site-nav__links button, .theme-switcher__option')];
-    for (const el of [document.querySelector('.wordmark')!, ...items]) {
-      const r = el.getBoundingClientRect();
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      if (!shown(el) || !hit || !el.contains(hit)) problems.add(`header item not reachable: ${name(el)}`);
-      if (r.top < bar.top || r.bottom > bar.bottom) problems.add(`header item outside the bar: ${name(el)}`);
-      if (el.matches('a:not(.wordmark), .link-button') && r.height > 50) problems.add(`header item wraps: ${name(el)}`);
-    }
+    checkBar(document.querySelector('.site-header')!, [document.querySelector('.wordmark')!, ...items]);
     return [...problems];
   });
 }
@@ -107,7 +134,7 @@ test.describe('RESP-E2E layout fits every screen', () => {
 
   test('signed-out pages', async ({ page }) => {
     for (const path of ['/', '/venues', '/venues?location=vienna', '/venues?location=nowhere-at-all', '/venues/grand-aurelia-ballroom',
-      '/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/no-such-page']) {
+      '/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/no-such-page', '/vendor', '/vendor/login', '/vendor/register']) {
       await page.goto(path);
       await checkAllWidths(page, path);
     }
@@ -116,7 +143,7 @@ test.describe('RESP-E2E layout fits every screen', () => {
   test('the header still fits a 320px phone while the web fonts have not loaded', async ({ page }) => {
     await page.route(/\.woff2?(\?|$)/, (route) => route.abort());
     await page.setViewportSize({ width: 320, height: 568 });
-    for (const path of ['/venues', '/login', '/register']) {
+    for (const path of ['/venues', '/login', '/register', '/vendor', '/vendor/login']) {
       await page.goto(path);
       expect(await layoutProblems(page), path).toEqual([]);
     }
@@ -134,7 +161,7 @@ test.describe('RESP-E2E layout fits every screen', () => {
 
   test('signed-in pages, including the price breakdown and event workspace', async ({ page }) => {
     await signIn(page);
-    for (const path of ['/venues', '/planning', '/manage', '/account']) {
+    for (const path of ['/venues', '/planning', '/account']) {
       await page.goto(path);
       await checkAllWidths(page, path);
     }
@@ -150,6 +177,51 @@ test.describe('RESP-E2E layout fits every screen', () => {
     await panel.locator('.period-card:not([disabled])').first().click();
     await expect(page.getByLabel('Your booking')).toBeVisible();
     await checkAllWidths(page, 'venue with quote');
+  });
+
+  /** Opens each page once and checks it at every width; a function finds the address on the page that is open. */
+  async function checkPages(page: Page, paths: readonly (string | (() => Promise<string>))[]) {
+    for (const p of paths) {
+      const path = typeof p === 'string' ? p : await p();
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(path);
+      await checkAllWidths(page, path.replace(/[0-9a-f-]{36}/g, '…'));
+    }
+  }
+  const href = async (page: Page, link: { name: string | RegExp }) => (await page.getByRole('main').getByRole('link', link).first().getAttribute('href'))!;
+
+  test('vendor website: overview, bookings, calendars and profile', async ({ page }) => {
+    await signInAsVendor(page);
+    await checkPages(page, [
+      '/vendor/dashboard',
+      '/vendor/profile',
+      '/vendor/bookings?show=completed',
+      () => href(page, { name: /Completed/ }), // a booking's own page
+      '/vendor/bookings?show=new',
+      '/vendor/bookings?show=confirmed',
+      '/vendor/bookings?show=cancelled',
+      '/vendor/listings',
+      () => href(page, { name: 'Calendar of Signature Motors' }),
+      () => href(page, { name: 'BMW M5' }), // one vehicle's own calendar
+      '/vendor/listings',
+      () => href(page, { name: 'Calendar of Blue Hour Pavilion' }),
+      '/vendor/no-such-page',
+    ]);
+  });
+
+  test('vendor website: every form', async ({ page }) => {
+    await signInAsVendor(page);
+    await page.goto('/vendor/listings');
+    const [venue, motors, draft] = [await href(page, { name: 'Edit Blue Hour Pavilion' }), await href(page, { name: 'Edit Signature Motors' }), await href(page, { name: 'Finish Signature Dining' })];
+    await checkPages(page, [
+      '/vendor/listings/new',
+      '/vendor/listings/new?category=venues',
+      ...['details', 'photos', 'pricing', 'availability', 'terms'].map((s) => `${venue}?section=${s}`),
+      `${draft}?section=details`,
+      `${motors}?section=pricing`,
+      async () => (await page.getByTestId(/^option-/).first().getByRole('link', { name: 'Edit' }).getAttribute('href'))!,
+      `${motors}/options/new`,
+    ]);
   });
 });
 
@@ -185,11 +257,19 @@ test.describe('NAV-E2E navigation bar', () => {
   test('desktop bar: links work and the current page is marked', async ({ page }) => {
     await signIn(page);
     const nav = page.getByRole('navigation', { name: 'Main' });
-    for (const [name, path] of [['My Planning', '/planning'], ['Manage', '/manage'], ['Account', '/account'], ['Explore', '/explore'], ['Venues', '/venues']] as const) {
+    for (const [name, path] of [['My Planning', '/planning'], ['Account', '/account'], ['Explore', '/explore'], ['Venues', '/venues']] as const) {
       await nav.getByRole('link', { name }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(nav.locator('[aria-current="page"]')).toHaveText(name);
     }
+    // Manage opens the vendor website, which has its own bar and a way back.
+    await nav.getByRole('link', { name: 'Manage' }).click();
+    await expect(page).toHaveURL(/\/vendor\/dashboard$/);
+    await expect(nav).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Vendor' }).locator('[aria-current="page"]')).toHaveText('Overview');
+    await page.getByRole('button', { name: /^Account menu/ }).click();
+    await page.getByRole('link', { name: 'Visit the marketplace' }).click();
+    await expect(page).toHaveURL(/\/venues$/);
     await nav.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(nav.getByRole('link', { name: 'Create account' })).toBeVisible();

@@ -1,5 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './test';
 import { calendarDay, pickDay } from './calendar';
+import { message, switchBusiness, vendorDay } from './vendor';
 
 /**
  * Phase 1 journeys against the real API + isolated e2e database (seeded with the dev-only
@@ -375,20 +377,37 @@ test.describe.serial('BKG-E2E choose a date and period → book at once → even
 
   test('the venue manages its own availability: the booking shows, and dates can be blocked', async ({ page }) => {
     await signInAsAdmin(page);
+    // Managing moved to the vendor website; its old address still leads there.
     await page.goto('/manage');
-    const listing = page.getByTestId(/^availability-/).filter({ hasText: VENUE });
-    await expect(listing.getByRole('checkbox', { name: 'Dinner' })).toBeVisible();
-    await expect(listing).toContainText(bookedPeriod);
+    await expect(page).toHaveURL(/\/vendor\/dashboard$/);
+    await switchBusiness(page, 'Venue Collection'); // this account owns two businesses
+    const openCalendar = async () => {
+      await page.goto('/vendor/availability');
+      await page.getByRole('navigation', { name: 'Listings' }).getByRole('link', { name: new RegExp(`^${VENUE}`) }).click();
+      await expect(page.getByRole('region', { name: `Calendar of ${VENUE}` })).toBeVisible();
+    };
+    await openCalendar();
+    await expect(page.getByRole('form', { name: 'Booking periods' }).getByRole('checkbox', { name: 'Dinner' })).toBeChecked();
+    await expect(await vendorDay(page, date)).toHaveAttribute('data-state', /BOOKED/);
+    await expect(page.getByRole('region', { name: /^Booked in / })).toContainText(bookedPeriod);
+
     const blockDate = futureDate(60);
-    await listing.getByLabel('Date to block').fill(blockDate);
-    await listing.getByRole('button', { name: 'Block date' }).click();
-    await expect(listing.getByRole('status')).toContainText('blocked');
+    const own = await vendorDay(page, blockDate);
+    await own.click();
+    await page.getByRole('button', { name: 'Mark not available' }).click();
+    await expect(message(page)).toContainText('is no longer available');
+    await expect(own).toHaveAttribute('data-state', 'BLOCKED');
     await page.goto('/venues/grand-aurelia-ballroom');
     const blocked = await calendarDay(page.getByTestId('venue-booking'), blockDate);
     await expect(blocked).toHaveAttribute('data-status', 'CLOSED');
     await expect(blocked).toBeDisabled();
-    await page.goto('/manage');
-    await page.getByTestId(/^availability-/).filter({ hasText: VENUE }).getByRole('button', { name: 'Open again' }).first().click();
-    await expect(page.getByTestId(/^availability-/).filter({ hasText: VENUE }).getByRole('status')).toContainText('open again');
+
+    await openCalendar();
+    const again = await vendorDay(page, blockDate);
+    await again.click();
+    await page.getByRole('button', { name: 'Open again' }).click();
+    await expect(message(page)).toContainText('is open again');
+    await page.goto('/venues/grand-aurelia-ballroom');
+    await expect(await calendarDay(page.getByTestId('venue-booking'), blockDate)).toHaveAttribute('data-status', 'AVAILABLE');
   });
 });

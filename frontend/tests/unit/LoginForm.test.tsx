@@ -42,6 +42,16 @@ describe('AUTH-02 LoginForm', () => {
     expect(push).toHaveBeenCalledWith('/venues');
   });
 
+  it('leads vendors to their dashboard, or back to the page they came from — never to another site', async () => {
+    for (const [next, opened] of [[undefined, '/vendor/dashboard'], ['/vendor/bookings?show=new', '/vendor/bookings?show=new'], ['https://evil.example', '/vendor/dashboard'], ['//evil.example', '/vendor/dashboard']] as const) {
+      stubFetch({ status: 200, body: { data: { user: sampleUser, csrfToken: 'c' } } });
+      const { unmount } = render(<LoginForm next={next} home="/vendor/dashboard" />);
+      await fill('alice@example.com', 'correct horse battery');
+      expect(push).toHaveBeenLastCalledWith(opened);
+      unmount();
+    }
+  });
+
   it('shows a generic message on invalid credentials and re-enables the button', async () => {
     stubFetch({
       status: 401,

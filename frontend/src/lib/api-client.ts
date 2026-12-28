@@ -15,7 +15,6 @@ import {
   publicUserSchema,
   readinessSchema,
   optionAvailabilitySchema,
-  supplierAvailabilitySchema,
   vendorBookingSchema,
   venueBookingResultSchema,
   venueCalendarSchema,
@@ -59,6 +58,8 @@ export function readCookie(name: string, cookieString: string = globalThis.docum
 
 interface RequestOptions<S extends z.ZodType> {
   body?: unknown;
+  /** Sent as it is instead of a JSON body (a photo). Its own type becomes the Content-Type. */
+  file?: Blob;
   schema: S;
   /** Non-2xx statuses whose body is still a valid data envelope (e.g. 503 readiness). */
   acceptStatuses?: readonly number[];
@@ -77,6 +78,7 @@ export async function apiRequest<S extends z.ZodType>(
 ): Promise<z.output<S>> {
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (options.file) headers['Content-Type'] = options.file.type;
   if (!SAFE_HTTP_METHODS.has(method)) {
     const csrf = readCookie(COOKIES.csrf);
     if (csrf) headers[HEADERS.csrf] = csrf;
@@ -89,7 +91,7 @@ export async function apiRequest<S extends z.ZodType>(
       headers,
       credentials: 'same-origin',
       cache: 'no-store',
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      ...(options.file ? { body: options.file } : options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     });
   } catch {
     throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the server. Check your connection.');
@@ -161,19 +163,10 @@ export const api = {
   bookVendor: (body: CreateVendorBooking, idempotencyKey: string) =>
     apiRequest('POST', ROUTES.instantBookings.vendor, { body, schema: vendorBookingSchema, headers: { [HEADERS.idempotencyKey]: idempotencyKey } }),
 
-  supplierAvailability: (orgId: string) => apiRequest('GET', ROUTES.supplier.availability(orgId), { schema: z.array(supplierAvailabilitySchema) }),
   setVenuePeriods: (orgId: string, venueId: string, windows: Record<'MORNING' | 'LUNCH' | 'DINNER' | 'FULL_DAY', [number, number] | null>) =>
     apiRequest('PUT', ROUTES.supplier.venuePeriods(orgId, venueId), { body: windows, schema: z.undefined() }),
-  blockVenueDate: (orgId: string, venueId: string, date: string, reason?: string) =>
-    apiRequest('POST', ROUTES.supplier.venueBlocked(orgId, venueId), { body: reason ? { date, reason } : { date }, schema: z.undefined() }),
-  unblockVenueDate: (orgId: string, venueId: string, date: string) =>
-    apiRequest('DELETE', ROUTES.supplier.venueBlockedDate(orgId, venueId, date), { schema: z.undefined() }),
   setOptionPeriods: (orgId: string, optionId: string, periods: BookingPeriod[]) =>
     apiRequest('PUT', ROUTES.supplier.optionPeriods(orgId, optionId), { body: { periods }, schema: z.undefined() }),
-  blockOptionDate: (orgId: string, optionId: string, date: string, reason?: string) =>
-    apiRequest('POST', ROUTES.supplier.optionBlocked(orgId, optionId), { body: reason ? { date, reason } : { date }, schema: z.undefined() }),
-  unblockOptionDate: (orgId: string, optionId: string, date: string) =>
-    apiRequest('DELETE', ROUTES.supplier.optionBlockedDate(orgId, optionId, date), { schema: z.undefined() }),
 
   withdrawBookingRequest: (id: string) => apiRequest('POST', ROUTES.bookingRequests.withdraw(id), { schema: bookingRequestSchema }),
   acceptBookingRequest: (orgId: string, id: string) =>

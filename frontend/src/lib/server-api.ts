@@ -3,13 +3,13 @@
  * internal URL, forwarding only the session cookie, and validates every response against
  * the shared contracts. Never import this from a Client Component.
  */
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import {
   COOKIES,
   ROUTES,
   apiPath,
   bookingRequestSchema,
-  supplierAvailabilitySchema,
   bookingSchema,
   vendorBookingSchema,
   dataEnvelope,
@@ -56,7 +56,7 @@ export class ServerApiError extends Error {
   }
 }
 
-async function get<T extends z.ZodType>(path: string, schema: T, { auth = true } = {}): Promise<z.output<T>> {
+export async function get<T extends z.ZodType>(path: string, schema: T, { auth = true } = {}): Promise<z.output<T>> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (auth) {
     const sid = (await cookies()).get(COOKIES.session)?.value;
@@ -69,7 +69,7 @@ async function get<T extends z.ZodType>(path: string, schema: T, { auth = true }
   return parsed.data;
 }
 
-const data = <T extends z.ZodType>(schema: T) => dataEnvelope(schema).transform((e) => (e as { data: z.output<T> }).data);
+export const data = <T extends z.ZodType>(schema: T) => dataEnvelope(schema).transform((e) => (e as { data: z.output<T> }).data);
 
 /** Current user, or null when signed out (401). */
 export async function getCurrentUser(): Promise<PublicUser | null> {
@@ -136,12 +136,11 @@ export const getVendorCategories = () => get(ROUTES.vendors.categories, data(z.a
 
 export const getSelections = () => get(ROUTES.selections.collection, data(z.array(selectionSchema)));
 export const getBookingRequests = () => get(ROUTES.bookingRequests.collection, data(z.array(bookingRequestSchema)));
-export const getBookings = () => get(ROUTES.bookings.collection, data(z.array(bookingSchema)));
-export const getVendorBookings = () => get(ROUTES.instantBookings.vendorMine, data(z.array(vendorBookingSchema)));
+/** Two parts of My Planning show these, so they are loaded once per page. */
+export const getBookings = cache(() => get(ROUTES.bookings.collection, data(z.array(bookingSchema))));
+export const getVendorBookings = cache(() => get(ROUTES.instantBookings.vendorMine, data(z.array(vendorBookingSchema))));
 export const getEvents = () => get(ROUTES.events.collection, data(z.array(eventWorkspaceSchema)));
 export const getOrganizations = async () => (await get(`${ROUTES.organizations.collection}?limit=100`, pageEnvelope(organizationSchema))).data;
-export const getSupplierAvailability = (orgId: string) => get(ROUTES.supplier.availability(orgId), data(z.array(supplierAvailabilitySchema)));
-export const getOrgBookingRequests = (orgId: string) => get(ROUTES.manage.bookingRequests(orgId), data(z.array(bookingRequestSchema)));
 
 export async function getEvent(id: string) {
   try {

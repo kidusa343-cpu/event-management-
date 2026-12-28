@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { LOCATION_KIND_LABELS, PLAN_CATEGORY_LABELS, type WorkspaceCard } from '@event-platform/shared';
 import { Picture } from '@/components/Picture';
 import { AcceptInvitationButton } from '@/components/workspace/AcceptInvitationButton';
-import { getCurrentUser, getMyInvitations, getWorkspaces } from '@/lib/server-api';
+import { requireUser } from '@/lib/require-user';
+import { getMyInvitations, getWorkspaces } from '@/lib/server-api';
 import { EVENT_TYPE_PHOTOS, countdown, eventTypeLabel, formatEventDates } from '@/lib/workspace-format';
 
 export const metadata: Metadata = { title: 'My events' };
@@ -57,8 +57,7 @@ function EventCard({ card }: { card: WorkspaceCard }) {
 }
 
 export default async function MyEventsPage({ searchParams }: { searchParams: Promise<{ show?: string | string[] }> }) {
-  const user = await getCurrentUser().catch(() => null);
-  if (!user) redirect('/login?next=%2Fmy-events');
+  await requireUser('/my-events');
   const archived = (await searchParams).show === 'archived';
   const [cards, invitations] = await Promise.all([getWorkspaces(archived ? 'ARCHIVED' : 'ACTIVE'), getMyInvitations()]);
 

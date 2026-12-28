@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { MarketLink as Link } from '@/components/market/MarketLink';
 import { useEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent } from 'react';
 import type { VenueSummary } from '@event-platform/shared';
 import { startConveyor, type Conveyor } from '@/lib/conveyor';

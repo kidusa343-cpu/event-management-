@@ -2,9 +2,11 @@ import { describe, it } from 'vitest';
 
 /**
  * PENDING SPECIFICATION — Business dashboards, employees and permissions.
- * Feature not implemented yet. Each it.todo is a requirement from traceability-matrix.md.
+ * What is left here is not implemented yet. Each it.todo is a requirement from traceability-matrix.md.
  * TDD: convert one todo at a time into a failing test (RED) before writing production code.
  * Never replace a todo with an empty or always-passing test.
+ *
+ * Implemented by the vendor dashboard and tested in tests/integration/business.test.ts: BIZ-06 (BUS-08b), BIZ-07 (BUS-01c).
  */
 describe('Business dashboards, employees and permissions — Employees', () => {
   it.todo("BIZ-01 OWNER can invite employees by email with a role; invitation token single-use and expiring");
@@ -15,7 +17,5 @@ describe('Business dashboards, employees and permissions — Employees', () => {
 });
 
 describe('Business dashboards, employees and permissions — Dashboard', () => {
-  it.todo("BIZ-06 dashboard metrics (upcoming bookings, pending requests, revenue) are scoped to the organization");
-  it.todo("BIZ-07 revenue metrics require finance:read");
   it.todo("BIZ-08 dashboard queries meet p95 < 300 ms on seeded data");
 });

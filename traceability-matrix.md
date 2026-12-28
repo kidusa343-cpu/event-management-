@@ -198,23 +198,47 @@ Supersedes the §5c rows about the planning cookie, planning bar and redirect ro
 |---|---|---|---|
 | §1 categories first | Ten photo cards when the event opens; listings open inside the event; links never leave `/my-events/<id>/` | `FU/workspace-boards.test.tsx` WS-UI-28; `FU/market-views.test.tsx` MKT-UI-01..07; `FE/workspace.spec.ts` WS-E2E-01 | ✅ |
 | §2 My Planning | Real photos, suppliers, prices; My Choices / Maybe apart; add, move, remove in place; automatic total | `FU/workspace-ui.test.tsx` WS-UI-14a..c; `FE/workspace.spec.ts` WS-E2E-01 | ✅ |
-| §3 back arrow | Small sticky icon; exact previous URL, filters and scroll; one tap to all categories | `FU/planning.test.tsx` PLN-01..09; `FE/workspace.spec.ts` WS-E2E-01 | ✅ |
+| §3 back arrow | Small sticky icon; exact previous URL, filters and scroll; one tap to all categories | `FU/planning.test.tsx` PLN-01..10; `FE/workspace.spec.ts` WS-E2E-01 | ✅ |
 | §4 calendar | Real day statuses before a date is chosen; unavailable days disabled; refreshed after booking, cancelling and conflicts | `BI/instant-bookings.test.ts` VEN-CAL-01; `FE/phase1.spec.ts` BKG-E2E; `FE/explore.spec.ts`; `FE/workspace.spec.ts` | ✅ |
 | §4 cancellation | Owner only, CSRF, idempotent, audited, frees the slot, plan item back to its listed price | `BI/instant-bookings.test.ts` VEN-CAN-01..02; `BI/vendor-bookings.test.ts` VND-CAN-01; `FU/workspace-boards.test.tsx` WS-UI-27b/c; `FE/workspace.spec.ts` WS-E2E-01 | ✅ |
 | §5 booking | Period cards for offered periods only; two-tap day range, one day minimum; summary before confirming | `FU/BookingPanel.test.tsx` BKP-UI-01..06; `FU/planning.test.tsx` VND-UI-01..07; `FE/explore.spec.ts` | ✅ |
 | §7 simultaneous booking | One winner; the other is told and sees the period as taken | `BI/instant-bookings.test.ts` VEN-PER-03..06; `FE/workspace.spec.ts` WS-E2E-04 (two sessions of one account) | ✅ |
 
-## 5e. One My Planning in the main navigation (2026-12-25/26)
+## 5e. One My Planning in the main navigation (2026-12-25/27)
 
 Supersedes the My Planning rows of §5c and §5d: the plan pages moved from `/my-events/<id>/studio` to `/planning/<id>`; old addresses redirect.
 
 | ID | Requirement | Tests | Status |
 |---|---|---|---|
-| §1 one destination | No My Planning tab or button inside an event; everything else unchanged | `FU/workspace-ui.test.tsx` WS-UI-17; `FU/workspace-format.test.ts` WS-FMT-06; `FU/planning.test.tsx` PLN-07; `FE/workspace.spec.ts` WS-E2E-01, WS-E2E-05 | E2E_STATUS |
-| §2–4 real selections | Selections appear with photo, supplier, package, price and booking date | `FE/workspace.spec.ts` WS-E2E-01, WS-E2E-05; `BI/instant-bookings.test.ts` VEN-PER-08 | E2E_STATUS |
-| §5–6 total | Only My Choices; recalculated on move, remove and undo; unconfirmed and unavailable called out | `BI/workspaces.test.ts` WS-CRUD-14; `S/workspace.test.ts` WS-BUD-*; `FE/workspace.spec.ts` WS-E2E-05 | E2E_STATUS |
-| §7 several events | The address carries the event; switcher; right event opened; selections never mixed | `FU/my-planning.test.tsx` MYP-01..05; `BI/workspaces.test.ts` WS-CRUD-14; `FE/workspace.spec.ts` WS-E2E-05 | E2E_STATUS |
-| preserved data | Venues, requests and bookings outside any event stay visible, apart and uncounted | `FU/my-planning.test.tsx` MYP-06..07; `FE/phase1.spec.ts` BKG-E2E | E2E_STATUS |
+| §1 one destination | No My Planning tab or button inside an event; everything else unchanged | `FU/workspace-ui.test.tsx` WS-UI-17; `FU/workspace-format.test.ts` WS-FMT-06; `FU/planning.test.tsx` PLN-07; `FE/workspace.spec.ts` WS-E2E-01, WS-E2E-05 | ✅ |
+| §2–4 real selections | Selections appear with photo, supplier, package, price and booking date | `FE/workspace.spec.ts` WS-E2E-01, WS-E2E-05; `BI/instant-bookings.test.ts` VEN-PER-08 | ✅ |
+| §5–6 total | Only My Choices; recalculated on move, remove and undo; unconfirmed and unavailable called out | `BI/workspaces.test.ts` WS-CRUD-14; `S/workspace.test.ts` WS-BUD-*; `FE/workspace.spec.ts` WS-E2E-05 | ✅ |
+| §7 several events | The address carries the event; switcher; right event opened; selections never mixed | `FU/my-planning.test.tsx` MYP-01..05; `BI/workspaces.test.ts` WS-CRUD-14; `FE/workspace.spec.ts` WS-E2E-05 | ✅ |
+| preserved data | Venues, requests and bookings outside any event stay visible, apart and uncounted | `FU/my-planning.test.tsx` MYP-06..07; `FE/phase1.spec.ts` BKG-E2E | ✅ |
+| stay signed in | A failed or rate-limited request shows "Try again", never the sign-in page; no preloading inside events | `FU/require-user.test.tsx` SES-UI-01..04; `FU/market-link.test.tsx` SES-UI-05..06 | ✅ |
+
+## 5f. Vendor website and dashboard (2026-12-27)
+
+Numbers follow the brief "Build the Luxury Vendor Website and Dashboard". Supersedes the `/manage` rows above: that address redirects to the vendor website.
+
+| ID | Requirement | Tests | Status |
+|---|---|---|---|
+| §1 design and use | Its own frame on the same platform; five sections; cards that tilt for a mouse and rest for touch and reduced motion; strips that show where they go on; fits 12 widths from 320 to 1440 px on every vendor page | `FU/vendor-shell.test.tsx` VW-UI-01..08 (with 02b, 07b); `FE/responsive.spec.ts` "vendor website" (2) and "signed-out pages"; `FE/vendor.spec.ts` VW-E2E-05 (phone), 07 | ✅ |
+| §2 accounts | Sign in, sign up, confirm email, name the business, sign out; protected pages | `FU/vendor-shell.test.tsx` VW-UI-04, 11..14; `FU/business-server.test.tsx` VW-SSR-01..04; `FU/LoginForm.test.tsx`, `RegisterForm.test.tsx`, `VerifyEmail.test.tsx`; `FE/vendor.spec.ts` VW-E2E-05 | ✅ |
+| §2 session ends while working | The message offers sign-in in a new tab; what was entered stays | `FU/vendor-shell.test.tsx` VW-UI-18b; `FU/vendor-editor.test.tsx` VW-ED-18b; `FE/vendor.spec.ts` VW-E2E-08 | ✅ |
+| §2 profile | Name, about, contact, website, cover; what customers see of it | `S/business.test.ts` BIZ-SH-07; `BI/business.test.ts` BUS-02a..b; `FU/vendor-shell.test.tsx` VW-UI-15..20; `FU/business-server.test.tsx` VW-SSR-06..07 | ✅ |
+| §2, §8 only their own | 401 / 404 / 403 on every business route; foreign ids refused inside one's own business; staff read-only and without money; CSRF; not cached | `S/business.test.ts` BIZ-SH-14; `BI/business.test.ts` BUS-01a..d, 07f; `FE/vendor.spec.ts` VW-E2E-04 | ✅ |
+| §2 test account | One ordinary vendor account from the environment, repeatable, never an administrator, never in production | `BI/seed-vendor-account.test.ts` (7); `BU/seed-config.test.ts` | ✅ |
+| §3 dashboard | Active listings, bookings, upcoming, waiting; next bookings; activity; booked value per month as chart and table; honest when empty | `BI/business.test.ts` BUS-08a..b; `FU/vendor-shell.test.tsx` VW-UI-21, 24, 25; `FE/vendor.spec.ts` VW-E2E-03 | ✅ |
+| §4 listings | Create, publish, edit, unpublish, delete; ten categories with their own fields; complete before publishing; customers see exactly what was written | `S/business.test.ts` BIZ-SH-04..06, 08..10; `BI/business.test.ts` BUS-03a..l; `FU/vendor-lib.test.ts`; `FU/vendor-editor.test.tsx` VW-ED-01..15, 20..22; `FE/vendor.spec.ts` VW-E2E-01, 05 | ✅ |
+| §4 photos | Real photos only, checked by content; own uploads only; order, cover, descriptions; storage limit | `S/business.test.ts` BIZ-SH-12; `BI/business.test.ts` BUS-04a..d; `FU/vendor-editor.test.tsx` VW-ED-16..19; `FU/photo-route.test.ts` VW-PH-01..03; `FE/vendor.spec.ts` VW-E2E-01 | ✅ |
+| §5 prices and packages | Own prices, packages, additional services, inclusions; pause an option; an amount that can be read two ways is refused | `S/business.test.ts` BIZ-SH-01..03, 11; `BI/business.test.ts` BUS-05c..d; `FU/vendor-lib.test.ts`; `FU/vendor-option-editor.test.tsx` VW-OP-01..11 | ✅ |
+| §5 agreed prices stay | A new price, name or inclusion never changes a confirmed booking; plans ask first | `BI/business.test.ts` BUS-05a, 05b, 05e, 05f; `FE/vendor.spec.ts` VW-E2E-02 | ✅ |
+| §6 availability | Dates of a listing or one vehicle, ranges, weekdays, periods, hours; booked dates protected; customers see it at once | `S/business.test.ts` BIZ-SH-13; `BI/business.test.ts` BUS-06a..e; `FU/vendor-calendar.test.tsx` SUP-UI-01..08; `FE/vendor.spec.ts` VW-E2E-02, 05; `FE/phase1.spec.ts` BKG-E2E | ✅ |
+| §7 bookings | Five sections; details; confirm or decline a request, cancel with a reason; the customer is told | `BI/business.test.ts` BUS-07a..f; `BI/booking-requests.test.ts`; `FU/vendor-shell.test.tsx` VW-UI-22..23, BKG-UI; `FE/vendor.spec.ts` VW-E2E-02, 03 | ✅ |
+| §8 one system | Same tables and accounts; additive migration; a new seed never undoes work done on the vendor website; strict CSP on every vendor page | `BI/database.test.ts`; `BI/seed-vendors.test.ts` SEED-VND-05; `BI/seed-vendor-account.test.ts`; `FE/vendor.spec.ts` VW-E2E-06; every earlier suite still passes | ✅ |
+
+**Not covered by a test:** email delivery (messages are only written to the API log), load on the new endpoints (k6 was not rerun), and browsers other than Chromium.
 
 ## 6. Planned business modules (🕓 — feature-specific specs exist as `it.todo`)
 
@@ -222,20 +246,20 @@ Requirement IDs implemented in Phase 1 were removed from these spec files; the r
 
 | Module | Requirement IDs | Spec file |
 |---|---|---|
-| Venue management by venue organizations (create/edit/publish, media, sanitization) | VEN-01..07, 09..12 | `BS/venues.todo.test.ts` |
+| Venue details beyond the vendor website: space dimensions, capacity per layout, controlled facility list, gallery per space, rich-text sanitizing (VEN-01, 02, 03, 09, 11, 12 done, §5f) | VEN-04..07, 10 | `BS/venues.todo.test.ts` |
 | Advanced search (capacity ranges, facilities, geo radius, time-slot availability, price bands, query plans) | SRCH-01..04, 07, 08 | `BS/search.todo.test.ts` |
 | Custom-opening exceptions, month calendar | AVL-02, AVL-09 (month) | `BS/availability.todo.test.ts` |
 | Seasonal pricing priority, minimum spend, stored/expiring quotes, currency rules | PRC-03, 04, 07, 09, 10 | `BS/pricing.todo.test.ts` |
 | Selections: unavailable flagging, per-user cap | SEL-06, 07 | `BS/selections.todo.test.ts` |
 | Request expiry, 50-way concurrency at scale, checklist/outbox on confirm, cancellation & refunds | BKG-06, 09 (scale), 12 (checklist/outbox), 14..16 | `BS/bookings.todo.test.ts` |
 | Booking-linked event workspace (Phase 1 `/events`) collaboration + automatic checklist — the customer planning workspace is §5b | EVT-02, 03, 05..10 | `BS/events.todo.test.ts` |
-| Vendor self-service, quote requests & quotations (VND-03 done, §5a) | VND-01, 02, 04..10 | `BS/vendors.todo.test.ts` |
+| Quote requests & quotations (VND-03 done, §5a; VND-01 done and VND-02 replaced, §5f) | VND-04..10 | `BS/vendors.todo.test.ts` |
 | Payments, ledger, budgets, financial tracking | PAY-01..12, BUD-01..05 | `BS/payments.todo.test.ts` |
 | Guests, invitations, schedules, seating | GST-01..10, SCH-01..04 | `BS/guests.todo.test.ts` |
 | 2D/3D floor planning | FLP-01..08 | `BS/floor-plans.todo.test.ts` |
-| Business dashboards, employees, permissions | BIZ-01..08 | `BS/business.todo.test.ts` |
+| Employees (invite, roles, removal) and dashboard speed under load (BIZ-06, 07 done, §5f) | BIZ-01..05, 08 | `BS/business.todo.test.ts` |
 | Notifications & messaging | NTF-01..06, MSG-01..06 | `BS/communications.todo.test.ts` |
 | Administration & moderation | ADM-02..07 | `BS/admin.todo.test.ts` |
-| File uploads & media pipeline | UPL-01..08 | `BS/uploads.todo.test.ts` |
+| Media pipeline: object storage, virus scan, server-side re-encoding, signed URLs (UPL-02, 04, 08 done, §5b and §5f) | UPL-01, 03, 05..07 | `BS/uploads.todo.test.ts` |
 
 Each `it.todo` title begins with its requirement ID so `grep -rn "BKG-03" backend/tests` locates it. When a module is built, its rows move into a section above with concrete test files and statuses.

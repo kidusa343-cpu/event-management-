@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { MarketLink as Link } from '@/components/market/MarketLink';
 import { Suspense } from 'react';
 import type { SelectionList, VenueDetail } from '@event-platform/shared';
 import { BookingPanel, type Viewer } from '@/components/BookingPanel';

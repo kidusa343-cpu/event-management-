@@ -175,7 +175,17 @@ Phase 1 books a **whole venue** (spaces describe capacity). Per-space reservatio
 | `vendor_reviews` | Reviews (`is_demo` for seeded ones) | CHECK rating 1..5 |
 | `vendor_blackouts` | Dates already taken | unique `(vendor_id, date)` |
 
-Estimates use the same shared function on server and client (`estimateVendorSelection`): quantities outside a package's limits are refused, never clamped. Vendor self-service (registration, editing services and availability) is designed for by these tables but not built yet.
+Estimates use the same shared function on server and client (`estimateVendorSelection`): quantities outside a package's limits are refused, never clamped. Vendors edit these rows themselves on the vendor website (§6.1g).
+
+### 5.1c Vendor website (migration `vendor_website`, additive)
+
+| Table | Change | Why |
+|---|---|---|
+| `organizations` | `about`, `city`, `country`, `contact_email`, `contact_phone`, `website`, `cover_url` | The business profile. CHECK `about` ≤ 2000 characters |
+| `listing_photos` (new) | Photos a business uploaded (bytes, type, size, SHA-256), one organization each | Shown at `/photos/<id>`. CHECKs: JPEG/PNG/WebP only, 1 byte to 5 MB, size equals the stored bytes |
+| `vendor_services` | `active` | A paused option disappears for customers; its bookings stand |
+| `bookings`, `vendor_bookings` | `cancelled_by_supplier`, `cancel_reason` | The customer sees who cancelled and why. CHECK: only on a cancelled booking |
+| `vendor_bookings.configuration` | also holds `optionName`, `optionSubtitle`, `includes` as agreed (JSON, no migration) | A later change to the listing never rewrites a confirmed booking |
 
 ### 5.2 Planned tables and relationships
 
@@ -275,7 +285,7 @@ CREATE TABLE reservations (
 
 ### 6.1b Frontend routes (Phase 1)
 
-`/` (signed-out landing → signed-in users redirected to `/venues`), `/login`, `/register`, `/forgot-password`, `/reset-password` (token in URL fragment), `/verify-email`, `/venues` (hero, search, categories, 3D featured carousel, recommended), `/venues/[slug]` (gallery, scroll-reveal sections, sticky scheduler), `/planning` (Maybe · My Choices · Booking requested · Confirmed), `/events/[id]` (workspace), `/manage` (venue inbox), `/account`.
+`/` (signed-out landing → signed-in users redirected to `/venues`), `/login`, `/register`, `/forgot-password`, `/reset-password` (token in URL fragment), `/verify-email`, `/venues` (hero, search, categories, 3D featured carousel, recommended), `/venues/[slug]` (gallery, scroll-reveal sections, sticky scheduler), `/planning` (Maybe · My Choices · Booking requested · Confirmed), `/events/[id]` (workspace), `/account`. `/manage` was the venue inbox; it now redirects to the vendor website (§6.1g).
 
 **Visual system:** see §6.1c.
 
@@ -363,15 +373,67 @@ Category order is `PLAN_CATEGORIES`: Venues, Food & Catering, Transportation, De
 
 **Back navigation.** The bar shows the event, the ten categories (current one marked, direct switching), "← Back to <category>" on profiles and options, All categories, Back to My Planning, My Events and Stop planning here. Listing pages store their URL (category, search, filters) and scroll position in `sessionStorage`; after Add to My Choices / Add to Maybe / booking the customer is returned there with `router.push(url, {scroll:false})`, the scroll position is restored once and a confirmation is shown on the next page only.
 
-**My Choices and Maybe** are the plan statuses `SELECTED` and `SAVED`; items move between them or are removed (owner/admin rules unchanged) and only My Choices count toward the total. **My Planning** (`/my-events/[id]/studio`) shows the real items grouped by category: photo, name, supplier, location (`workspace_items.location`), what is included (`details`), price lines, booking label, a link to the listing opened in the planning context, and a Book link that carries `?plan_item=` so the booking confirms that item in place.
+**My Choices and Maybe** are the plan statuses `SELECTED` and `SAVED`; items move between them or are removed (owner/admin rules unchanged) and only My Choices count toward the total. **My Planning** (`/planning/[id]`) shows the real items grouped by category: photo, name, supplier, location (`workspace_items.location`), what is included (`details`), price lines, booking label, a link to the listing opened in the planning context, and a Book link that carries `?plan_item=` so the booking confirms that item in place.
 
 **Booking periods** (`shared/src/catalog/booking.ts`): Venues Morning / Lunch / Dinner / Full Day (local windows per venue, `venues.period_windows`, defaults 08–12, 12–16, 18–23, 08–23, clipped to opening hours); Food Morning / Lunch / Dinner / Full Package; Photography, Entertainment, Activities Morning / Afternoon / Evening / Full Day; Transportation, Rentals and Accommodation by whole days (1–30, vehicles never by the hour — hourly packages and extras are not offered, refused by the API and never used as a "from" price); Decoration and Other Services by date. No start/end times or 30-minute slots in the customer flow; older time-based plan schedules and bookings are still read.
 
 **Immediate booking.** `POST /api/v1/bookings/venue` and `POST /api/v1/bookings/vendor` (auth, verified email, CSRF, `Idempotency-Key`) re-check availability and re-price from the listing on the server, refuse a changed price (409 `PRICE_CHANGED`), then confirm in one transaction: a venue booking is a CONFIRMED `bookings` row whose blocked range is exactly the period window (gist exclusion `bookings_no_overlap` → 409 `SLOT_UNAVAILABLE`), plus an ACCEPTED request, the Event, and — when the owner books from an event — a My Choices item (BOOKED, with the label). A vendor booking writes `vendor_bookings` and one `vendor_booking_slots` row per day and period with a unique `(service_id, date, slot)`; a whole-day period occupies every part of the day, so overlaps fail at the database. Availability is per option, so booking one vehicle never blocks another. Public reads: `GET /venues/:id/periods?date&guests`, `GET /vendors/:slug/options/:option/availability`.
 
-**Suppliers** manage their own availability on `/manage` (venue and vendor organizations): offered periods (and venue hours), blocked dates (refused when a booking exists) and booked dates — `GET /organizations/:orgId/availability`, `PUT …/venues/:venueId/periods`, `POST/DELETE …/venues/:venueId/blocked-dates[/:date]`, `PUT …/options/:optionId/periods`, `POST/DELETE …/options/:optionId/blocked-dates[/:date]` (org-scoped, `venues:read` / `venues:write`, audited). The legacy request inbox stays for older requests.
+**Suppliers** manage their own availability on the vendor website (§6.1g; `/manage` redirects there): offered periods (and venue hours), blocked dates (refused when a booking exists) and booked dates. The endpoints from this phase still work — `GET /organizations/:orgId/availability`, `PUT …/venues/:venueId/periods`, `POST/DELETE …/venues/:venueId/blocked-dates[/:date]`, `PUT …/options/:optionId/periods`, `POST/DELETE …/options/:optionId/blocked-dates[/:date]` (org-scoped, `venues:read` / `venues:write`, audited). The legacy request inbox stays for older requests.
 
 Migrations (additive only): `20261222111930_booking_periods_instant`, `20261222115000_booked_item_vendor_booking`.
+
+### 6.1g Vendor website and dashboard (2026-12-27)
+
+The vendor's side of the same platform: same accounts and sessions, same database rows, same API server. A listing a vendor publishes **is** the row customers browse and book, so nothing is copied or synchronised.
+
+**Pages** (`frontend/src/app/vendor/`)
+
+| Address | What |
+|---|---|
+| `/vendor`, `/vendor/login`, `/vendor/register`, `/vendor/setup` | Welcome, sign in, sign up, naming the business (asks to confirm the email first) |
+| `/vendor/dashboard` | Four numbers (active listings, all bookings, upcoming, waiting for an answer), the next bookings, recent activity, six months of booked value and bookings. Nothing else |
+| `/vendor/listings`, `/new`, `/[id]?section=` | Image-led cards by state; a new listing starts with its category; the editor has five parts (details, photos, prices, availability, terms), a checklist and the marketplace card as customers will see it |
+| `/vendor/listings/[id]/options/[optionId]`, `/new` | One option (a vehicle, menu, room…): photos, own details, packages, additional services |
+| `/vendor/availability?listing=&option=&month=` | A calendar per listing or per option: choose days (one, a range, a weekday), make them unavailable or open again; offered periods; bookings on their dates |
+| `/vendor/bookings?show=`, `/[source]/[id]` | New, upcoming, confirmed, completed, cancelled; one booking with service, dates, periods, price, inclusions, customer, and only the actions its state allows |
+| `/vendor/profile` | The business: name, about, contact, cover |
+
+The site header, footer and theme are the customer site's; `SiteChrome` leaves them out below `/vendor` (not `/vendors`), where the vendor bar takes over. On phones its five sections are tabs at the bottom. The open business is remembered in a `business` cookie, which only selects among the person's own memberships.
+
+**API** (all under `/api/v1/organizations/:orgId`, `backend/src/modules/business/`)
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/dashboard` | `bookings:read`; money only with `finance:read` |
+| GET, PATCH | `/profile` | `org:read`, `org:update` |
+| GET, POST | `/listings` | `venues:read`, `venues:write` |
+| GET, PATCH, DELETE | `/listings/:id` | `venues:read`, `venues:write` |
+| PUT | `/listings/:id/photos` | `venues:write` |
+| POST | `/listings/:id/publish`, `/unpublish` | `venues:write` |
+| POST, PUT, DELETE | `/listings/:id/options[/:optionId]` | `venues:write` |
+| GET, PUT | `/calendar/:target/:id`, `…/dates` (target `venue`, `listing` or `option`) | `venues:read`, `venues:write` |
+| GET | `/bookings?bucket=`, `/bookings/:source/:id` | `bookings:read` |
+| POST | `/bookings/:source/:id/cancel`, `/booking-requests/:id/accept`, `…/decline` | `bookings:respond` |
+| POST | `/photos` (raw image, 5 MB, own rate limit) | `venues:write` |
+
+`GET /api/v1/photos/:id` is public: photos on published listings are.
+
+**Categories.** The ten categories share one editor. `shared/src/catalog/listing-forms.ts` says per category what an option is called, which details it asks for, which units it is priced in and which periods it can be booked for, so a form shows only what fits. A venue has its own form (spaces, hourly rate, special rates, fees, opening hours) because it is priced and booked differently.
+
+**Publishing.** A listing starts as a private draft. `publish` is refused (`422 LISTING_INCOMPLETE`, with what is missing) until customers would see something complete, and a live listing cannot be edited into an incomplete one. A listing with bookings can be unpublished but not deleted. `SUSPENDED` belongs to the platform; the owner cannot lift it.
+
+**Prices.** An edit is live for the next customer at once. A confirmed booking keeps the price, option name and inclusions it was made with. A plan item keeps its price and shows the new one for the customer to accept. Packages keep their id when edited, so plans stay linked. Every price change is audited with the old and new amount.
+
+**Availability.** Dates are closed for a whole listing or one option (one vehicle), in one all-or-nothing request that is refused if any of them is booked. Customers' calendars read the same rows.
+
+**Bookings.** Period and day bookings are confirmed at once, so they never wait. Only a venue request for the customer's own hours is "new"; confirming or declining it notifies the customer. A vendor cancels with a reason: the dates open again, the customer is notified, and their plan item returns to its listed price. A customer sees the business's contact details only on a confirmed booking.
+
+**Photos.** The browser turns, resizes (longest side 2400 px) and re-encodes a photo as JPEG before sending it, which also drops its location data. `frontend/src/app/photos/[id]/route.ts` serves it from the site's own origin, and the image optimiser accepts only `/venues/**`, `/vendors/**` and `/photos/**`.
+
+**Look.** `styles/vendor.css` uses the customer site's tokens and three themes. Cards rest flat, so text stays sharp, and tilt towards a mouse with their layers lifting; nothing tilts for touch or reduced motion. No component writes a `style` attribute (CSP). Write `backdrop-filter` without a `-webkit-` line: the build adds that one itself and, when it finds both, keeps only the prefixed line, which Chromium ignores.
+
+**Leaving and coming back.** `SiteChrome` marks the document so that a new page opens at its top at once instead of gliding there while ignoring the wheel. The venue marketplace pages do not get the mark and behave as they were approved. When a session ends while a form is open, the message offers sign-in in a new tab; what was entered stays on the page.
 
 ### 6.2 Planned endpoint groups
 

@@ -1,10 +1,9 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowseBar } from '@/components/planning/BrowseBar';
 import { PlanningProvider } from '@/components/planning/PlanningContext';
 import { VendorBookingPanel } from '@/components/booking/VendorBookingPanel';
-import { SupplierAvailability } from '@/components/SupplierAvailability';
 import { inWorkspaceHref, marketLinks, workspaceMarketBase } from '@/lib/market-links';
 import {
   EXPLORE_ORDER,
@@ -149,6 +148,28 @@ describe('PLN-BAR the small browse bar', () => {
     await user.click(screen.getByRole('button', { name: 'Back to Our wedding' }));
     expect(nav.push).toHaveBeenLastCalledWith(`/my-events/${WS}/overview`);
   });
+
+  it('PLN-10 the view being left keeps its own scroll position: the next page opening at its top does not count', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
+    const scrolledTo = (y: number) => {
+      vi.stubGlobal('scrollY', y);
+      fireEvent.scroll(window);
+      for (const run of frames.splice(0)) run(0);
+    };
+    const listing = `${BASE}/transportation?sort=price&tag=type%3Asedan`;
+    [nav.pathname, nav.search] = [`${BASE}/transportation`, 'sort=price&tag=type:sedan'];
+    window.history.replaceState(null, '', listing);
+    renderBar();
+    scrolledTo(900);
+    expect(savedScroll(listing)).toBe(900);
+    // The router changes the address and goes to the top before this view has been put away.
+    window.history.pushState(null, '', `${BASE}/vendor/meridian`);
+    scrolledTo(0);
+    expect(savedScroll(listing)).toBe(900);
+    window.history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
+  });
 });
 
 const day = (date: string, status = 'AVAILABLE', freePeriods: string[] = []) => ({ date, status, freePeriods });
@@ -292,69 +313,5 @@ describe('VND-UI vendor booking with the availability calendar', () => {
     await user.click(await screen.findByRole('gridcell', { name: /Tue 12 Jan 2027/ }));
     await user.click(screen.getByRole('button', { name: 'Book now' }));
     expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login?next=%2Fvendors%2Fmeridian-chauffeurs%2Fmercedes-s-class');
-  });
-});
-
-describe('SUP-UI supplier availability', () => {
-  const ORG = '66666666-6666-4666-8666-666666666666';
-  const VENUE = '77777777-7777-4777-8777-777777777777';
-  const venueListing = {
-    kind: 'VENUE' as const, id: VENUE, name: 'Garden Hall', category: 'VENUES' as const,
-    periods: [
-      { period: 'MORNING' as const, window: [480, 720] as [number, number], offered: true },
-      { period: 'LUNCH' as const, window: [720, 960] as [number, number], offered: true },
-      { period: 'DINNER' as const, window: [1080, 1380] as [number, number], offered: true },
-      { period: 'FULL_DAY' as const, window: null, offered: false },
-    ],
-    blockedDates: [{ date: '2027-02-01', reason: 'Maintenance' }],
-    bookedDates: [{ date: '2027-02-06', label: 'Sat 6 Feb 2027 · Dinner' }],
-  };
-
-  it('SUP-UI-01 shows periods with hours, blocked and booked dates', () => {
-    render(<ul><SupplierAvailability orgId={ORG} listing={venueListing} canEdit /></ul>);
-    expect(screen.getByRole('checkbox', { name: 'Morning' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Full Day' })).not.toBeChecked();
-    expect(screen.getByLabelText('Dinner starts')).toHaveValue('18:00');
-    expect(screen.getByLabelText('Dinner ends')).toHaveValue('23:00');
-    expect(screen.getByText(/Mon 1 Feb 2027 · Maintenance/)).toBeInTheDocument();
-    expect(screen.getByText('Sat 6 Feb 2027 · Dinner')).toBeInTheDocument();
-  });
-
-  it('SUP-UI-02 saves the periods (closing one) and blocks or reopens a date', async () => {
-    const fetchMock = stubFetch({ status: 204 }, { status: 204 }, { status: 204 });
-    const user = userEvent.setup();
-    render(<ul><SupplierAvailability orgId={ORG} listing={venueListing} canEdit /></ul>);
-    await user.click(screen.getByRole('checkbox', { name: 'Lunch' }));
-    await user.click(screen.getByRole('button', { name: 'Save periods' }));
-    expect(requestUrl(fetchMock)).toBe(`/api/v1/organizations/${ORG}/venues/${VENUE}/periods`);
-    expect(requestInit(fetchMock).method).toBe('PUT');
-    expect(body(fetchMock)).toEqual({ MORNING: [480, 720], LUNCH: null, DINNER: [1080, 1380], FULL_DAY: null });
-    expect(await screen.findByText('Periods saved')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Date to block'), '2027-03-01');
-    await user.click(screen.getByRole('button', { name: 'Block date' }));
-    expect(body(fetchMock, 1)).toEqual({ date: '2027-03-01' });
-    await user.click(screen.getByRole('button', { name: 'Open again' }));
-    expect(requestUrl(fetchMock, 2)).toBe(`/api/v1/organizations/${ORG}/venues/${VENUE}/blocked-dates/2027-02-01`);
-    expect(requestInit(fetchMock, 2).method).toBe('DELETE');
-    expect(nav.refresh).toHaveBeenCalledTimes(3);
-  });
-
-  it('SUP-UI-03 an option chooses its offered periods; a read-only member cannot change anything', async () => {
-    const OPTION = '88888888-8888-4888-8888-888888888888';
-    const option = { ...venueListing, kind: 'VENDOR_OPTION' as const, id: OPTION, name: 'Wedding feast', category: 'FOOD_CATERING' as const,
-      periods: [{ period: 'MORNING' as const, window: null, offered: true }, { period: 'DINNER' as const, window: null, offered: true }], blockedDates: [], bookedDates: [] };
-    const fetchMock = stubFetch({ status: 422, body: { error: { code: 'VALIDATION_ERROR', message: 'Offer at least one period.', requestId: 'r' } } });
-    const user = userEvent.setup();
-    const { unmount } = render(<ul><SupplierAvailability orgId={ORG} listing={option} canEdit /></ul>);
-    expect(screen.queryByLabelText('Morning starts')).toBeNull();
-    await user.click(screen.getByRole('checkbox', { name: 'Morning' }));
-    await user.click(screen.getByRole('button', { name: 'Save periods' }));
-    expect(requestUrl(fetchMock)).toBe(`/api/v1/organizations/${ORG}/options/${OPTION}/periods`);
-    expect(body(fetchMock)).toEqual({ periods: ['DINNER'] });
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
-    unmount();
-    await act(async () => { render(<ul><SupplierAvailability orgId={ORG} listing={option} canEdit={false} /></ul>); });
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.getByRole('checkbox', { name: 'Morning' })).toBeDisabled();
   });
 });

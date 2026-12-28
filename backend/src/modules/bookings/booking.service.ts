@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import {
   blockPeriod,
+  bookingWhenLabel,
+  localDateOf,
   type BookingDto,
   type BookingRequestDto,
   type CreateBookingRequest,
@@ -14,6 +16,8 @@ import { recordAudit } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import { evaluateSchedule, loadSchedulingVenue } from '../venues/scheduling.js';
 import { VENUE_REF_SELECT, toPolicy, toVenueRef } from '../venues/venue.mapper.js';
+import { notify } from '../workspaces/journal.js';
+import { SUPPLIER_CONTACT_SELECT, supplierContact } from './supplier-contact.js';
 
 /** Attempts for an accept that loses a deadlock/serialization race (P2034) before giving up. */
 const ACCEPT_MAX_ATTEMPTS = 3;
@@ -202,10 +206,16 @@ export class BookingService {
   private async orgRequest(db: Prisma.TransactionClient | PrismaClient, organizationId: string, id: string) {
     const row = await db.bookingRequest.findFirst({
       where: { id, venue: { organizationId } }, // object-level scoping: the request must belong to this org's venue
-      select: { id: true, status: true, startsAt: true, endsAt: true, timezone: true, guestCount: true, eventType: true, customerId: true, currency: true, totalMinor: true, depositMinor: true, venueId: true },
+      select: { id: true, status: true, startsAt: true, endsAt: true, timezone: true, guestCount: true, eventType: true, customerId: true, currency: true, totalMinor: true, depositMinor: true, venueId: true, venue: { select: { name: true } } },
     });
     if (!row) throw Errors.notFound('Booking request');
     return row;
+  }
+
+  /** The customer waited for this answer, so they hear it at once, whichever way it went. */
+  private async tellCustomer(tx: Prisma.TransactionClient, req: { id: string; customerId: string; startsAt: Date; timezone: string }, actorId: string, title: string, reason?: string): Promise<void> {
+    const when = bookingWhenLabel(localDateOf(req.startsAt, req.timezone), null, null);
+    await notify(tx, [req.customerId], actorId, { kind: 'BOOKING', title, body: reason ? `${when}. ${reason}` : when, href: '/planning', dedupeKey: `request-answered:${req.id}` });
   }
 
   /**
@@ -240,7 +250,6 @@ export class BookingService {
         // Reads happen before the lock to keep the serialised section short.
         const venue = await loadSchedulingVenue(tx, req.venueId);
         const block = blockPeriod({ start: req.startsAt, end: req.endsAt }, toPolicy(venue));
-        const venueName = (await tx.venue.findUniqueOrThrow({ where: { id: req.venueId }, select: { name: true } })).name;
 
         // Serialise confirmations per venue (released automatically at COMMIT/ROLLBACK).
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`booking:venue:${req.venueId}`}, 0))`;
@@ -273,7 +282,7 @@ export class BookingService {
             bookingId: booking.id,
             ownerId: req.customerId,
             venueId: req.venueId,
-            title: `${EVENT_TYPE_LABEL[req.eventType] ?? 'Event'} at ${venueName}`,
+            title: `${EVENT_TYPE_LABEL[req.eventType] ?? 'Event'} at ${req.venue.name}`,
             eventType: req.eventType,
             startsAt: req.startsAt,
             endsAt: req.endsAt,
@@ -290,6 +299,7 @@ export class BookingService {
           ipAddress: meta.ipAddress ?? null,
           requestId: meta.requestId,
         });
+        await this.tellCustomer(tx, req, actorId, `${req.venue.name} confirmed your booking`);
       },
       // Waiters queue on the venue lock; allow for that instead of Prisma's 2 s / 5 s defaults.
       { maxWait: 10_000, timeout: 15_000 },
@@ -297,13 +307,16 @@ export class BookingService {
   }
 
   async decline(organizationId: string, id: string, actorId: string, reason: string | undefined, meta: RequestMeta) {
-    await this.orgRequest(this.prisma, organizationId, id);
-    const { count } = await this.prisma.bookingRequest.updateMany({
-      where: { id, status: 'PENDING', venue: { organizationId } },
-      data: { status: 'DECLINED', respondedAt: this.clock(), respondedById: actorId, declineReason: reason || null },
+    const req = await this.orgRequest(this.prisma, organizationId, id);
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.bookingRequest.updateMany({
+        where: { id, status: 'PENDING', venue: { organizationId } },
+        data: { status: 'DECLINED', respondedAt: this.clock(), respondedById: actorId, declineReason: reason || null },
+      });
+      if (count !== 1) throw Errors.invalidTransition();
+      await recordAudit(tx, { action: 'booking_request.declined', actorUserId: actorId, organizationId, targetType: 'booking_request', targetId: id, requestId: meta.requestId });
+      await this.tellCustomer(tx, req, actorId, `${req.venue.name} declined your request`, reason);
     });
-    if (count !== 1) throw Errors.invalidTransition();
-    await recordAudit(this.prisma, { action: 'booking_request.declined', actorUserId: actorId, organizationId, targetType: 'booking_request', targetId: id, requestId: meta.requestId });
     return this.getForOrganization(organizationId, id);
   }
 
@@ -319,8 +332,8 @@ export class BookingService {
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
       take: 100,
       select: {
-        id: true, status: true, startsAt: true, endsAt: true, currency: true, totalMinor: true, depositMinor: true, confirmedAt: true,
-        venue: { select: VENUE_REF_SELECT },
+        id: true, status: true, startsAt: true, endsAt: true, currency: true, totalMinor: true, depositMinor: true, confirmedAt: true, cancelReason: true,
+        venue: { select: { ...VENUE_REF_SELECT, organization: { select: SUPPLIER_CONTACT_SELECT } } },
         bookingRequest: { select: { timezone: true, guestCount: true } },
         event: { select: { id: true } },
         planItems: { where: { deletedAt: null }, select: { workspaceId: true }, take: 1 },
@@ -340,6 +353,8 @@ export class BookingService {
       confirmedAt: b.confirmedAt.toISOString(),
       eventId: b.event?.id ?? null,
       workspaceId: b.planItems[0]?.workspaceId ?? null,
+      cancelReason: b.cancelReason,
+      contact: b.status === 'CONFIRMED' ? supplierContact(b.venue.organization) : null,
     }));
   }
 

@@ -13,6 +13,8 @@ describe('AUTH-05 VerifyEmail', () => {
     const fetchMock = stubFetch({ status: 200, body: { data: { message: 'Email verified' } } });
     render(<VerifyEmail />);
     expect(await screen.findByText('Your email address is verified.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Start planning' })).toHaveAttribute('href', '/explore');
+    expect(screen.getByRole('link', { name: 'Set up my business' })).toHaveAttribute('href', '/vendor/setup');
     expect(JSON.parse(String(requestInit(fetchMock).body))).toEqual({ token: TOKEN });
     expect(window.location.hash).toBe('');
   });

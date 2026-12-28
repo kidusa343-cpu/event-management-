@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { opaqueTokenSchema } from '@event-platform/shared';
 import { ApiError, api, userMessageFor } from '@/lib/api-client';
@@ -26,6 +27,16 @@ export function VerifyEmail() {
   }, []);
 
   if (state.kind === 'verifying') return <p role="status">Verifying your email…</p>;
-  if (state.kind === 'done') return <p role="status">Your email address is verified.</p>;
+  if (state.kind === 'done') {
+    return (
+      <>
+        <p role="status">Your email address is verified.</p>
+        <p className="inline-actions">
+          <Link href="/explore" className="button button--primary">Start planning</Link>
+          <Link prefetch={false} href="/vendor/setup" className="button button--ghost">Set up my business</Link>
+        </p>
+      </>
+    );
+  }
   return <p role="alert">{state.message}</p>;
 }

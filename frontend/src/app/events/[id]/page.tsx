@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import { Picture } from '@/components/Picture';
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { EVENT_TYPE_LABELS, formatRange } from '@/lib/format';
-import { getCurrentUser, getEvent } from '@/lib/server-api';
+import { requireUser } from '@/lib/require-user';
+import { getEvent } from '@/lib/server-api';
 
 export const metadata: Metadata = { title: 'Event workspace' };
 
@@ -18,7 +19,7 @@ const MODULE_LABELS = {
 
 export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!(await getCurrentUser().catch(() => null))) redirect(`/login?next=${encodeURIComponent(`/events/${id}`)}`);
+  await requireUser(`/events/${id}`);
   const event = await getEvent(id);
   if (!event) notFound();
   return (

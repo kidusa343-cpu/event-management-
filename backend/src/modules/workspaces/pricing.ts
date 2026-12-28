@@ -1,4 +1,5 @@
 import {
+  MAX_TOTAL_MINOR,
   VendorSelectionError,
   estimateVendorSelection,
   type PriceLine,
@@ -123,6 +124,11 @@ export function priceVendorOption(
       option.extras.map((e) => ({ id: e.id, name: e.name, priceMinor: e.priceMinor, unit: e.unit as 'PER_EVENT', maxQuantity: e.maxQuantity })),
       { quantities: input.quantities ?? {}, extras: extras.map(({ row, quantity }) => ({ id: row.id, quantity })) },
     );
+    if (estimate.totalMinor > MAX_TOTAL_MINOR) {
+      // Beyond what a booking can store: refused in words instead of failing in the database.
+      if (strict) throw Errors.validation([{ path: 'quantities', message: 'This total is too large to book online. Choose smaller quantities.' }]);
+      throw new ListingGoneError('This total is too large to book online.');
+    }
     const lines: PriceLine[] = estimate.lines.map((l, i) => ({ kind: i === 0 ? 'BASE' : 'EXTRA', label: l.label, detail: l.detail, amountMinor: l.amountMinor }));
     return { price: { status: 'LISTED', currency, lines, totalMinor: estimate.totalMinor, note: null }, config };
   } catch (error) {

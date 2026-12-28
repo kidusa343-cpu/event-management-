@@ -165,6 +165,8 @@ export const vendorDetailSchema = vendorSummarySchema.extend({
   services: z.array(vendorServiceSchema),
   reviews: z.array(vendorReviewSchema),
   availability: vendorAvailabilitySchema,
+  /** The business behind the listing, once it has written about itself. */
+  business: z.object({ name: z.string(), about: z.string(), city: z.string(), country: z.string() }).nullable().optional(),
 });
 
 export const vendorCategoryOverviewSchema = z.object({
