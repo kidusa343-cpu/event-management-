@@ -3,6 +3,8 @@ import { Cormorant_Garamond, Inter } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { NavigationProgress } from '@/components/NavigationProgress';
+import { RefreshOnReturn } from '@/components/RefreshOnReturn';
 import { SiteChrome } from '@/components/SiteChrome';
 import { SiteHeader } from '@/components/SiteHeader';
 import { getCurrentUser } from '@/lib/server-api';
@@ -31,6 +33,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" data-theme={theme} className={`${display.variable} ${body.variable}`}>
       <body>
         <a href="#main" className="skip-link">Skip to content</a>
+        <NavigationProgress />
+        <RefreshOnReturn />
         <SiteChrome
           header={<SiteHeader user={user} theme={theme} />}
           footer={(

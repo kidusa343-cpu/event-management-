@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { test } from './test';
 import { calendarDay, pickDay } from './calendar';
-import { callApi, fillSignIn, mailedLink, message, newMember, openSection, signInAsVendor, vendorDay } from './vendor';
+import { callApi, fillSignIn, message, newMember, newVendor, openSection, signInAsVendor, vendorDay, wasMailed } from './vendor';
 
 /**
  * VW-E2E: the vendor website, used the way a vendor uses it, against the real API and the e2e database.
@@ -362,18 +362,10 @@ test.describe('VW-E2E vendor website', () => {
   });
 
   test('VW-E2E-05 on a phone: from signing up to a published venue with a day off', async ({ browser }) => {
-    const { page, context, email, password } = await newMember(browser, 'Selam Vendor', { confirmed: false, from: '/vendor/register', context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } });
+    // Signed up, signed in and naming the business in one go: nothing to confirm, nobody to wait for.
+    const { page, context, email, password } = await newVendor(browser, 'Selam Vendor', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     try {
-      await page.getByRole('main').getByRole('link', { name: 'Sign in' }).first().click();
-      await expect(page).toHaveURL(/\/vendor\/login$/);
-      await fillSignIn(page, email, password);
-      // A business can only be started with a confirmed address.
-      await expect(page).toHaveURL(/\/vendor\/setup$/);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Confirm your email');
-      expect((await callApi(page, 'POST', '/organizations', { name: 'Too early', kind: 'VENDOR' })).status).toBe(403);
-      await page.goto(await mailedLink(email));
-      await page.getByRole('link', { name: 'Set up my business' }).click();
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Name your business');
+      expect(wasMailed(email)).toBe(false);
       await page.getByLabel('Business name').fill('Selam Gardens');
       await page.getByRole('button', { name: 'Continue' }).click();
       await expect(page).toHaveURL(/\/vendor\/dashboard$/);
@@ -451,6 +443,9 @@ test.describe('VW-E2E vendor website', () => {
       await expect(page).toHaveURL(/\/vendor\/login$/);
       await page.goto('/vendor/dashboard');
       await expect(page).toHaveURL(/\/vendor\/login\?next=%2Fvendor%2Fdashboard$/);
+      await fillSignIn(page, email, password); // and back in, just as directly
+      await expect(page).toHaveURL(/\/vendor\/dashboard$/);
+      await expect(page.getByRole('button', { name: 'Account menu, Selam Gardens' })).toBeVisible();
     } finally {
       await context.close();
     }

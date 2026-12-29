@@ -8,6 +8,7 @@ import { parseInput, sendData } from './lib/http.js';
 import type { Logger } from './lib/logger.js';
 import type { PrismaClient } from './lib/prisma.js';
 import { authenticate } from './middleware/authenticate.js';
+import { clientAddress } from './middleware/client-address.js';
 import { requireOrgPermission } from './middleware/authorize.js';
 import { requireJsonContentType } from './middleware/content-type.js';
 import { csrfProtection } from './middleware/csrf.js';
@@ -122,9 +123,15 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
 
   const api = express.Router();
   api.use('/health', health);
+  // Who is asking decides how much they may ask for (security.md §4). Everyone reaches the API through the
+  // web server, so without this the whole platform would share one address and one allowance.
+  const { windowMs, max, addressMax, authMax, uploadMax } = config.rateLimit;
+  api.use(clientAddress(config, logger));
+  // A ceiling per address, checked before anything touches the database: made-up sessions cost nothing.
+  api.use(createRateLimiter({ windowMs, limit: addressMax, by: 'address', headers: false }));
   // Listing photos are public, immutable and fetched by the web server's image optimiser, which caches
   // them. They get a limit of their own (same size) so a page full of photos never uses up the API's.
-  api.get('/photos/:id', createRateLimiter({ windowMs: config.rateLimit.windowMs, limit: config.rateLimit.max }), async (req, res) => {
+  api.get('/photos/:id', createRateLimiter({ windowMs, limit: max, sharedLimit: addressMax, by: 'address' }), async (req, res) => {
     const { id } = parseInput(idParamsSchema, req.params);
     const photo = await photos.read(id);
     res.setHeader('Content-Type', photo.mimeType);
@@ -134,15 +141,16 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
     res.setHeader('Content-Disposition', 'inline');
     res.end(Buffer.from(photo.data));
   });
-  api.use(createRateLimiter({ windowMs: config.rateLimit.windowMs, limit: config.rateLimit.max }));
+  api.use(cookieParser());
+  api.use(authenticate(sessions));
+  api.use(createRateLimiter({ windowMs, limit: max, sharedLimit: addressMax, by: 'visitor' }));
+  const uploadLimiter = () => createRateLimiter({ windowMs, limit: uploadMax, by: 'visitor' });
   // Workspace file uploads carry raw image/PDF bytes, so they (and listing photos) are mounted before the
-  // JSON-only pipeline. They get the same authentication and CSRF checks, their own (stricter) rate
+  // JSON-only pipeline. They get the same CSRF check, their own (stricter) rate
   // limit, a 5 MB parser limited to the accepted types, and content sniffing in the service.
   api.post(
     '/workspaces/:workspaceId/files',
-    createRateLimiter({ windowMs: config.rateLimit.windowMs, limit: config.rateLimit.uploadMax }),
-    cookieParser(),
-    authenticate(sessions),
+    uploadLimiter(),
     csrfProtection(config),
     requireWorkspace(prisma, 'files:upload'),
     express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], limit: '5mb' }),
@@ -154,9 +162,7 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
   // Listing photos: the same pipeline for a business's members, images only.
   api.post(
     '/organizations/:orgId/photos',
-    createRateLimiter({ windowMs: config.rateLimit.windowMs, limit: config.rateLimit.uploadMax }),
-    cookieParser(),
-    authenticate(sessions),
+    uploadLimiter(),
     csrfProtection(config),
     requireOrgPermission(prisma, 'venues:write'),
     express.raw({ type: [...LISTING_PHOTO_MIME_TYPES], limit: '5mb' }),
@@ -164,11 +170,9 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
   );
   api.use(requireJsonContentType);
   api.use(express.json({ limit: config.bodyLimit, strict: true }));
-  api.use(cookieParser());
-  api.use(authenticate(sessions));
   api.use(csrfProtection(config));
 
-  const authLimiter = createRateLimiter({ windowMs: config.rateLimit.windowMs, limit: config.rateLimit.authMax });
+  const authLimiter = createRateLimiter({ windowMs, limit: authMax, by: 'address' });
   api.use('/auth', authRouter(auth, config, authLimiter));
   api.use('/organizations', organizationRouter(orgs, prisma));
   api.use('/organizations', manageBookingRouter(bookings, prisma));

@@ -69,7 +69,7 @@ export function WorkspaceDetailsForm({ workspace: w }: { workspace: Workspace })
         {type === 'CUSTOM' && (
           <div className="field">
             <label htmlFor="ws-custom">Call it</label>
-            <input id="ws-custom" name="customTypeLabel" maxLength={60} defaultValue={w.customTypeLabel ?? ''} placeholder="e.g. Graduation" />
+            <input id="ws-custom" name="customTypeLabel" maxLength={60} defaultValue={w.customTypeLabel ?? ''} placeholder="e.g. Baby shower" />
           </div>
         )}
         <div className="field">

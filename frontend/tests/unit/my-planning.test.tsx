@@ -4,14 +4,14 @@ import { sampleVenueRef, bookingRequestDto } from '../helpers';
 import { WS_ID, renderInWorkspace, workspaceFixture } from '../workspace-fixtures';
 
 const nav = vi.hoisted(() => ({ pathname: '/', refresh: vi.fn() }));
-vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: vi.fn(), refresh: nav.refresh }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), refresh: nav.refresh }) }));
 const api = vi.hoisted(() => ({ getSelections: vi.fn(), getBookingRequests: vi.fn(), getBookings: vi.fn(), getVendorBookings: vi.fn() }));
 vi.mock('@/lib/server-api', () => api);
 
 import { EventSwitcher } from '@/components/planning/EventSwitcher';
 import { OutsideEvents } from '@/components/planning/OutsideEvents';
 import { PlanningNavLink } from '@/components/planning/PlanningNavLink';
-import { RefreshOnReturn } from '@/components/planning/RefreshOnReturn';
+import { RefreshOnReturn } from '@/components/RefreshOnReturn';
 import { eventIdInPath, lastPlannedEvent, myPlanningHref } from '@/lib/planning';
 
 const OTHER = '44444444-4444-4444-8444-444444444444';
@@ -60,6 +60,7 @@ describe('MYP the single My Planning', () => {
   });
 
   it('MYP-05 coming back to the tab reloads the plan and its total', () => {
+    nav.pathname = `/planning/${WS_ID}`;
     const { unmount } = render(<RefreshOnReturn />);
     document.dispatchEvent(new Event('visibilitychange'));
     expect(nav.refresh).toHaveBeenCalledTimes(1);

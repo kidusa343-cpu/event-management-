@@ -13,12 +13,12 @@ export interface WorkspaceAccess {
 }
 
 export async function loadAccess(prisma: PrismaClient, workspaceId: string, userId: string): Promise<WorkspaceAccess | null> {
-  const row = await prisma.workspaceMember.findUnique({
-    where: { workspaceId_userId: { workspaceId, userId } },
-    select: { role: true, workspace: { select: { ownerId: true, status: true } } },
-  });
-  if (!row) return null;
-  return { workspaceId, userId, role: row.role, ownerId: row.workspace.ownerId, archived: row.workspace.status === 'ARCHIVED' };
+  // One joined query: this runs before every request for an event.
+  const [row] = await prisma.$queryRaw<{ role: WorkspaceRole; ownerId: string; archived: boolean }[]>`
+    SELECT m.role::text, w.owner_id AS "ownerId", w.status = 'ARCHIVED' AS archived
+      FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+     WHERE m.workspace_id = ${workspaceId}::uuid AND m.user_id = ${userId}::uuid`;
+  return row ? { workspaceId, userId, ...row } : null;
 }
 
 /**

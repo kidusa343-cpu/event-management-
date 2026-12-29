@@ -1,13 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { workspaceActionsFor, type SuggestionDetail, type Task } from '@event-platform/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { workspaceActionsFor, type SuggestionDetail } from '@event-platform/shared';
 import { PlanningProvider } from '@/components/planning/PlanningContext';
 import { AddToWorkspace } from '@/components/workspace/AddToWorkspace';
 import { CreateWorkspaceWizard } from '@/components/workspace/CreateWorkspaceWizard';
 import { PlanItemCard } from '@/components/workspace/PlanItemCard';
 import { SuggestionThread } from '@/components/workspace/SuggestionThread';
-import { TaskBoard } from '@/components/workspace/TaskBoard';
 import { SaveIndicator } from '@/components/workspace/WorkspaceContext';
 import { WorkspaceShell } from '@/components/workspace/WorkspaceShell';
 import type { PlanningEvent } from '@/lib/planning';
@@ -197,9 +196,22 @@ const planning = (o: Partial<PlanningEvent> = {}): PlanningEvent => ({
 });
 
 describe('WS-UI-ADD add to my event from a vendor option', () => {
-  beforeEach(() => window.sessionStorage.clear());
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    document.cookie = 'csrf_token=tok; path=/';
+  });
+  afterEach(() => { document.cookie = 'csrf_token=; path=/; max-age=0'; });
 
-  it('WS-UI-12 asks a signed-out visitor to sign in and come back', async () => {
+  it('WS-UI-12 asks a signed-out visitor to sign in and come back, without a request that can only fail', async () => {
+    document.cookie = 'csrf_token=; path=/; max-age=0';
+    const fetchMock = stubFetch();
+    render(<AddToWorkspace {...addProps} target={vendorTarget(selection)} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Add to my event' }));
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login?next=%2Fvendors%2Fmeridian-chauffeurs%2Fmercedes-s-class');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('WS-UI-12b asks the same of somebody whose session has ended meanwhile', async () => {
     stubFetch({ status: 401, body: { error: { code: 'UNAUTHENTICATED', message: 'x', requestId: 'r' } } });
     render(<AddToWorkspace {...addProps} target={vendorTarget(selection)} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Add to my event' }));
@@ -280,92 +292,7 @@ describe('WS-UI-ADD add to my event from a vendor option', () => {
   });
 });
 
-const task = (overrides: Partial<Task>): Task => ({
-  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', parentId: null, title: 'Book the cake', notes: null, status: 'TODO', priority: 'NORMAL', dueDate: null, remindAt: null,
-  assignee: null, category: null, suggestedKey: null, completedAt: null, version: 1, createdAt: NOW, ...overrides,
-});
-
-describe('WS-UI-TASK tasks', () => {
-  it('WS-UI-15 an editor updates only tasks assigned to them, and nothing is forced', () => {
-    const mine = task({ assignee: { id: EDITOR_ID, displayName: 'Edna Editor' } });
-    const theirs = task({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: 'Send invitations', assignee: { id: OWNER_ID, displayName: 'Olivia Owner' } });
-    renderInWorkspace(<TaskBoard tasks={[mine, theirs]} suggestions={[{ key: 'cake', title: 'Order the cake', daysBefore: 14, dueDate: null }]} assignees={[]} />, 'EDITOR');
-    expect(screen.getByLabelText('Status of Book the cake')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Status of Send invitations')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Ideas for tasks/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Suggest a task' })).toBeInTheDocument();
-  });
-
-  it('WS-UI-16 the owner adds only the suggested tasks they pick', async () => {
-    const fetchMock = stubFetch(ok([task({ suggestedKey: 'cake' })]));
-    const user = userEvent.setup();
-    renderInWorkspace(<TaskBoard tasks={[]} suggestions={[{ key: 'cake', title: 'Order the cake', daysBefore: 14, dueDate: '2027-03-06' }, { key: 'dj', title: 'Book a DJ', daysBefore: 30, dueDate: null }]} assignees={[]} />);
-    expect(screen.getByText('No tasks — and that’s fine')).toBeInTheDocument();
-    await user.click(screen.getByText(/Ideas for tasks/));
-    await user.click(screen.getByLabelText(/Order the cake/));
-    await user.click(screen.getByRole('button', { name: 'Add selected' }));
-    expect(body(fetchMock)).toEqual({ keys: ['cake'] });
-  });
-});
-
-describe('WS-UI-TASK2 task changes', () => {
-  const assignees = [{ id: EDITOR_ID, displayName: 'Edna Editor' }];
-
-  it('WS-UI-19a the owner adds a task with priority, due date and assignee', async () => {
-    const fetchMock = stubFetch(ok(task({})));
-    const user = userEvent.setup();
-    renderInWorkspace(<TaskBoard tasks={[]} suggestions={[]} assignees={assignees} />);
-    await user.click(screen.getByRole('button', { name: 'Add a task' }));
-    await user.type(screen.getByLabelText('Task'), 'Book the photographer');
-    await user.selectOptions(screen.getByLabelText('Priority'), 'HIGH');
-    await user.type(screen.getByLabelText(/^Due/), '2027-02-01');
-    await user.selectOptions(screen.getByLabelText(/Who’s doing it/), EDITOR_ID);
-    await user.click(screen.getByRole('button', { name: 'Add task' }));
-    expect(body(fetchMock)).toEqual({ title: 'Book the photographer', notes: null, dueDate: '2027-02-01', priority: 'HIGH', assigneeId: EDITOR_ID, remindAt: null });
-  });
-
-  it('WS-UI-19b completing a task can be undone; statuses include “not needed”; removal is undoable', async () => {
-    const t = task({});
-    const fetchMock = stubFetch(ok({ ...t, status: 'DONE', version: 2 }), ok(t), { status: 204 }, { status: 204 });
-    const user = userEvent.setup();
-    renderInWorkspace(<TaskBoard tasks={[t]} suggestions={[]} assignees={assignees} />);
-    const status = screen.getByLabelText('Status of Book the cake');
-    expect([...status.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['To do', 'In progress', 'Completed', 'Not needed']);
-    await user.selectOptions(status, 'DONE');
-    expect(body(fetchMock)).toEqual({ status: 'DONE', version: 1 });
-    await user.click(await screen.findByRole('button', { name: 'Undo' }));
-    expect(body(fetchMock, 1)).toEqual({ status: 'TODO', version: 2 });
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
-    await user.click(await screen.findByRole('button', { name: 'Undo' }));
-    expect(requestUrl(fetchMock, 3)).toBe(`/api/v1/workspaces/${WS_ID}/tasks/${t.id}/restore`);
-  });
-
-  it('WS-UI-19c an assigned editor breaks their task into subtasks for themselves', async () => {
-    const mine = task({ assignee: { id: EDITOR_ID, displayName: 'Edna Editor' } });
-    const sub = task({ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', parentId: mine.id, title: 'Taste samples', status: 'DONE' });
-    const fetchMock = stubFetch(ok(task({ parentId: mine.id })));
-    const user = userEvent.setup();
-    renderInWorkspace(<TaskBoard tasks={[mine, sub]} suggestions={[]} assignees={assignees} />, 'EDITOR');
-    expect(screen.getByRole('list', { name: 'Subtasks of Book the cake' })).toHaveTextContent('Taste samples');
-    await user.click(screen.getByRole('button', { name: 'Add subtask' }));
-    await user.type(screen.getByLabelText('Task'), 'Call the bakery');
-    await user.click(screen.getByRole('button', { name: 'Add task' }));
-    expect(body(fetchMock)).toMatchObject({ title: 'Call the bakery', parentId: mine.id, assigneeId: EDITOR_ID });
-    await user.click(screen.getByRole('button', { name: 'Done & not needed' }));
-    expect(screen.getByText('Nothing here.')).toBeInTheDocument();
-  });
-
-  it('WS-UI-19d editing a task keeps its version', async () => {
-    const fetchMock = stubFetch(ok(task({ title: 'Order the cake' })));
-    const user = userEvent.setup();
-    renderInWorkspace(<TaskBoard tasks={[task({ version: 4 })]} suggestions={[]} assignees={assignees} />);
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    await user.clear(screen.getByLabelText('Task'));
-    await user.type(screen.getByLabelText('Task'), 'Order the cake');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(body(fetchMock)).toMatchObject({ title: 'Order the cake', version: 4 });
-  });
-});
+// Tasks (WS-UI-15, 16 and 19a–d) are now the checklist: see checklist.test.tsx.
 
 describe('WS-UI-SHELL one workspace shell', () => {
   it('WS-UI-17 shows identity, role and all sections with the current one marked', () => {

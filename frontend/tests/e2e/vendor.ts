@@ -71,8 +71,8 @@ export async function mailedLink(to: string): Promise<string> {
 
 let people = 0;
 
-/** Someone with a new account, in a browser of their own. Without `confirmed` the address is not confirmed yet. */
-export async function newMember(browser: Browser, name: string, { confirmed = true, from = '/register', context: options = {} }: { confirmed?: boolean; from?: string; context?: BrowserContextOptions } = {}) {
+/** Fills in a sign-up form, in a browser of its own. */
+async function signUp(browser: Browser, name: string, from: string, options: BrowserContextOptions) {
   const context = await browser.newContext(options);
   const page = await context.newPage();
   const email = `member-${Date.now()}-${(people += 1)}@example.com`;
@@ -81,13 +81,28 @@ export async function newMember(browser: Browser, name: string, { confirmed = tr
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('status')).toContainText('If the details are valid');
-  if (confirmed) {
-    await page.goto(await mailedLink(email));
-    await expect(page.getByRole('status')).toHaveText('Your email address is verified.');
-  }
   return { context, page, email, password: PASSWORD };
 }
+
+/** A customer with a new account whose address is confirmed. */
+export async function newMember(browser: Browser, name: string, options: BrowserContextOptions = {}) {
+  const member = await signUp(browser, name, '/register', options);
+  await expect(member.page.getByRole('status')).toContainText('If the details are valid');
+  await member.page.goto(await mailedLink(member.email));
+  await expect(member.page.getByRole('status')).toHaveText('Your email address is verified.');
+  return member;
+}
+
+/** A vendor who has just signed up: no email to confirm, straight on to naming the business. */
+export async function newVendor(browser: Browser, name: string, options: BrowserContextOptions = {}) {
+  const vendor = await signUp(browser, name, '/vendor/register', options);
+  await expect(vendor.page).toHaveURL(/\/vendor\/setup$/);
+  await expect(vendor.page.getByRole('heading', { level: 1 })).toHaveText('Name your business');
+  return vendor;
+}
+
+/** Whether any mail went to `to` so far. */
+export const wasMailed = (to: string) => readFileSync(process.env.E2E_MAIL_FILE!, 'utf8').includes(JSON.stringify(to));
 
 /** Reads or changes something through the API with the page's own session, as a script on the page could. */
 export async function callApi(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {

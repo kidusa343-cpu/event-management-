@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { budgetSummarySchema, planItemSchema, planSchema } from '@event-platform/shared';
 import { createOrganizationWithMember, createUser, loginAs, withCsrf, type LoggedIn } from '../helpers/factories.js';
 import { controllableClock, createTestApp } from '../helpers/test-app.js';
@@ -185,6 +185,33 @@ describe('WS-PRICE listing changes never silently change the plan', () => {
     const accepted = await owner.agent.post(`${items(owner, ws.id)}/${a.id}/accept-price`).set(withCsrf(owner)).send({ version: 1 });
     expect(accepted.status).toBe(200);
     expect(accepted.body.data).toMatchObject({ listingState: 'AVAILABLE', pendingPrice: null, price: { totalMinor: 3_900_000 } });
+  });
+
+  it('WS-PRICE-06 opening the plan reads it once while nothing changed; a change is in the very same answer, on every page', async () => {
+    const { ws, owner, vendor, option, prisma } = await setup();
+    const get = async (page: string) => {
+      const res = await owner.agent.get(`${WS}/${ws.id}/${page}`);
+      expect(res.status).toBe(200);
+      return res.body.data;
+    };
+    await addVendorItem(owner, ws.id, { vendorSlug: vendor.slug, optionSlug: option.slug, packageId: option.packages[0]!.id, status: 'SELECTED' });
+    const reads = vi.spyOn(prisma.planItem, 'findMany');
+    try {
+      await get('items');
+      expect(reads).toHaveBeenCalledTimes(1);
+      reads.mockClear();
+      await get('overview');
+      expect(reads).toHaveBeenCalledTimes(1); // what ticks the checklist off is one small query of its own
+    } finally {
+      reads.mockRestore();
+    }
+
+    await prisma.vendorPackage.update({ where: { id: option.packages[0]!.id }, data: { priceMinor: 3_900_000 } });
+    const changed = await get('overview');
+    expect(changed).toMatchObject({ priceAlerts: 1, selected: [{ listingState: 'CHANGED', pendingPrice: { totalMinor: 3_900_000 } }], checklist: { done: ['Food & drinks'] } });
+    // The listing goes: its item on the checklist is open again in the same answer.
+    await prisma.vendor.update({ where: { id: vendor.id }, data: { status: 'SUSPENDED' } });
+    expect(await get('overview')).toMatchObject({ selected: [{ listingState: 'UNAVAILABLE' }], checklist: { done: [] } });
   });
 
   it('WS-PRICE-02 a removed listing marks the item unavailable, keeps its last price, and nothing is replaced', async () => {

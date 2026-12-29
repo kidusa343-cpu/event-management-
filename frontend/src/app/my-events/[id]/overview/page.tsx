@@ -1,13 +1,14 @@
 import Link from 'next/link';
 import { PLAN_CATEGORY_LABELS, SCHEDULE_KIND_LABELS, SUGGESTION_KIND_LABELS, type PlanCategory } from '@event-platform/shared';
 import { CategoryCards } from '@/components/workspace/CategoryCards';
+import { ChecklistCard } from '@/components/workspace/ChecklistCard';
 import { Amount, SelectedTotals, WsImage } from '@/components/workspace/PlanBits';
 import { getWorkspaceOverview } from '@/lib/server-api';
 import { formatPrice } from '@/lib/vendor-format';
 import { relativeTime, shortDate, timeOf } from '@/lib/workspace-format';
 import { loadSection } from '@/lib/workspace-server';
 
-const STEP_LABELS = { date: 'Date', place: 'Place', services: 'Services', budget: 'Budget', guests: 'Guests', tasks: 'Tasks' } as const;
+const STEP_LABELS = { date: 'Date', place: 'Place', services: 'Services', budget: 'Budget', guests: 'Guests', tasks: 'Checklist' } as const;
 
 export default async function OverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,6 +23,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
   return (
     <div className="ws-grid">
       <CategoryCards workspaceId={id} counts={counts} />
+      <ChecklistCard workspaceId={id} summary={o.checklist} />
       {o.nextSteps.length > 0 && (
         <section className="ws-card ws-span-8" aria-labelledby="next-title">
           <h2 id="next-title" className="ws-card__title">Next steps</h2>
@@ -102,7 +104,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
           </ul>
           <div className="ws-card__foot">
             <Link prefetch={false} href={`${base}/schedule`} className="button button--ghost button--small">Schedule</Link>
-            <Link prefetch={false} href={`${base}/tasks`} className="button button--ghost button--small">Tasks</Link>
+            <Link prefetch={false} href={`${base}/tasks`} className="button button--ghost button--small">Checklist</Link>
           </div>
         </section>
       )}

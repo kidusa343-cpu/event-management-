@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { requestInit, requestUrl, stubFetch, vendorDetail, vendorSummary } from '../helpers';
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ name: 'sid', value: 'opaque-session' }) }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => ({ name: 'sid', value: 'opaque-session' }) }) }));
 
 const api = await import('@/lib/server-api');
 const API = 'http://127.0.0.1:4000/api/v1';

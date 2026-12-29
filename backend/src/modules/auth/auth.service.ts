@@ -91,7 +91,7 @@ export class AuthService {
       ipAddress: meta.ipAddress ?? null,
       requestId: meta.requestId,
     });
-    await this.sendVerificationEmail(userId, input.email);
+    if (!input.forBusiness) await this.sendVerificationEmail(userId, input.email);
   }
 
   private async handleDuplicateRegistration(userId: string, email: string, meta: RequestMeta) {

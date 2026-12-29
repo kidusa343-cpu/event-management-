@@ -173,7 +173,7 @@ describe('WS-CRUD creating and managing workspaces', () => {
     expect(copy.body.data).toMatchObject({ name: 'Copy of Our wedding', role: 'OWNER', startDate: '2027-06-01' });
     const id = copy.body.data.id as string;
     expect(await prisma.planItem.count({ where: { workspaceId: id } })).toBe(1);
-    expect(await prisma.workspaceTask.count({ where: { workspaceId: id } })).toBe(1);
+    expect(await prisma.workspaceTask.count({ where: { workspaceId: id, suggestedKey: null } })).toBe(1); // next to the checklist (CHK-API-14)
     expect(await prisma.scheduleEntry.count({ where: { workspaceId: id } })).toBe(1);
     const guest = await prisma.guest.findFirstOrThrow({ where: { workspaceId: id } });
     expect(guest).toMatchObject({ name: 'Abebe', rsvp: 'PENDING' });

@@ -35,6 +35,8 @@ export const registerRequestSchema = z
     email: emailSchema,
     password: passwordSchema,
     displayName: displayNameSchema,
+    /** Signing up to list a business: starts at once, so no confirmation mail is sent. */
+    forBusiness: z.boolean().optional(),
   })
   .strict();
 

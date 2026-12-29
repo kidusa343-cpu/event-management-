@@ -4,7 +4,6 @@ import {
   LOCATION_KIND_LABELS,
   PLAN_CATEGORIES,
   PLAN_CATEGORY_LABELS,
-  TASK_SUGGESTIONS,
   WORKSPACE_ACTIONS,
   WORKSPACE_EVENT_TYPES,
   WORKSPACE_ROLES,
@@ -33,7 +32,7 @@ import {
 
 describe('WS-CAT workspace catalogue', () => {
   it('WS-CAT-01 offers the eight agreed event types', () => {
-    expect(WORKSPACE_EVENT_TYPES).toEqual(['WEDDING', 'BIRTHDAY', 'TRIP', 'CORPORATE', 'FESTIVAL', 'FAMILY', 'PRIVATE_PARTY', 'CUSTOM']);
+    expect(WORKSPACE_EVENT_TYPES).toEqual(['WEDDING', 'ENGAGEMENT', 'BIRTHDAY', 'GRADUATION', 'TRIP', 'CORPORATE', 'FESTIVAL', 'FAMILY', 'PRIVATE_PARTY', 'CUSTOM']);
   });
 
   it('WS-CAT-02 location choices are home, office, venue, other and undecided — no destination', () => {
@@ -49,13 +48,7 @@ describe('WS-CAT workspace catalogue', () => {
     for (const c of PLAN_CATEGORIES) expect(PLAN_CATEGORY_LABELS[c]).toBeTruthy();
   });
 
-  it('WS-CAT-04 suggested tasks exist for every event type with unique keys', () => {
-    for (const type of WORKSPACE_EVENT_TYPES) {
-      const keys = TASK_SUGGESTIONS[type].map((t) => t.key);
-      expect(keys.length).toBeGreaterThan(0);
-      expect(new Set(keys).size).toBe(keys.length);
-    }
-  });
+  // WS-CAT-04 (suggested tasks per event type) is now CHK-REC-02 in checklist.test.ts.
 });
 
 describe('WS-ROLE role permissions (owner decides)', () => {

@@ -1,4 +1,4 @@
-import type { AuthContext } from '../../types/request.js';
+import type { AuthContext, AuthUser } from '../../types/request.js';
 import type { Prisma, PrismaClient } from '../../lib/prisma.js';
 import type { Clock } from '../../lib/clock.js';
 import { generateToken, hashToken } from '../../lib/crypto.js';
@@ -16,6 +16,15 @@ export interface IssuedSession {
   token: string;
   csrfToken: string;
   expiresAt: Date;
+}
+
+interface SessionRow extends AuthUser {
+  sessionId: string;
+  csrfTokenHash: string;
+  expiresAt: Date;
+  lastUsedAt: Date;
+  revokedAt: Date | null;
+  status: 'ACTIVE' | 'SUSPENDED';
 }
 
 export class SessionService {
@@ -53,37 +62,23 @@ export class SessionService {
   /** Returns the auth context for a valid, active session or null. */
   async resolve(token: string): Promise<AuthContext | null> {
     const now = this.clock();
-    const session = await this.prisma.session.findUnique({
-      where: { tokenHash: hashToken(token) },
-      select: {
-        id: true,
-        csrfTokenHash: true,
-        expiresAt: true,
-        lastUsedAt: true,
-        revokedAt: true,
-        user: {
-          select: {
-            id: true,
-            email: true,
-            displayName: true,
-            emailVerifiedAt: true,
-            platformRole: true,
-            status: true,
-            createdAt: true,
-          },
-        },
-      },
-    });
+    // One joined query: this runs before every signed-in request.
+    const [session] = await this.prisma.$queryRaw<SessionRow[]>`
+      SELECT s.id AS "sessionId", s.csrf_token_hash AS "csrfTokenHash", s.expires_at AS "expiresAt", s.last_used_at AS "lastUsedAt", s.revoked_at AS "revokedAt",
+             u.id, u.email, u.display_name AS "displayName", u.email_verified_at AS "emailVerifiedAt", u.platform_role::text AS "platformRole",
+             u.status::text, u.created_at AS "createdAt"
+        FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ${hashToken(token)}`;
     if (!session || session.revokedAt) return null;
     if (session.expiresAt.getTime() <= now.getTime()) return null;
     if (session.lastUsedAt.getTime() + this.options.sessionIdleTimeoutMs <= now.getTime()) return null;
-    if (session.user.status !== 'ACTIVE') return null;
+    if (session.status !== 'ACTIVE') return null;
 
+    const { sessionId, csrfTokenHash, id, email, displayName, emailVerifiedAt, platformRole, createdAt } = session;
     if (now.getTime() - session.lastUsedAt.getTime() >= LAST_USED_WRITE_INTERVAL_MS) {
-      await this.prisma.session.update({ where: { id: session.id }, data: { lastUsedAt: now } });
+      await this.prisma.session.update({ where: { id: sessionId }, data: { lastUsedAt: now } });
     }
-    const { status: _status, ...user } = session.user;
-    return { user, sessionId: session.id, csrfTokenHash: session.csrfTokenHash };
+    return { user: { id, email, displayName, emailVerifiedAt, platformRole, createdAt }, sessionId, csrfTokenHash };
   }
 
   async revoke(sessionId: string): Promise<void> {

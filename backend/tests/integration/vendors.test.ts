@@ -29,7 +29,7 @@ describe('EXP-API vendor discovery (VND-03)', () => {
 
     const res = await request(app).get('/api/v1/vendors');
     expect(res.status).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, max-age=30');
+    expect(res.headers['cache-control']).toBe('no-cache');
     expect(names(res.body)).toEqual(['Zeta Catering', 'Alpha Catering', 'Bravo Catering']);
     const bravo = vendorSummarySchema.parse(res.body.data[2]);
     expect(bravo).toMatchObject({

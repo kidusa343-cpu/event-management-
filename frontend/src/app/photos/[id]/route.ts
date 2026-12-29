@@ -1,4 +1,5 @@
 import { ROUTES, apiPath, uuidSchema } from '@event-platform/shared';
+import { visitorHeaders } from '@/lib/visitor';
 
 const API = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
 const PASSED_ON = ['content-type', 'content-length', 'cache-control', 'etag', 'x-content-type-options', 'content-disposition'];
@@ -11,7 +12,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   if (!uuidSchema.safeParse(id).success) return new Response(null, { status: 404 });
   const known = request.headers.get('if-none-match');
-  const upstream = await fetch(`${API}${apiPath(ROUTES.photos.item(id))}`, { cache: 'no-store', headers: known ? { 'If-None-Match': known } : {} });
+  const upstream = await fetch(`${API}${apiPath(ROUTES.photos.item(id))}`, { cache: 'no-store', headers: { ...visitorHeaders(request.headers.get('x-forwarded-for')), ...(known ? { 'If-None-Match': known } : {}) } });
   const headers = new Headers();
   for (const name of PASSED_ON) {
     const value = upstream.headers.get(name);

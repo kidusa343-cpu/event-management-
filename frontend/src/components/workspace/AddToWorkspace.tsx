@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { AddPlanItemInput, PlanCategory, VendorConfiguration, WorkspaceCard } from '@event-platform/shared';
+import { COOKIES, type AddPlanItemInput, type PlanCategory, type VendorConfiguration, type WorkspaceCard } from '@event-platform/shared';
 import { usePlanning } from '@/components/planning/PlanningContext';
-import { ApiError, userMessageFor } from '@/lib/api-client';
+import { ApiError, readCookie, userMessageFor } from '@/lib/api-client';
 import { myPlanningHref, type PlannedListing } from '@/lib/planning';
 import { workspaceApi, workspaceMessageFor } from '@/lib/workspace-api';
 import { suggestionKindFor } from '@/lib/workspace-format';
@@ -164,6 +164,8 @@ function AddToAnyEvent({ target, name, category, photo }: AddToWorkspaceProps) {
   const key = target.source === 'VENUE' ? target.venueId : target.optionSlug;
 
   async function open() {
+    // The cookie comes and goes with the session: without it the request could only be refused.
+    if (!readCookie(COOKIES.csrf)) return setLoaded({ state: 'signed-out' });
     setLoaded({ state: 'loading' });
     try {
       const all = await workspaceApi.list();

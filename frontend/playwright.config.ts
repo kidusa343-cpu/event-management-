@@ -16,6 +16,8 @@ if (existsSync(rootEnv)) {
 // Workers inherit these from the main process, so they sign in with the same values the seed used.
 process.env['SEED_VENDOR_EMAIL'] ||= 'e2e-vendor@event-platform.local';
 process.env['SEED_VENDOR_PASSWORD'] ||= `e2e-${randomUUID()}`;
+// What the web server proves itself to the API with (security.md §4), so that every visitor has their own limit.
+process.env['WEB_API_KEY'] = `e2e-${randomUUID()}`;
 // Mail is only logged outside production; the e2e API copies it here so that a test can open a confirmation link.
 if (!process.env['E2E_MAIL_FILE']) {
   const dir = mkdtempSync(join(tmpdir(), 'event-platform-e2e-'));
@@ -31,6 +33,14 @@ const API_PORT = 4100;
 const WEB_PORT = 3100;
 const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 
+/** `E2E_BROWSERS=firefox,webkit` runs the same tests in Firefox and in Safari's engine (after `npx playwright install`). */
+const ENGINES = { chromium: devices['Desktop Chrome'], firefox: devices['Desktop Firefox'], webkit: devices['Desktop Safari'] };
+const projects = (process.env['E2E_BROWSERS'] || 'chromium').split(',').map((name) => {
+  const use = ENGINES[name as keyof typeof ENGINES];
+  if (!use) throw new Error(`E2E_BROWSERS: "${name}" is not one of ${Object.keys(ENGINES).join(', ')}`);
+  return { name, use };
+});
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
@@ -41,7 +51,7 @@ export default defineConfig({
   use: { baseURL: WEB_ORIGIN, trace: 'retain-on-failure' },
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects,
   webServer: [
     {
       command: 'npm run start:e2e -w @event-platform/backend',
@@ -59,7 +69,8 @@ export default defineConfig({
       url: WEB_ORIGIN,
       timeout: 300_000,
       reuseExistingServer: false,
-      env: { API_INTERNAL_URL: `http://127.0.0.1:${API_PORT}` },
+      // The tests stand in for the one proxy in front of the web server: they say which visitor each request is from.
+      env: { API_INTERNAL_URL: `http://127.0.0.1:${API_PORT}`, WEB_TRUSTED_PROXIES: '1' },
     },
   ],
 });

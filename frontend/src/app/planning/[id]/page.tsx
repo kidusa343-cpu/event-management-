@@ -1,11 +1,12 @@
 import Link from 'next/link';
-import type { PlanCategory, PlanItem } from '@event-platform/shared';
+import { checklistSummary, type PlanCategory, type PlanItem } from '@event-platform/shared';
 import { OutsideEvents } from '@/components/planning/OutsideEvents';
 import { SupplierContacts } from '@/components/planning/SupplierContacts';
+import { ChecklistCard } from '@/components/workspace/ChecklistCard';
 import { SelectedTotals } from '@/components/workspace/PlanBits';
 import { PlanItemCard } from '@/components/workspace/PlanItemCard';
 import { EXPLORE_ORDER, exploreLabel, myPlanningHref, planningExploreHref } from '@/lib/planning';
-import { getPlan } from '@/lib/server-api';
+import { getPlan, getTasks } from '@/lib/server-api';
 import { formatPrice } from '@/lib/vendor-format';
 import { CATEGORY_SLUGS } from '@/lib/workspace-format';
 import { loadSection } from '@/lib/workspace-server';
@@ -23,7 +24,7 @@ function byCategory(items: readonly PlanItem[]): [PlanCategory, PlanItem[]][] {
  */
 export default async function MyPlanningPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const plan = await loadSection(id, () => getPlan(id));
+  const [plan, tasks] = await loadSection(id, () => Promise.all([getPlan(id), getTasks(id)]));
   const choices = plan.items.filter((i) => i.status === 'SELECTED');
   const maybe = plan.items.filter((i) => i.status === 'SAVED');
   const planned = new Set(plan.items.map((i) => i.category));
@@ -61,6 +62,8 @@ export default async function MyPlanningPage({ params }: { params: Promise<{ id:
           </p>
         )}
       </section>
+
+      <ChecklistCard workspaceId={id} summary={checklistSummary(tasks)} />
 
       <section aria-labelledby="my-choices" className="ws-stack ws-plan-list" data-list="choices">
         <h2 id="my-choices" className="ws-section-title">My Choices <span className="ws-section-title__count">{choices.length}</span></h2>

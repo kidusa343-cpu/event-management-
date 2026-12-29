@@ -12,7 +12,7 @@ export function VendorCard({ vendor, priority = false, base = '' }: { vendor: Ve
   const tags = tagLabels(vendor.tags, vendor.category).slice(0, 3);
   return (
     <article className="venue-card vendor-card">
-      <Link href={marketLinks(base).vendor(vendor.slug)} className="venue-card__link">
+      <Link prefetch={false} href={marketLinks(base).vendor(vendor.slug)} className="venue-card__link">
         <div className="venue-card__media">
           {vendor.coverImage && (
             <Picture src={vendor.coverImage.url} alt={vendor.coverImage.alt} priority={priority}

@@ -24,6 +24,7 @@ import {
   WORKSPACE_EVENT_TYPES,
   WORKSPACE_ROLES,
 } from '../catalog/workspace.js';
+import { COMPLETION_KINDS } from '../domain/checklist.js';
 import { isoDateTimeSchema, uuidSchema } from './common.js';
 import { localDateSchema, scheduleInputSchema, venueImageSchema } from './venue.js';
 import { vendorOptionSlugSchema } from './vendor.js';
@@ -572,7 +573,10 @@ export const taskSchema = z.object({
   remindAt: isoDateTimeSchema.nullable(),
   assignee: personSchema.nullable(),
   category: planCategorySchema.nullable(),
+  /** A recommendation for this kind of event (see RECOMMENDATIONS); null for the customer's own items. */
   suggestedKey: z.string().nullable(),
+  /** What ticked a recommendation off by itself: a booking, a choice, the guest list or the budget. */
+  completedBy: z.object({ kind: z.enum(COMPLETION_KINDS), names: z.array(z.string()) }).nullable(),
   completedAt: isoDateTimeSchema.nullable(),
   version: z.number().int(),
   createdAt: isoDateTimeSchema,
@@ -738,6 +742,8 @@ export const workspaceOverviewSchema = z.object({
   selected: z.array(planItemSchema),
   upcoming: z.array(scheduleEntrySchema),
   dueTasks: z.array(taskSchema),
+  /** The checklist in short: titles of what is done and what is left. */
+  checklist: z.object({ total: z.number().int(), done: z.array(z.string()), left: z.array(z.string()) }),
   pendingSuggestions: z.array(suggestionSchema),
   nextSteps: z.array(nextStepSchema),
   priceAlerts: z.number().int(),

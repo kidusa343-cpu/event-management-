@@ -32,7 +32,7 @@ export function CategoryShowcase({ category, vendors, base = '' }: { category: V
       <ul className="showcase stagger" data-variant={showcase.variant}>
         {items.map(({ vendor, highlight }, i) => (
           <li key={`${vendor.id}-${highlight.name}`} className="showcase__item">
-            <Link href={marketLinks(base).option(vendor.slug, highlight.slug)} className="showcase__link">
+            <Link prefetch={false} href={marketLinks(base).option(vendor.slug, highlight.slug)} className="showcase__link">
               <Picture src={highlight.image!.url} alt={highlight.image!.alt} className="showcase__image"
                 sizes={showcase.variant === 'fleet' ? '(max-width: 768px) 84vw, 560px' : i === 0 && showcase.variant === 'menu' ? '(max-width: 768px) 92vw, 50vw' : '(max-width: 768px) 92vw, 33vw'} />
               <span className="showcase__caption">

@@ -29,9 +29,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Gate at critical: GHSA-7589-6fvf-x4pw (effect ReDoS) reaches us only through the Prisma CLI
-      # config loader (prisma -> @prisma/config -> effect@3.20.0). Accepted + tracked in security.md §9.
-      - run: npm audit --audit-level=critical
+      # Development tools count too. Known holes in the Prisma CLI's own packages are closed by the
+      # `overrides` in package.json (security.md §9).
+      - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:coverage

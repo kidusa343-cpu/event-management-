@@ -4,7 +4,7 @@ import { requestUrl, sampleUser, sampleVenueRef, stubFetch } from '../helpers';
 import { LISTING, OPTION, ORG, bookingFixture, calendarFixture, vendorListing } from '../vendor-fixtures';
 
 const jar = vi.hoisted(() => new Map<string, string>());
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }) }));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => { throw new Error(`REDIRECT ${to}`); },
   notFound: () => { throw new Error('NOT FOUND'); },
@@ -19,6 +19,15 @@ const org = (id: string, over: Record<string, unknown> = {}) => ({ id, name: `Bu
 const ok = (data: unknown) => ({ status: 200, body: { data } });
 const orgs = (...data: unknown[]) => ({ status: 200, body: { data, page: { nextCursor: null, limit: 100 } } });
 const signedOut = { status: 401, body: { error: { code: 'UNAUTHENTICATED', message: 'x', requestId: 'r' } } };
+/** The person and their businesses are asked for together, so each answer goes by its address. */
+const signedInAs = (me: { status: number; body: unknown }, businesses: { status: number; body: unknown }) => {
+  const answer = vi.fn(async (url: string) => {
+    const { status, body } = url === `${API}/auth/me` ? me : url === `${API}/organizations?limit=100` ? businesses : { status: 500, body: `unexpected ${url}` };
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  });
+  vi.stubGlobal('fetch', answer);
+  return answer;
+};
 
 beforeEach(() => {
   jar.clear();
@@ -28,10 +37,10 @@ beforeEach(() => {
 describe('VW-SSR which business is open', () => {
   it('VW-SSR-01 opens the remembered business, but only one the person belongs to', async () => {
     jar.set('business', SECOND);
-    stubFetch(ok(sampleUser), orgs(org(ORG), org(SECOND)));
+    signedInAs(ok(sampleUser), orgs(org(ORG), org(SECOND)));
     expect((await server.requireBusiness('/vendor/dashboard')).business.id).toBe(SECOND);
     jar.set('business', LISTING); // someone else's, or no longer theirs
-    stubFetch(ok(sampleUser), orgs(org(ORG), org(SECOND)));
+    signedInAs(ok(sampleUser), orgs(org(ORG), org(SECOND)));
     const context = await server.requireBusiness('/vendor/dashboard');
     expect(context.business.id).toBe(ORG);
     expect(context.businesses).toHaveLength(2);
@@ -39,18 +48,24 @@ describe('VW-SSR which business is open', () => {
   });
 
   it('VW-SSR-02 a member of staff sees the pages but not the buttons that change them', async () => {
-    stubFetch(ok(sampleUser), orgs(org(ORG, { myRole: 'STAFF' })));
+    signedInAs(ok(sampleUser), orgs(org(ORG, { myRole: 'STAFF' })));
     const { can } = await server.requireBusiness('/vendor/dashboard');
     expect([can.edit, can.editProfile]).toEqual([false, false]);
   });
 
   it('VW-SSR-03 signed-out visitors sign in first and come back; new vendors set up their business', async () => {
-    stubFetch(signedOut);
+    signedInAs(signedOut, signedOut);
     await expect(server.requireBusiness('/vendor/listings?x=1')).rejects.toThrow('REDIRECT /vendor/login?next=%2Fvendor%2Flistings%3Fx%3D1');
-    stubFetch(ok(sampleUser), orgs());
+    signedInAs(ok(sampleUser), orgs());
     await expect(server.requireBusiness('/vendor/listings')).rejects.toThrow('REDIRECT /vendor/setup');
-    stubFetch({ status: 503, body: {} });
+    signedInAs({ status: 503, body: {} }, orgs(org(ORG)));
     await expect(server.requireBusiness('/vendor/listings')).rejects.toMatchObject({ status: 503 }); // never a silent sign-out
+    signedInAs(ok(sampleUser), { status: 503, body: {} });
+    await expect(server.requireBusiness('/vendor/listings')).rejects.toMatchObject({ status: 503 }); // nor "no business yet"
+    jar.clear(); // no session: nothing to ask the API
+    const fetchMock = stubFetch();
+    await expect(server.requireBusiness('/vendor/listings')).rejects.toThrow('REDIRECT /vendor/login');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('VW-SSR-04 pages of another business are simply not found; real failures are not hidden', async () => {

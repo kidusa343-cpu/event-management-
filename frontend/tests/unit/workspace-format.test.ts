@@ -64,7 +64,7 @@ describe('WS-FMT workspace formatting', () => {
   });
 
   it('WS-FMT-06 keeps every section in one workspace shell; My Planning is only in the main navigation', () => {
-    expect(WORKSPACE_SECTIONS.map((s) => s.label)).toEqual(['Overview', 'Schedule', 'Budget', 'Tasks', 'Ideas', 'Guests', 'People & suggestions', 'My Records']);
+    expect(WORKSPACE_SECTIONS.map((s) => s.label)).toEqual(['Overview', 'Schedule', 'Budget', 'Checklist', 'Ideas', 'Guests', 'People & suggestions', 'My Records']);
     expect(new Set(WORKSPACE_SECTIONS.map((s) => s.href('x').split('/').slice(0, 3).join('/')))).toEqual(new Set(['/my-events/x']));
   });
 

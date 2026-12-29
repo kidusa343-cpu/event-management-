@@ -94,6 +94,53 @@ describe('SRCH venue discovery', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('SRCH-11 every combination of filters finds exactly the venues a look at each one would, in listing order, on every page', async () => {
+    const { app, prisma } = createTestApp({ clock });
+    const org = await createOrganizationWithMember(prisma, (await createUser(prisma)).id, 'OWNER');
+    const places = [['Paris', 'France'], ['Paris', 'United States'], ['Parison', 'France'], ['Lyon', 'France'], ['Franceville', 'Gabon'], ['Rome', 'Italy']] as const;
+    const categories = ['BALLROOM', 'GARDEN', 'VILLA'] as const;
+    // 60 venues, some named after a place they are not in, some equal in name, some not published.
+    for (let i = 0; i < 60; i += 1) {
+      const [city, country] = places[i % places.length]!;
+      await createVenue(prisma, org.id, {
+        name: i % 7 === 0 ? 'Little Paris' : i % 11 === 0 ? 'Casa Roma' : `Hall ${i % 9}`,
+        city, country,
+        category: categories[i % 3]!,
+        featured: i % 5 === 0,
+        maxCapacity: 50 + (i % 4) * 50,
+        status: i % 13 === 0 ? 'DRAFT' : 'PUBLISHED',
+        openDays: i % 2 ? [6] : [0, 1, 2, 3, 4, 5, 6],
+        eventTypes: i % 3 ? ['WEDDING'] : ['CORPORATE'],
+      });
+    }
+    // The database's own listing order, narrowed one venue at a time.
+    const order = await prisma.$queryRaw<{ id: string }[]>`SELECT id FROM venues WHERE status = 'PUBLISHED' ORDER BY featured DESC, name, id`;
+    const all = new Map((await prisma.venue.findMany({ include: { openingHours: true } })).map((v) => [v.id, v]));
+    const expected = (q: { location?: string; category?: string; guests?: number; eventType?: string; featured?: boolean; date?: string }) =>
+      order.map((o) => all.get(o.id)!).filter((v) => {
+        const has = (text: string) => text.toLowerCase().includes(q.location!.toLowerCase());
+        return (!q.location || [v.city, v.region, v.country, v.name].some(has)) && (!q.category || v.category === q.category) && (!q.guests || v.maxCapacity >= q.guests)
+          && (!q.eventType || v.eventTypes.includes(q.eventType as 'WEDDING')) && (q.featured === undefined || v.featured === q.featured)
+          && (!q.date || v.openingHours.some((h) => h.dayOfWeek === new Date(`${q.date}T00:00:00Z`).getUTCDay()));
+      }).map((v) => v.id);
+
+    const other = [{}, { category: 'GARDEN' }, { guests: 120 }, { eventType: 'WEDDING' }, { featured: false }, { featured: true }, { date: '2027-03-01' }, { category: 'VILLA', guests: 100, eventType: 'WEDDING', date: '2027-03-06' }];
+    for (const location of [undefined, 'paris', 'FRANCE', 'pa', 'ital', 'Little', 'nowhere at all']) {
+      for (const filters of other) {
+        const q = { ...(location ? { location } : {}), ...filters };
+        const found: string[] = [];
+        for (let cursor: string | null = null, pages = 0; pages < 20; pages += 1) {
+          const res = await request(app).get('/api/v1/venues').query({ ...q, limit: 7, ...(cursor ? { cursor } : {}) });
+          expect(res.status, JSON.stringify(q)).toBe(200);
+          found.push(...(res.body.data as { id: string }[]).map((v) => v.id));
+          cursor = res.body.page.nextCursor;
+          if (!cursor) break;
+        }
+        expect(found, JSON.stringify(q)).toEqual(expected(q));
+      }
+    }
+  });
+
   it('SRCH-06 treats SQL/wildcard characters in location as data', async () => {
     const { app, prisma, org } = await setup();
     await createVenue(prisma, org.id);

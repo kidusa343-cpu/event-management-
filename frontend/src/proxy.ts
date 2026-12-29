@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { API_PREFIX, HEADERS } from '@event-platform/shared';
+import { visitorHeaders } from './lib/visitor';
 
 /** Builds a strict, nonce-based Content-Security-Policy. Exported for unit testing. */
 export function buildCsp(nonce: string, isDev: boolean): string {
@@ -20,8 +22,18 @@ export function buildCsp(nonce: string, isDev: boolean): string {
   ].join('; ');
 }
 
+/** A browser's API call on its way through next.config's rewrite: say whose it is, and drop what the browser says about that. */
+function forwardToApi(request: NextRequest): NextResponse {
+  const headers = new Headers(request.headers);
+  headers.delete(HEADERS.webKey);
+  headers.delete(HEADERS.clientAddress);
+  for (const [name, value] of Object.entries(visitorHeaders(request.headers.get('x-forwarded-for')))) headers.set(name, value);
+  return NextResponse.next({ request: { headers } });
+}
+
 /** Per-request CSP nonce. Next.js reads the nonce from the request CSP header and applies it to its scripts. */
 export function proxy(request: NextRequest): NextResponse {
+  if (request.nextUrl.pathname.startsWith(`${API_PREFIX}/`)) return forwardToApi(request);
   const nonce = btoa(crypto.randomUUID());
   const csp = buildCsp(nonce, process.env.NODE_ENV !== 'production');
   const requestHeaders = new Headers(request.headers);
@@ -34,6 +46,7 @@ export function proxy(request: NextRequest): NextResponse {
 
 export const config = {
   matcher: [
+    { source: '/api/:path*' },
     {
       source: '/((?!api|_next/static|_next/image|favicon.ico).*)',
       missing: [

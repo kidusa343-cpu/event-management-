@@ -17,6 +17,7 @@ import {
 } from '@event-platform/shared';
 import type { Clock } from '../../lib/clock.js';
 import { AppError, Errors, isExclusionViolation, prismaErrorCode } from '../../lib/errors.js';
+import { holdListing, holdVenueForBooking } from '../../lib/listing-lock.js';
 import type { Prisma, PrismaClient } from '../../lib/prisma.js';
 import { recordAudit } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
@@ -104,8 +105,9 @@ function toVendorBooking(b: VendorBookingRow): VendorBookingDto {
 
 /**
  * Immediate bookings: the customer picks an available date and period (or a range of days) and the
- * booking is confirmed at once — no request waits for the supplier. Availability and price are
- * always rechecked on the server, and the database makes a double booking impossible:
+ * booking is confirmed at once — no request waits for the supplier. Whether the listing is still
+ * published, the date free and the price the one shown is decided in the booking's own transaction, which
+ * the vendor's changes wait for (listing-lock.ts), and the database makes a double booking impossible:
  *  - venues: the `bookings_no_overlap` exclusion constraint, under a per-venue advisory lock;
  *  - vendor options: a unique (option, date, slot) row per occupied slot.
  */
@@ -126,9 +128,9 @@ export class InstantBookingService {
     return access;
   }
 
-  private async workspaceCurrency(access: WorkspaceAccess | null): Promise<string> {
+  private async workspaceCurrency(db: Prisma.TransactionClient | PrismaClient, access: WorkspaceAccess | null): Promise<string> {
     if (!access) return 'USD';
-    return (await this.prisma.workspace.findUniqueOrThrow({ where: { id: access.workspaceId }, select: { currency: true } })).currency;
+    return (await db.workspace.findUniqueOrThrow({ where: { id: access.workspaceId }, select: { currency: true } })).currency;
   }
 
   // ── Venues ───────────────────────────────────────────────────────────────────────────────
@@ -183,8 +185,9 @@ export class InstantBookingService {
     if (replay) return replay;
 
     const period = requireVenuePeriod(input.period);
-    const venue = await loadSchedulingVenue(this.prisma, input.venueId);
-    const first = await evaluateVenuePeriod(this.prisma, venue, input.date, period, input.guestCount, this.clock());
+    // Most refusals are settled here, before anyone has to queue for the venue.
+    const shown = await loadSchedulingVenue(this.prisma, input.venueId);
+    const first = await evaluateVenuePeriod(this.prisma, shown, input.date, period, input.guestCount, this.clock());
     if (!first.range || !first.quote) throw unavailable(`${BOOKING_PERIOD_LABELS[period]} is not offered on that date.`);
     if (!first.available) {
       if (first.issues.includes('CONFLICT')) throw Errors.slotUnavailable();
@@ -197,18 +200,19 @@ export class InstantBookingService {
     if (access) {
       resolved = await this.plan.resolve(
         this.prisma,
-        { source: 'VENUE', venueId: venue.id, status: 'SELECTED', schedule: { date: input.date, period, guestCount: input.guestCount } },
-        await this.workspaceCurrency(access),
+        { source: 'VENUE', venueId: shown.id, status: 'SELECTED', schedule: { date: input.date, period, guestCount: input.guestCount } },
+        await this.workspaceCurrency(this.prisma, access),
       );
     }
-    const venueName = (await this.prisma.venue.findUniqueOrThrow({ where: { id: venue.id }, select: { name: true } })).name;
 
     for (let attempt = 1; ; attempt += 1) {
       try {
         await this.prisma.$transaction(async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`booking:venue:${venue.id}`}, 0))`;
+          await holdVenueForBooking(tx, shown.id);
           const now = this.clock();
-          // Recheck under the lock: someone may have booked it while this customer was confirming.
+          // Everything again under the lock: while this customer was confirming, someone may have booked it,
+          // or the venue may have closed the date, changed its price or taken the listing down.
+          const venue = await loadSchedulingVenue(tx, shown.id);
           const check = await evaluateVenuePeriod(tx, venue, input.date, period, input.guestCount, now);
           if (!check.range || !check.quote || !check.available) {
             throw check.issues.includes('CONFLICT') ? Errors.slotUnavailable() : Errors.venueUnavailable(check.issues);
@@ -260,7 +264,7 @@ export class InstantBookingService {
               bookingId: booking.id,
               ownerId: customerId,
               venueId: venue.id,
-              title: `${EVENT_TYPE_LABEL[input.eventType] ?? 'Event'} at ${venueName}`,
+              title: `${EVENT_TYPE_LABEL[input.eventType] ?? 'Event'} at ${venue.name}`,
               eventType: input.eventType,
               startsAt: range.start,
               endsAt: range.end,
@@ -344,12 +348,9 @@ export class InstantBookingService {
     return toVendorBooking(existing);
   }
 
-  async bookVendor(customerId: string, input: CreateVendorBooking, key: string, meta: RequestMeta): Promise<VendorBookingDto> {
-    const requestHash = hash(['vendor', input.vendorSlug, input.optionSlug, input.packageId, input.quantities ?? {}, input.extras ?? [], input.date, input.endDate ?? null, input.period ?? null, input.expectedTotalMinor, input.notes ?? null, input.workspaceId ?? null, input.planItemId ?? null]);
-    const replay = await this.vendorReplay(customerId, key, requestHash);
-    if (replay) return replay;
-
-    const b = await loadBookableOption(this.prisma, input.vendorSlug, input.optionSlug);
+  /** The option, package, price and dates of a booking as they are right now, or why it cannot be made. */
+  private async checkVendorBooking(db: Prisma.TransactionClient, input: CreateVendorBooking) {
+    const b = await loadBookableOption(db, input.vendorSlug, input.optionSlug);
     const { dates, period } = this.bookingShape(b, input);
     const pkg = b.option.packages.find((p) => p.id === input.packageId);
     if (!pkg) throw Errors.validation([{ path: 'packageId', message: 'That package is not offered with this option.' }]);
@@ -369,7 +370,9 @@ export class InstantBookingService {
     const { price, config } = priceVendorOption(b.vendor.currency, b.option, { packageId: pkg.id, quantities, extras: input.extras ?? [] }, { strict: true });
     if (price.totalMinor === null) throw Errors.validation([{ path: 'packageId', message: 'Choose a package.' }]);
 
-    const cal = await loadCalendar(this.prisma, b, dates[0]!, dates[dates.length - 1]!, this.clock());
+    const startDate = dates[0]!;
+    const endDate = dates[dates.length - 1]!;
+    const cal = await loadCalendar(db, b, startDate, endDate, this.clock());
     for (const d of dates) {
       const day = dayStatus(b, cal, d);
       if (day.status === 'BOOKED' || (period && !day.freePeriods.includes(period) && (day.status === 'AVAILABLE' || day.status === 'PARTLY_BOOKED'))) {
@@ -380,17 +383,25 @@ export class InstantBookingService {
       }
     }
     if (price.totalMinor !== input.expectedTotalMinor) throw Errors.priceChanged();
+    return { b, pkg, dates, startDate, endDate, period, quantities, config, lines: price.lines, totalMinor: price.totalMinor };
+  }
 
+  async bookVendor(customerId: string, input: CreateVendorBooking, key: string, meta: RequestMeta): Promise<VendorBookingDto> {
+    const requestHash = hash(['vendor', input.vendorSlug, input.optionSlug, input.packageId, input.quantities ?? {}, input.extras ?? [], input.date, input.endDate ?? null, input.period ?? null, input.expectedTotalMinor, input.notes ?? null, input.workspaceId ?? null, input.planItemId ?? null]);
+    const replay = await this.vendorReplay(customerId, key, requestHash);
+    if (replay) return replay;
+
+    const listing = await this.prisma.vendor.findUnique({ where: { slug: input.vendorSlug }, select: { id: true } });
+    if (!listing) throw Errors.notFound('Vendor option');
     const access = await this.planAccess(customerId, input.workspaceId);
-    const resolved = access
-      ? await this.plan.resolve(this.prisma, { source: 'VENDOR_OPTION', vendorSlug: b.vendor.slug, optionSlug: b.option.slug, status: 'SELECTED', packageId: pkg.id, quantities, extras: input.extras ?? [] }, await this.workspaceCurrency(access))
-      : null;
-    const startDate = dates[0]!;
-    const endDate = dates[dates.length - 1]!;
-    const when = bookingWhenLabel(startDate, endDate, period);
 
     try {
-      const id = await this.prisma.$transaction(async (tx) => {
+      return await this.prisma.$transaction(async (tx) => {
+        await holdListing(tx, listing.id);
+        const { b, pkg, dates, startDate, endDate, period, quantities, config, lines, totalMinor } = await this.checkVendorBooking(tx, input);
+        const resolved = access
+          ? await this.plan.resolve(tx, { source: 'VENDOR_OPTION', vendorSlug: b.vendor.slug, optionSlug: b.option.slug, status: 'SELECTED', packageId: pkg.id, quantities, extras: input.extras ?? [] }, await this.workspaceCurrency(tx, access))
+          : null;
         const booking = await tx.vendorBooking.create({
           data: {
             serviceId: b.option.id,
@@ -403,8 +414,8 @@ export class InstantBookingService {
             packageName: pkg.name,
             configuration: { ...config, ...agreedOption(b.option, pkg) },
             currency: b.vendor.currency,
-            totalMinor: price.totalMinor!,
-            priceLines: price.lines.map((l) => ({ label: l.label, detail: l.detail, amountMinor: l.amountMinor })),
+            totalMinor,
+            priceLines: lines.map((l) => ({ label: l.label, detail: l.detail, amountMinor: l.amountMinor })),
             notes: input.notes || null,
             idempotencyKey: key,
             requestHash,
@@ -420,8 +431,8 @@ export class InstantBookingService {
             resolved,
             link: { vendorBookingId: booking.id },
             currency: b.vendor.currency,
-            totalMinor: price.totalMinor!,
-            when,
+            totalMinor,
+            when: bookingWhenLabel(startDate, endDate, period),
             date: startDate,
           });
         }
@@ -434,17 +445,15 @@ export class InstantBookingService {
           ipAddress: meta.ipAddress ?? null,
           requestId: meta.requestId,
         });
-        return booking.id;
+        return toVendorBooking(await tx.vendorBooking.findUniqueOrThrow({ where: { id: booking.id }, select: VENDOR_BOOKING_SELECT }));
       }, TX_OPTIONS);
-      const row = await this.prisma.vendorBooking.findUniqueOrThrow({ where: { id }, select: VENDOR_BOOKING_SELECT });
-      return toVendorBooking(row);
     } catch (error) {
-      if (prismaErrorCode(error) === 'P2002') {
-        const winner = await this.vendorReplay(customerId, key, requestHash);
-        if (winner) return winner;
-        throw Errors.slotUnavailable();
-      }
-      throw error;
+      const taken = prismaErrorCode(error) === 'P2002';
+      if (!taken && !(error instanceof AppError)) throw error;
+      // Pressed twice: the first press may have just made this very booking. Then that is the answer.
+      const winner = await this.vendorReplay(customerId, key, requestHash);
+      if (winner) return winner;
+      throw taken ? Errors.slotUnavailable() : error;
     }
   }
 

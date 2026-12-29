@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { EventSwitcher } from '@/components/planning/EventSwitcher';
-import { RefreshOnReturn } from '@/components/planning/RefreshOnReturn';
 import { SaveIndicator, WorkspaceProvider } from '@/components/workspace/WorkspaceContext';
 import { myPlanningHref, planningExploreHref } from '@/lib/planning';
 import { requireUser } from '@/lib/require-user';
@@ -29,7 +28,6 @@ export default async function EventPlanningLayout({ params, children }: { params
   return (
     // Keyed by event: a pending "Undo" or message never carries over to another event's plan.
     <WorkspaceProvider key={workspace.id} workspace={workspace} userId={user.id}>
-      <RefreshOnReturn />
       <div className="container section plan-page">
         <header className="plan-page__header">
           <div>

@@ -16,6 +16,7 @@ import {
 import { usePlanning } from '@/components/planning/PlanningContext';
 import { ApiError, api, newIdempotencyKey, userMessageFor } from '@/lib/api-client';
 import { myPlanningHref } from '@/lib/planning';
+import { useOnReturn } from '@/lib/use-on-return';
 import { formatPrice } from '@/lib/vendor-format';
 import { AvailabilityCalendar, DAY_STATUS_TEXT, isOpenDay, useAvailability } from './AvailabilityCalendar';
 
@@ -85,13 +86,7 @@ export function VendorBookingPanel({ vendorSlug, optionSlug, optionName, package
     if (mode === 'DAYS') onDays(Math.max(1, range.length));
   }, [mode, range.length, onDays]);
 
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') reload();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [reload]);
+  useOnReturn(reload); // someone may have booked in the meantime
 
   const dayOf = (d: string) => cal.byDate.get(d);
   const free = (d: OptionDay | undefined) => !!d && (d.status === 'AVAILABLE' || (d.status === 'PARTLY_BOOKED' && mode === 'PERIOD'));
@@ -182,7 +177,10 @@ export function VendorBookingPanel({ vendorSlug, optionSlug, optionName, package
       const code = e instanceof ApiError ? e.code : null;
       if (code === 'UNAUTHENTICATED') setError({ message: 'Sign in to book.', signIn: true });
       else if (code === 'VALIDATION_ERROR' && e instanceof ApiError && e.details?.[0]) setError({ message: e.details[0].message });
+      else if (code === 'NOT_FOUND') setError({ message: 'This is no longer offered. Please choose something else.' });
       else setError({ message: userMessageFor(e) });
+      // The vendor changed the listing while it was open here: show what it is now.
+      if (code === 'PRICE_CHANGED' || code === 'NOT_FOUND' || code === 'VALIDATION_ERROR') router.refresh();
       if (code === 'SLOT_UNAVAILABLE' || code === 'NOT_AVAILABLE' || code === 'PRICE_CHANGED') {
         setKey(newIdempotencyKey());
         setPeriod(null);

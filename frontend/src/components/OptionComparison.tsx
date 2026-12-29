@@ -38,7 +38,7 @@ export function OptionComparison({ vendor, base = '' }: { vendor: Pick<VendorDet
             <td className="compare__corner" />
             {table.columns.map((c) => (
               <td key={c.slug}>
-                <Link href={marketLinks(base).option(vendor.slug, c.slug)} className="button button--ghost button--small" aria-label={`Choose ${c.name}`}>
+                <Link prefetch={false} href={marketLinks(base).option(vendor.slug, c.slug)} className="button button--ghost button--small" aria-label={`Choose ${c.name}`}>
                   Choose
                 </Link>
               </td>

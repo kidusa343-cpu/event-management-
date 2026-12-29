@@ -10,6 +10,7 @@ import {
   venuePeriodRange,
   type AvailabilityIssue,
   type BookingPeriod,
+  type BusyBlock,
   type OptionDay,
   type Quote,
   type TimeRange,
@@ -49,6 +50,25 @@ export interface PeriodEvaluation {
   quote: Quote | null;
 }
 
+/** Bookings and closures from the start of the first of these ranges to the end of the last. */
+async function busyDuring(db: Db, venueId: string, ranges: readonly (TimeRange | null)[]): Promise<BusyBlock[]> {
+  const all = ranges.filter((r): r is TimeRange => r !== null);
+  if (all.length === 0) return [];
+  return loadBusyBlocks(db, venueId, new Date(Math.min(...all.map((r) => r.start.getTime()))), new Date(Math.max(...all.map((r) => r.end.getTime()))));
+}
+
+/** The window of one period on a date, or null when the venue does not offer it then. */
+function periodRange(venue: SchedulingVenue, date: string, period: VenuePeriodKey): TimeRange | null {
+  const window = venueWindows(venue)[period];
+  return window ? venuePeriodRange(date, window, venue.timezone, venue.openingHours, MIN_PERIOD_MINUTES) : null;
+}
+
+function evaluate(venue: SchedulingVenue, period: VenuePeriodKey, range: TimeRange | null, busy: BusyBlock[], guestCount: number | null, now: Date): PeriodEvaluation {
+  if (!range) return { period, range: null, available: false, issues: ['OUTSIDE_OPENING_HOURS'], quote: null };
+  const { available, issues } = evaluatePeriod({ range, policy: toPolicy(venue), busy, now, guestCount });
+  return { period, range, available, issues, quote: calculateQuote(toPricing(venue), range, venue.timezone, venue.slotStepMinutes) };
+}
+
 /** Exact window, availability and the venue's own price of one period on a date. */
 export async function evaluateVenuePeriod(
   db: Db,
@@ -58,15 +78,11 @@ export async function evaluateVenuePeriod(
   guestCount: number | null,
   now: Date,
 ): Promise<PeriodEvaluation> {
-  const window = venueWindows(venue)[period];
-  const range = window ? venuePeriodRange(date, window, venue.timezone, venue.openingHours, MIN_PERIOD_MINUTES) : null;
-  if (!range) return { period, range: null, available: false, issues: ['OUTSIDE_OPENING_HOURS'], quote: null };
-  const busy = await loadBusyBlocks(db, venue.id, range.start, range.end);
-  const { available, issues } = evaluatePeriod({ range, policy: toPolicy(venue), busy, now, guestCount });
-  const quote = calculateQuote(toPricing(venue), range, venue.timezone, venue.slotStepMinutes);
-  return { period, range, available, issues, quote };
+  const range = periodRange(venue, date, period);
+  return evaluate(venue, period, range, range ? await loadBusyBlocks(db, venue.id, range.start, range.end) : [], guestCount, now);
 }
 
+/** Every period of one date; what is already taken is loaded once for all of them. */
 export async function venuePeriodsForDate(
   db: Db,
   venue: SchedulingVenue,
@@ -74,9 +90,11 @@ export async function venuePeriodsForDate(
   guestCount: number | null,
   now: Date,
 ): Promise<VenuePeriod[]> {
+  const ranges = VENUE_PERIODS.map((period) => periodRange(venue, date, period));
+  const busy = await busyDuring(db, venue.id, ranges);
   const out: VenuePeriod[] = [];
-  for (const period of VENUE_PERIODS) {
-    const e = await evaluateVenuePeriod(db, venue, date, period, guestCount, now);
+  for (const [i, period] of VENUE_PERIODS.entries()) {
+    const e = evaluate(venue, period, ranges[i]!, busy, guestCount, now);
     out.push({
       period,
       label: BOOKING_PERIOD_LABELS[period],
@@ -111,10 +129,7 @@ export async function venueCalendar(db: Db, venue: SchedulingVenue, from: string
   const ranges = dates.map((date) =>
     offered.map((p) => ({ period: p, range: venuePeriodRange(date, windows[p]!, venue.timezone, venue.openingHours, MIN_PERIOD_MINUTES) })),
   );
-  const all = ranges.flat().map((r) => r.range).filter((r): r is TimeRange => r !== null);
-  const busy = all.length
-    ? await loadBusyBlocks(db, venue.id, new Date(Math.min(...all.map((r) => r.start.getTime()))), new Date(Math.max(...all.map((r) => r.end.getTime()))))
-    : [];
+  const busy = await busyDuring(db, venue.id, ranges.flat().map((r) => r.range));
   const policy = toPolicy(venue);
 
   const out: OptionDay[] = dates.map((date, i) => {

@@ -1,8 +1,9 @@
 import {
   BOOKING_MODES,
+  DAY_SLOT,
   periodFree,
   VENDOR_CATEGORIES,
-  addDays,
+  WHOLE_DAY_PERIODS,
   dayOfWeekOfDate,
   localDateOf,
   type VendorCategory,
@@ -41,6 +42,24 @@ const SORTS = {
   rating: { key: Prisma.raw('COALESCE(v.rating_average, -1)'), cursorKey: Prisma.raw('COALESCE(c.rating_average, -1)'), dir: 'DESC' },
 } as const;
 
+/** What can be booked on one date, per category, when an option does not narrow it: parts of the day, or the day itself. */
+const BOOKED_IN = Prisma.raw(
+  `CASE v.category ${VENDOR_CATEGORIES.flatMap((c) => {
+    const mode = BOOKING_MODES[c];
+    return mode.kind === 'PERIOD' ? [`WHEN '${c}' THEN ARRAY[${mode.periods.map((p) => `'${p}'`).join(', ')}]`] : [];
+  }).join(' ')} ELSE ARRAY['${DAY_SLOT}'] END`,
+);
+const WHOLE_DAY = Prisma.raw([...WHOLE_DAY_PERIODS].map((p) => `'${p}'`).join(', '));
+
+/** Whether option `s` of vendor `v` can still be booked on `date`: not switched off, and something it offers is free. */
+const optionFree = (date: string) => Prisma.sql`NOT EXISTS (
+    SELECT 1 FROM vendor_service_blackouts sb WHERE sb.service_id = s.id AND sb.date = ${date}::date)
+  AND EXISTS (
+    SELECT 1 FROM unnest(CASE WHEN cardinality(s.periods) > 0 THEN s.periods::text[] ELSE ${BOOKED_IN} END) AS offered(slot)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM vendor_booking_slots taken
+      WHERE taken.service_id = s.id AND taken.date = ${date}::date AND (offered.slot IN (${WHOLE_DAY}) OR taken.slot = offered.slot)))`;
+
 export class VendorDiscoveryService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -70,8 +89,7 @@ export class VendorDiscoveryService {
       filters.push(Prisma.sql`NOT EXISTS (SELECT 1 FROM vendor_blackouts b WHERE b.vendor_id = v.id AND b.date = ${q.date}::date)`);
       // A vendor stays bookable while at least one of its options (vehicle, room…) is free that day.
       filters.push(Prisma.sql`(NOT EXISTS (SELECT 1 FROM vendor_services s WHERE s.vendor_id = v.id AND s.active)
-        OR EXISTS (SELECT 1 FROM vendor_services s WHERE s.vendor_id = v.id AND s.active AND NOT EXISTS (
-          SELECT 1 FROM vendor_service_blackouts sb WHERE sb.service_id = s.id AND sb.date = ${q.date}::date)))`);
+        OR EXISTS (SELECT 1 FROM vendor_services s WHERE s.vendor_id = v.id AND s.active AND ${optionFree(q.date)}))`);
     }
 
     const sort = SORTS[q.sort];
@@ -96,28 +114,22 @@ export class VendorDiscoveryService {
 
   async getBySlug(slug: string): Promise<VendorDetail> {
     if (slug.length > 160) throw Errors.notFound('Vendor');
-    const vendor = await this.prisma.vendor.findFirst({ where: { slug, status: 'PUBLISHED' }, include: VENDOR_DETAIL_INCLUDE });
-    if (!vendor) throw Errors.notFound('Vendor');
-    const today = localDateOf(this.clock(), vendor.timezone);
-    const window = { gte: new Date(`${today}T00:00:00Z`), lte: new Date(`${addDays(today, AVAILABILITY_HORIZON_DAYS)}T00:00:00Z`) };
-    const [blackouts, optionBlackouts, slots] = await Promise.all([
-      this.prisma.vendorBlackout.findMany({ where: { vendorId: vendor.id, date: window }, orderBy: { date: 'asc' }, select: { date: true } }),
-      this.prisma.vendorServiceBlackout.findMany({
-        where: { service: { vendorId: vendor.id }, date: window },
-        orderBy: { date: 'asc' },
-        select: { serviceId: true, date: true },
-      }),
-      this.prisma.vendorBookingSlot.findMany({ where: { service: { vendorId: vendor.id }, date: window }, select: { serviceId: true, date: true, slot: true } }),
+    const now = this.clock();
+    const [vendor, days] = await Promise.all([
+      this.prisma.vendor.findFirst({ where: { slug, status: 'PUBLISHED' }, include: VENDOR_DETAIL_INCLUDE }),
+      this.takenDays(slug, now),
     ]);
-    const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+    if (!vendor) throw Errors.notFound('Vendor');
+    const today = localDateOf(now, vendor.timezone);
     const optionDates = new Map<string, string[]>();
-    for (const b of optionBlackouts) optionDates.set(b.serviceId, [...(optionDates.get(b.serviceId) ?? []), isoDate(b.date)]);
+    for (const d of days) if (d.service_id && !d.slot) optionDates.set(d.service_id, [...(optionDates.get(d.service_id) ?? []), d.date]);
     // A date is taken for an option once no offered period is left free on it.
     const mode = BOOKING_MODES[vendor.category];
     const taken = new Map<string, Set<string>>();
-    for (const s of slots) {
-      const key = `${s.serviceId}|${isoDate(s.date)}`;
-      taken.set(key, (taken.get(key) ?? new Set()).add(s.slot));
+    for (const d of days) {
+      if (!d.service_id || !d.slot) continue;
+      const key = `${d.service_id}|${d.date}`;
+      taken.set(key, (taken.get(key) ?? new Set()).add(d.slot));
     }
     for (const [key, set] of taken) {
       const [serviceId, date] = key.split('|') as [string, string];
@@ -126,7 +138,25 @@ export class VendorDiscoveryService {
       const full = mode.kind === 'PERIOD' ? offeredPeriods(mode, service.periods).every((p) => !periodFree(mode, p, set)) : true;
       if (full) optionDates.set(serviceId, [...(optionDates.get(serviceId) ?? []), date]);
     }
-    return toVendorDetail(vendor, { today, unavailableDates: blackouts.map((b) => isoDate(b.date)), optionDates });
+    return toVendorDetail(vendor, { today, unavailableDates: days.filter((d) => !d.service_id).map((d) => d.date), optionDates });
+  }
+
+  /**
+   * Every closed or booked date of a published vendor for the next year, in one statement: without a
+   * service the whole vendor is closed, without a slot that option is, otherwise that part of the day is booked.
+   */
+  private takenDays(slug: string, now: Date): Promise<{ service_id: string | null; date: string; slot: string | null }[]> {
+    return this.prisma.$queryRaw(Prisma.sql`
+      WITH vendor AS (
+        SELECT v.id, d.today, d.today + ${AVAILABILITY_HORIZON_DAYS}::int AS until
+          FROM vendors v CROSS JOIN LATERAL (SELECT (${now}::timestamptz AT TIME ZONE v.timezone)::date AS today) d
+         WHERE v.slug = ${slug} AND v.status = 'PUBLISHED')
+      SELECT NULL::uuid AS service_id, b.date::text, NULL AS slot FROM vendor v JOIN vendor_blackouts b ON b.vendor_id = v.id AND b.date BETWEEN v.today AND v.until
+      UNION ALL
+      SELECT s.id, b.date::text, NULL FROM vendor v JOIN vendor_services s ON s.vendor_id = v.id JOIN vendor_service_blackouts b ON b.service_id = s.id AND b.date BETWEEN v.today AND v.until
+      UNION ALL
+      SELECT s.id, b.date::text, b.slot FROM vendor v JOIN vendor_services s ON s.vendor_id = v.id JOIN vendor_booking_slots b ON b.service_id = s.id AND b.date BETWEEN v.today AND v.until
+      ORDER BY 2`);
   }
 
   /** Published vendor count per category (every category listed) with the first vendor's cover. */

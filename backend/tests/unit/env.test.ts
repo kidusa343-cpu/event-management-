@@ -56,8 +56,26 @@ describe('FND-ENV-01 environment validation', () => {
     expect(c.appBaseUrl).toBe('http://a.test');
   });
 
+  it('RATE-10 the web key is optional in development, never short, and never shown', () => {
+    expect(loadConfig(base).webApiKey).toBeNull();
+    expect(loadConfig({ ...base, WEB_API_KEY: '' }).webApiKey).toBeNull();
+    try {
+      loadConfig({ ...base, WEB_API_KEY: 'too-short-to-be-safe' });
+      expect.unreachable();
+    } catch (e) {
+      expect((e as Error).message).toMatch(/WEB_API_KEY/);
+      expect((e as Error).message).not.toContain('too-short-to-be-safe');
+    }
+  });
+
+  it('RATE-10 one address may make ten times one visitor’s requests unless set otherwise', () => {
+    expect(loadConfig(base).rateLimit).toMatchObject({ max: 300, addressMax: 3000 });
+    expect(loadConfig({ ...base, RATE_LIMIT_MAX: '50' }).rateLimit.addressMax).toBe(500);
+    expect(loadConfig({ ...base, ADDRESS_RATE_LIMIT_MAX: '700' }).rateLimit.addressMax).toBe(700);
+  });
+
   describe('production hardening', () => {
-    const prod = { ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.test', APP_BASE_URL: 'https://app.test' };
+    const prod = { ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.test', APP_BASE_URL: 'https://app.test', WEB_API_KEY: 'k'.repeat(32) };
 
     it('forces secure cookies', () => {
       const c = loadConfig(prod);
@@ -69,6 +87,12 @@ describe('FND-ENV-01 environment validation', () => {
       expect(() => loadConfig({ ...prod, COOKIE_SECURE: 'false' })).toThrow(/COOKIE_SECURE/);
       expect(() => loadConfig({ ...prod, CORS_ORIGINS: 'http://app.test' })).toThrow(/CORS_ORIGINS/);
       expect(() => loadConfig({ ...prod, APP_BASE_URL: 'http://app.test' })).toThrow(/APP_BASE_URL/);
+    });
+
+    it('RATE-10 refuses to start without the key that tells visitors apart behind the web server', () => {
+      expect(() => loadConfig({ ...prod, WEB_API_KEY: undefined })).toThrow(/WEB_API_KEY/);
+      expect(() => loadConfig({ ...prod, WEB_API_KEY: '' })).toThrow(/WEB_API_KEY/);
+      expect(loadConfig(prod).webApiKey).toBe('k'.repeat(32));
     });
   });
 });

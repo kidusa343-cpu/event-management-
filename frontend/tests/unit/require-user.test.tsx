@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sampleUser, stubFetch } from '../helpers';
 
 const nav = { refresh: vi.fn() };
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => ({ name, value: 'opaque-session' }) }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => ({ name, value: 'opaque-session' }) }) }));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => { throw new Error(`REDIRECT ${to}`); },
   useRouter: () => nav,

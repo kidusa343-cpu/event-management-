@@ -2,14 +2,15 @@ import { Router } from 'express';
 import { createOrganizationRequestSchema, paginationQuerySchema } from '@event-platform/shared';
 import { parseInput, sendData, sendPage } from '../../lib/http.js';
 import type { PrismaClient } from '../../lib/prisma.js';
-import { requireAuth, requireOrgPermission, requireVerifiedEmail } from '../../middleware/authorize.js';
+import { requireAuth, requireOrgPermission } from '../../middleware/authorize.js';
 import { requestMeta } from '../auth/auth.routes.js';
 import type { OrganizationService } from './organization.service.js';
 
 export function organizationRouter(orgs: OrganizationService, prisma: PrismaClient): Router {
   const router = Router();
 
-  router.post('/', requireAuth, requireVerifiedEmail, async (req, res) => {
+  // Vendors start right after registering: no confirmed address and no approval is asked for.
+  router.post('/', requireAuth, async (req, res) => {
     const input = parseInput(createOrganizationRequestSchema, req.body);
     const org = await orgs.create(req.auth!.user.id, input, requestMeta(req));
     sendData(res, 201, org);

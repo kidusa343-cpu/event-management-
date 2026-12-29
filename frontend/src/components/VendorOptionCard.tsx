@@ -14,7 +14,7 @@ export function VendorOptionCard({ vendor, option, index, base = '' }: { vendor:
   const facts = optionFacts(option, info.capacityLabel);
   const cover = option.images[0] ?? option.image;
   return (
-    <Link href={marketLinks(base).option(vendor.slug, option.slug)} className="option-card">
+    <Link prefetch={false} href={marketLinks(base).option(vendor.slug, option.slug)} className="option-card">
       <span className="option-card__media">
         {cover ? (
           <Picture src={cover.url} alt={cover.alt} sizes="(max-width: 640px) 92vw, (max-width: 1100px) 46vw, 30vw" priority={index === 0} className="option-card__image" />

@@ -19,7 +19,7 @@ describe('SEC-HDR-01 API security headers', () => {
 
   it('adds HSTS and Secure cookies in production', async () => {
     const { app, prisma } = createTestApp({
-      env: { NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example.com', APP_BASE_URL: 'https://app.example.com', DATABASE_URL: testDatabaseUrl() },
+      env: { NODE_ENV: 'production', WEB_API_KEY: 'test-only-web-key-0123456789abcdef', CORS_ORIGINS: 'https://app.example.com', APP_BASE_URL: 'https://app.example.com', DATABASE_URL: testDatabaseUrl() },
     });
     const res = await request(app).get('/health/live');
     expect(res.headers['strict-transport-security']).toBe('max-age=31536000; includeSubDomains');

@@ -18,11 +18,12 @@ import {
 import type { Clock } from '../../lib/clock.js';
 import { AppError, Errors, prismaErrorCode } from '../../lib/errors.js';
 import { parseInput } from '../../lib/http.js';
+import { changeListing } from '../../lib/listing-lock.js';
 import type { Prisma, PrismaClient } from '../../lib/prisma.js';
 import { slugBase } from '../organizations/organization.service.js';
 import { refreshVendorStats } from '../vendors/vendor-stats.js';
 import { auditBusiness, type BusinessActor } from './actor.js';
-import { VENDOR_LISTING_INCLUDE, VENUE_LISTING_INCLUDE, toListing, vendorCard, vendorChecklist, venueCard, venueChecklist, type VendorListingRow, type VenueListingRow } from './listing.mapper.js';
+import { VENDOR_CARD_INCLUDE, VENDOR_LISTING_INCLUDE, VENUE_CARD_INCLUDE, VENUE_LISTING_INCLUDE, toListing, vendorCard, vendorChecklist, venueCard, venueChecklist, type VendorListingRow, type VenueListingRow } from './listing.mapper.js';
 import type { PhotoService, StoredImage } from './photo.service.js';
 
 type Tx = Prisma.TransactionClient;
@@ -57,7 +58,12 @@ export class ListingService {
 
   private async find(db: Db, organizationId: string, id: string): Promise<Found> {
     const vendor = await db.vendor.findFirst({ where: { id, organizationId }, include: VENDOR_LISTING_INCLUDE });
-    if (vendor) return { kind: 'VENDOR', row: vendor };
+    if (vendor) {
+      // Apart from the listing: Prisma's own count per option would first add up every booking on the platform.
+      const booked = await db.vendorBooking.groupBy({ by: ['serviceId'], where: { vendorId: id }, _count: { _all: true } });
+      const per = new Map(booked.map((b) => [b.serviceId, b._count._all]));
+      return { kind: 'VENDOR', row: { ...vendor, services: vendor.services.map((s) => ({ ...s, bookingCount: per.get(s.id) ?? 0 })) } };
+    }
     const venue = await db.venue.findFirst({ where: { id, organizationId }, include: VENUE_LISTING_INCLUDE });
     if (venue) return { kind: 'VENUE', row: venue };
     throw Errors.notFound('Listing');
@@ -66,7 +72,7 @@ export class ListingService {
   /** One writer at a time per listing, so two open tabs cannot interleave their changes. */
   private async locked<T>(id: string, run: (tx: Tx) => Promise<T>): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`listing:${id}`}, 0))`;
+      await changeListing(tx, id);
       return run(tx);
     }, TX);
   }
@@ -84,23 +90,23 @@ export class ListingService {
   }
 
   async list(organizationId: string): Promise<ListingCard[]> {
-    const [vendors, venues] = await Promise.all([
-      this.prisma.vendor.findMany({ where: { organizationId }, include: VENDOR_LISTING_INCLUDE, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: MAX_LISTINGS }),
-      this.prisma.venue.findMany({ where: { organizationId }, include: VENUE_LISTING_INCLUDE, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: MAX_LISTINGS }),
-    ]);
+    const own = { organizationId };
+    const newest = { where: own, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: MAX_LISTINGS } satisfies Prisma.VendorFindManyArgs & Prisma.VenueFindManyArgs;
     const now = this.clock();
     const today = new Date(`${localDateOf(now, 'UTC')}T00:00:00Z`);
-    const [vendorUpcoming, venueUpcoming, ratings] = await Promise.all([
-      this.prisma.vendorBooking.groupBy({ by: ['vendorId'], where: { vendorId: { in: vendors.map((v) => v.id) }, status: 'CONFIRMED', endDate: { gte: today } }, _count: { _all: true } }),
-      this.prisma.booking.groupBy({ by: ['venueId'], where: { venueId: { in: venues.map((v) => v.id) }, status: 'CONFIRMED', endsAt: { gt: now } }, _count: { _all: true } }),
-      this.prisma.venueReview.groupBy({ by: ['venueId'], where: { venueId: { in: venues.map((v) => v.id) } }, _avg: { rating: true } }),
+    const [vendors, venues, vendorUpcoming, venueUpcoming, ratings] = await Promise.all([
+      this.prisma.vendor.findMany({ ...newest, include: VENDOR_CARD_INCLUDE }),
+      this.prisma.venue.findMany({ ...newest, include: VENUE_CARD_INCLUDE }),
+      this.prisma.vendorBooking.groupBy({ by: ['vendorId'], where: { vendor: own, status: 'CONFIRMED', endDate: { gte: today } }, _count: { _all: true } }),
+      this.prisma.booking.groupBy({ by: ['venueId'], where: { venue: own, status: 'CONFIRMED', endsAt: { gt: now } }, _count: { _all: true } }),
+      this.prisma.venueReview.groupBy({ by: ['venueId'], where: { venue: own }, _avg: { rating: true }, _count: { _all: true } }),
     ]);
     const byVendor = new Map(vendorUpcoming.map((r) => [r.vendorId, r._count._all]));
     const byVenue = new Map(venueUpcoming.map((r) => [r.venueId, r._count._all]));
-    const rating = new Map(ratings.map((r) => [r.venueId, r._avg.rating]));
+    const rating = new Map(ratings.map((r) => [r.venueId, { average: r._avg.rating, count: r._count._all }]));
     const cards = [
       ...vendors.map((v) => ({ at: v.createdAt, card: vendorCard(v, byVendor.get(v.id) ?? 0) })),
-      ...venues.map((v) => ({ at: v.createdAt, card: venueCard(v, byVenue.get(v.id) ?? 0, rating.get(v.id) ?? null) })),
+      ...venues.map((v) => ({ at: v.createdAt, card: venueCard(v, byVenue.get(v.id) ?? 0, rating.get(v.id)) })),
     ];
     return cards.sort((a, b) => b.at.getTime() - a.at.getTime() || a.card.name.localeCompare(b.card.name)).map((c) => c.card);
   }
@@ -363,7 +369,7 @@ export class ListingService {
       const v = await this.vendorListing(tx, a, id);
       const option = v.services.find((s) => s.id === optionId);
       if (!option) throw Errors.notFound('Option');
-      if (option._count.bookings > 0) throw Errors.conflict(`${option.name} has bookings on record, so it cannot be deleted. Pause it instead: customers will no longer see it.`);
+      if (option.bookingCount > 0) throw Errors.conflict(`${option.name} has bookings on record, so it cannot be deleted. Pause it instead: customers will no longer see it.`);
       await tx.vendorService.delete({ where: { id: optionId } });
       await this.refreshListing(tx, v);
       await auditBusiness(tx, a, 'option.deleted', 'vendor_service', optionId, { listingId: id, name: option.name });

@@ -27,6 +27,15 @@ interface Resolved {
   price: (PriceSnapshot & { pricedAt: string | null }) | null;
 }
 
+/** Newest first. The comments are counted for just these suggestions, through their index. */
+export async function listSuggestions(prisma: PrismaClient, q: { where: Prisma.SuggestionWhereInput; take: number }): Promise<Suggestion[]> {
+  const rows = await prisma.suggestion.findMany({ ...q, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], include: SUGGESTION_INCLUDE });
+  if (rows.length === 0) return [];
+  const comments = await prisma.suggestionComment.groupBy({ by: ['suggestionId'], where: { suggestionId: { in: rows.map((r) => r.id) } }, _count: { _all: true } });
+  const per = new Map(comments.map((c) => [c.suggestionId, c._count._all]));
+  return rows.map((r) => toSuggestion(r, per.get(r.id) ?? 0));
+}
+
 export class SuggestionService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -111,13 +120,7 @@ export class SuggestionService {
   }
 
   async list(workspaceId: string, status?: SuggestionStatus): Promise<Suggestion[]> {
-    const rows = await this.prisma.suggestion.findMany({
-      where: { workspaceId, ...(status ? { status } : {}) },
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-      take: 200,
-      include: SUGGESTION_INCLUDE,
-    });
-    return rows.map(toSuggestion);
+    return listSuggestions(this.prisma, { where: { workspaceId, ...(status ? { status } : {}) }, take: 200 });
   }
 
   async detail(workspaceId: string, id: string): Promise<SuggestionDetail> {
@@ -125,13 +128,14 @@ export class SuggestionService {
       where: { id, workspaceId },
       include: {
         ...SUGGESTION_INCLUDE,
+        _count: { select: { comments: true } }, // one suggestion, found by its id
         comments: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 500, include: { author: PERSON } },
         events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 500, include: { actor: PERSON } },
       },
     });
     if (!row) throw Errors.notFound('Suggestion');
     return {
-      ...toSuggestion(row),
+      ...toSuggestion(row, row._count.comments),
       comments: row.comments.map((c) => ({ id: c.id, author: c.author, body: c.body, createdAt: iso(c.createdAt) })),
       history: row.events.map((e) => ({ id: e.id, kind: e.kind, actor: e.actor, note: e.note, createdAt: iso(e.createdAt) })),
     };

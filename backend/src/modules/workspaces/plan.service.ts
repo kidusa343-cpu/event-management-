@@ -11,7 +11,7 @@ import { z } from 'zod';
 import type { Clock } from '../../lib/clock.js';
 import { Errors } from '../../lib/errors.js';
 import { Prisma, type PrismaClient } from '../../lib/prisma.js';
-import { assertCan, type WorkspaceAccess } from './access.js';
+import { assertCan, can, type WorkspaceAccess } from './access.js';
 import { logActivity, notify, workspaceHref } from './journal.js';
 import { ITEM_SELECT, toPlanItem, type ItemRow } from './mapper.js';
 import {
@@ -74,6 +74,9 @@ export function optionFacts(
     details: [...new Set(details)].slice(0, MAX_DETAILS),
   };
 }
+
+/** What the plan needs to know about its event. */
+type PlanEvent = { budgetMinor: number | null; currency: string; ownerId: string };
 
 export class PlanService {
   constructor(
@@ -206,14 +209,27 @@ export class PlanService {
     if (count === 0) throw Errors.versionConflict('This item');
   }
 
+  /** Saved while typing: one statement finds the item, checks its version and writes; then it is read once. */
+  private async saveNote(access: WorkspaceAccess, itemId: string, input: UpdatePlanItemInput): Promise<PlanItem> {
+    const { count } = await this.prisma.planItem.updateMany({
+      where: { id: itemId, workspaceId: access.workspaceId, deletedAt: null, version: input.version },
+      data: { ...(input.notes === undefined ? {} : { notes: input.notes }), version: { increment: 1 } },
+    });
+    const item = await this.findItem(this.prisma, access, itemId);
+    if (count === 0) throw Errors.versionConflict('This item');
+    return toPlanItem(item);
+  }
+
   async update(access: WorkspaceAccess, itemId: string, input: UpdatePlanItemInput): Promise<PlanItem> {
+    const onlyNotes = Object.keys(input).every((k) => k === 'notes' || k === 'version');
+    if (onlyNotes && can(access, 'plan:save')) return this.saveNote(access, itemId, input);
+
     const item = await this.findItem(this.prisma, access, itemId);
     const touchesPlan =
       item.status === 'SELECTED' ||
       input.status !== undefined ||
       input.bookingId !== undefined;
-    const onlyNotes = Object.keys(input).every((k) => k === 'notes' || k === 'version');
-    assertCan(access, onlyNotes ? 'plan:save' : touchesPlan ? 'plan:decide' : 'plan:save');
+    assertCan(access, !onlyNotes && touchesPlan ? 'plan:decide' : 'plan:save');
 
     const now = this.clock();
     const data: Prisma.PlanItemUncheckedUpdateManyInput = {};
@@ -271,7 +287,7 @@ export class PlanService {
       await this.writeVersioned(tx, item, input.version, data);
       if (input.status && input.status !== item.status) {
         await logActivity(tx, access.workspaceId, access.userId, input.status === 'SELECTED' ? 'item.selected' : 'item.unselected', `${input.status === 'SELECTED' ? 'Chose' : 'Moved back to saved:'} ${item.title}`);
-      } else if (!onlyNotes) {
+      } else {
         await logActivity(tx, access.workspaceId, access.userId, 'item.updated', `Updated ${item.title}`);
       }
       return tx.planItem.findUniqueOrThrow({ where: { id: item.id }, select: ITEM_SELECT });
@@ -497,13 +513,18 @@ export class PlanService {
   }
 
   async plan(workspaceId: string): Promise<Plan> {
-    await this.refresh(workspaceId);
+    return (await this.read(workspaceId)).plan;
+  }
+
+  /** The plan with its listings checked, and whether the check changed anything of the event. Pass the event if it is being read anyway. */
+  async read(workspaceId: string, event?: Promise<PlanEvent>): Promise<{ plan: Plan; changed: boolean }> {
     const [rows, ws] = await Promise.all([
       this.items(workspaceId),
-      this.prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { budgetMinor: true, currency: true } }),
+      event ?? this.prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { budgetMinor: true, currency: true, ownerId: true } }),
     ]);
-    const items = rows.map(toPlanItem);
-    return { items, budget: budgetFor(items, ws) };
+    const changed = await this.check(rows, ws.ownerId);
+    const items = (changed ? await this.items(workspaceId) : rows).map(toPlanItem);
+    return { plan: { items, budget: budgetFor(items, ws) }, changed };
   }
 
   // ── Listing changes ──────────────────────────────────────────────────────────────────────
@@ -514,22 +535,26 @@ export class PlanService {
    * marked unavailable with its last known price. Booked items keep their agreed price.
    */
   async refresh(workspaceId: string): Promise<void> {
-    const items = await this.prisma.planItem.findMany({
-      where: { workspaceId, deletedAt: null, source: { in: ['VENUE', 'VENDOR_OPTION'] } },
-      select: { ...ITEM_SELECT, workspace: { select: { ownerId: true } } },
-    });
-    if (items.length === 0) return;
+    await this.read(workspaceId);
+  }
+
+  /** Whether anything had to be written, by this request or by another one at the same moment. */
+  private async check(rows: readonly ItemRow[], ownerId: string): Promise<boolean> {
+    const items = rows.filter((i) => i.source !== 'CUSTOM');
+    if (items.length === 0) return false;
     const now = this.clock();
 
     const vendorIds = [...new Set(items.map((i) => i.vendorId).filter((v): v is string => v !== null))];
+    // Just the options in the plan: a vendor may offer sixty, each with its packages and extras.
+    const optionSlugs = [...new Set(items.map((i) => i.optionSlug).filter((s): s is string => s !== null))];
     const vendors = vendorIds.length
       ? await this.prisma.vendor.findMany({
           where: { id: { in: vendorIds } },
-          select: { id: true, status: true, currency: true, city: true, region: true, services: { where: { active: true }, include: VENDOR_OPTION_INCLUDE } },
+          select: { id: true, status: true, currency: true, city: true, region: true, services: { where: { active: true, slug: { in: optionSlugs } }, include: VENDOR_OPTION_INCLUDE } },
         })
       : [];
     const vendorById = new Map(vendors.map((v) => [v.id, v]));
-    await this.backfillFacts(items, vendorById);
+    let changed = await this.backfillFacts(items, vendorById);
 
     for (const item of items) {
       let next: { state: 'AVAILABLE' | 'CHANGED' | 'UNAVAILABLE'; price: PriceSnapshot | null; config?: StoredVendorConfig; why?: string };
@@ -570,17 +595,19 @@ export class PlanService {
         const price = next.state === 'AVAILABLE' && next.price ? next.price : awaiting('The linked booking was cancelled.');
         next = { state: 'AVAILABLE', price, why: 'booking-cancelled', ...(next.config ? { config: next.config } : {}) };
       }
-      await this.applyCheck(item, next, now);
+      if (await this.applyCheck(item, ownerId, next, now)) changed = true;
     }
+    return changed;
   }
 
   /** Items saved before listing facts were kept get them once, from the listing as published now. */
   private async backfillFacts(
     items: readonly ItemRow[],
     vendorById: Map<string, { city: string; region: string; services: VendorOptionRow[] }>,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const missing = items.filter((i) => i.details.length === 0 && i.location === null);
-    if (missing.length === 0) return;
+    if (missing.length === 0) return false;
+    let changed = false;
     const venueIds = [...new Set(missing.map((i) => i.venueId).filter((v): v is string => v !== null))];
     const venues = venueIds.length
       ? await this.prisma.venue.findMany({ where: { id: { in: venueIds } }, select: { id: true, city: true, region: true, address: true, maxCapacity: true, facilities: true } })
@@ -592,15 +619,19 @@ export class PlanService {
       const vendor = item.vendorId ? vendorById.get(item.vendorId) : undefined;
       const option = vendor?.services.find((o) => o.slug === item.optionSlug);
       if (vendor && option) facts = optionFacts(vendor, option, storedVendorConfigSchema.parse(item.configuration).packageName);
-      if (facts) await this.prisma.planItem.updateMany({ where: { id: item.id, details: { isEmpty: true }, location: null }, data: facts });
+      if (!facts) continue;
+      await this.prisma.planItem.updateMany({ where: { id: item.id, details: { isEmpty: true }, location: null }, data: facts });
+      changed = true;
     }
+    return changed;
   }
 
   private async applyCheck(
-    item: ItemRow & { workspace: { ownerId: string } },
+    item: ItemRow,
+    ownerId: string,
     next: { state: 'AVAILABLE' | 'CHANGED' | 'UNAVAILABLE'; price: PriceSnapshot | null; config?: StoredVendorConfig; why?: string },
     now: Date,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const snapshot = { currency: item.priceCurrency, lines: priceLinesSchema.parse(item.priceLines), totalMinor: item.priceTotalMinor };
     const workspaceId = item.workspaceId;
     const href = workspaceHref(workspaceId, 'budget');
@@ -610,40 +641,40 @@ export class PlanService {
       if (next.config) data.configuration = next.config as unknown as Prisma.InputJsonValue;
       await this.guarded(item, data, async (tx) => {
         await logActivity(tx, workspaceId, null, 'booking.cancelled', `The booking for ${item.title} was cancelled`);
-        await notify(tx, [item.workspace.ownerId], null, { kind: 'BOOKING', title: `Booking cancelled: ${item.title}`, body: 'It stays in your plan at its listed price, no longer booked.', href, workspaceId, dedupeKey: `booking-cancelled:${item.id}` });
+        await notify(tx, [ownerId], null, { kind: 'BOOKING', title: `Booking cancelled: ${item.title}`, body: 'It stays in your plan at its listed price, no longer booked.', href, workspaceId, dedupeKey: `booking-cancelled:${item.id}` });
       });
-      return;
+      return true;
     }
     if (next.state === 'UNAVAILABLE') {
-      if (item.listingState === 'UNAVAILABLE') return;
+      if (item.listingState === 'UNAVAILABLE') return false;
       await this.guarded(item, { listingState: 'UNAVAILABLE', pendingPrice: Prisma.DbNull }, async (tx) => {
         await tx.workspaceRecord.create({ data: { workspaceId, kind: 'PRICE_CHANGE', title: `No longer available: ${item.title}`, note: `${next.why ?? ''} Your plan keeps its last known price; nothing was replaced.`.trim(), itemId: item.id, system: true } });
-        await notify(tx, [item.workspace.ownerId], null, { kind: 'PRICE_CHANGE', title: `${item.title} is no longer available`, body: next.why ?? null, href, workspaceId, dedupeKey: `unavailable:${item.id}` });
+        await notify(tx, [ownerId], null, { kind: 'PRICE_CHANGE', title: `${item.title} is no longer available`, body: next.why ?? null, href, workspaceId, dedupeKey: `unavailable:${item.id}` });
       });
-      return;
+      return true;
     }
     const price = next.price!;
     const configChanged = next.config && JSON.stringify(next.config) !== JSON.stringify(storedVendorConfigSchema.parse(item.configuration));
     if (item.priceStatus === 'AWAITING' || samePrice(price, snapshot)) {
       // Unchanged (or still awaiting): clear any earlier alert, refresh ids/notes.
       const needs = item.listingState !== 'AVAILABLE' || item.pendingPrice !== null || configChanged || (item.priceStatus === 'AWAITING' && price.status !== 'AWAITING') || item.priceNote !== price.note;
-      if (!needs) return;
+      if (!needs) return false;
       const data: Prisma.PlanItemUncheckedUpdateManyInput = { listingState: 'AVAILABLE', pendingPrice: Prisma.DbNull, priceNote: price.note };
       if (next.config) data.configuration = next.config as unknown as Prisma.InputJsonValue;
       if (item.priceStatus === 'AWAITING' && price.status !== 'AWAITING') Object.assign(data, priceData(price, now));
       await this.guarded(item, data);
-      return;
+      return true;
     }
     const pending = { currency: price.currency, lines: price.lines, totalMinor: price.totalMinor, pricedAt: now.toISOString(), note: price.note };
     const previous = item.pendingPrice ? pendingPriceSchema.parse(item.pendingPrice) : null;
-    if (previous && samePrice(previous, pending)) return;
+    if (previous && samePrice(previous, pending)) return false;
     const data: Prisma.PlanItemUncheckedUpdateManyInput = { listingState: 'CHANGED', pendingPrice: pending as unknown as Prisma.InputJsonValue };
     if (next.config) data.configuration = next.config as unknown as Prisma.InputJsonValue;
     await this.guarded(item, data, async (tx) => {
       const fmt = (c: string | null, m: number | null) => (m === null ? 'awaiting confirmation' : `${c} ${(m / 100).toFixed(2)}`);
       const note = `Listed price changed from ${fmt(snapshot.currency, snapshot.totalMinor)} to ${fmt(price.currency, price.totalMinor)}. Your plan keeps the earlier price until you accept the new one.`;
       await tx.workspaceRecord.create({ data: { workspaceId, kind: 'PRICE_CHANGE', title: `Price change: ${item.title}`, note, itemId: item.id, system: true } });
-      await notify(tx, [item.workspace.ownerId], null, {
+      await notify(tx, [ownerId], null, {
         kind: 'PRICE_CHANGE',
         title: `New price for ${item.title}`,
         body: note,
@@ -652,6 +683,7 @@ export class PlanService {
         dedupeKey: `price:${item.id}:${price.currency}:${price.totalMinor}`,
       });
     });
+    return true;
   }
 
   /**

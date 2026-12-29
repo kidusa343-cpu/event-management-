@@ -18,7 +18,7 @@ const ACCEPTED_MESSAGE =
   'If the details are valid you will receive an email with next steps shortly.';
 
 export function requestMeta(req: Request): RequestMeta {
-  return { ipAddress: req.ip, userAgent: req.get('user-agent'), requestId: req.requestId };
+  return { ipAddress: req.clientAddress, userAgent: req.get('user-agent'), requestId: req.requestId };
 }
 
 /** Paths relative to /api/v1/auth */

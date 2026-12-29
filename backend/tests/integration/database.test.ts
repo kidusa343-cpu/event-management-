@@ -1,3 +1,6 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createUser } from '../helpers/factories.js';
 import { getTestPrisma } from '../helpers/test-app.js';
@@ -67,6 +70,61 @@ describe('FND-DB-01 database-level integrity controls', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.def).toContain('EXCLUDE USING gist');
     expect(rows[0]!.def).toContain("WHERE ((status = 'CONFIRMED'");
+  });
+
+  it('DB-IDX-01 the hand-written search indexes are there (a generated migration once dropped four of them unnoticed)', async () => {
+    const rows = await getTestPrisma().$queryRaw<{ indexname: string }[]>`
+      SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
+         AND (indexdef LIKE '%USING gin%' OR indexname LIKE '%_order_idx' OR indexname = 'workspace_members_one_owner') ORDER BY indexname`;
+    expect(rows.map((r) => r.indexname)).toEqual([
+      'vendors_city_trgm_idx',
+      'vendors_listing_order_idx',
+      'vendors_name_trgm_idx',
+      'vendors_tags_idx',
+      'venues_listing_order_idx',
+      'venues_name_trgm_idx',
+      'venues_place_order_idx',
+      'workspace_members_one_owner',
+    ]);
+  });
+
+  it('DB-IDX-02 the schema describes the database: the next generated migration would change nothing', () => {
+    const root = fileURLToPath(new URL('../..', import.meta.url));
+    const diff = spawnSync(
+      process.execPath,
+      [fileURLToPath(import.meta.resolve('prisma/build/index.js')), 'migrate', 'diff', '--from-config-datasource', '--to-schema', 'prisma/schema.prisma', '--script', '--exit-code'],
+      { cwd: root, encoding: 'utf8', env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL_TEST } },
+    );
+    expect(diff.stdout.trim()).toBe('-- This is an empty migration.');
+    expect(diff.status).toBe(0);
+  }, 60_000);
+
+  it('DB-MIG-01 suggested tasks from before get their new names; where two would get the same one, both tasks stay', async () => {
+    const prisma = getTestPrisma();
+    const user = await createUser(prisma);
+    const event = () => prisma.workspace.create({ data: { ownerId: user.id, name: 'From before', eventType: 'WEDDING' } });
+    const add = async (workspaceId: string, tasks: [key: string, title: string, removed?: boolean][]) => {
+      for (const [i, [suggestedKey, title, removed]] of tasks.entries()) {
+        await prisma.workspaceTask.create({ data: { workspaceId, suggestedKey, title, createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)), deletedAt: removed ? new Date() : null } });
+      }
+    };
+    const keys = async (workspaceId: string) =>
+      (await prisma.workspaceTask.findMany({ where: { workspaceId }, orderBy: { createdAt: 'asc' } })).map((t) => [t.title, t.suggestedKey]);
+    const [a, b, c] = [await event(), await event(), await event()];
+    await add(a.id, [['decor', 'Decor'], ['decorations', 'Decorations'], ['book-venue', 'Book the venue'], ['cake', 'Order the cake']]);
+    await add(b.id, [['food', 'Food'], ['catering', 'Book catering'], ['catering-tasting', 'Tasting']]);
+    await add(c.id, [['catering', 'Book catering', true], ['drinks-food', 'Food and drinks'], ['music', 'Music', true], ['lineup', 'Line-up', true]]);
+
+    // The part of the migration that changes data, as it runs on a database with tasks in it.
+    const sql = readFileSync(new URL('../../prisma/migrations/20261228230000_event_checklist/migration.sql', import.meta.url), 'utf8');
+    const data = sql.replaceAll(/^--.*$/gm, '').split(';').map((x) => x.trim()).filter((x) => x && !x.startsWith('ALTER '));
+    expect(data.length).toBeGreaterThan(0);
+    await prisma.$transaction(data.map((x) => prisma.$executeRawUnsafe(x)));
+
+    expect(await keys(a.id)).toEqual([['Decor', 'decoration'], ['Decorations', null], ['Book the venue', 'venue'], ['Order the cake', 'cake']]);
+    expect(await keys(b.id)).toEqual([['Food', 'food'], ['Book catering', null], ['Tasting', null]]);
+    // A removed one does not stand in the way, and still says that the customer did not want it.
+    expect(await keys(c.id)).toEqual([['Book catering', 'food'], ['Food and drinks', 'food'], ['Music', 'entertainment'], ['Line-up', 'entertainment']]);
   });
 
   it('SEC-LOG audit_logs is append-only (UPDATE and DELETE rejected by trigger)', async () => {

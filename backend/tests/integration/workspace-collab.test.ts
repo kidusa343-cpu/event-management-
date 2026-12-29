@@ -67,6 +67,25 @@ describe('WS-INV invitations', () => {
     expect((await f.agent.get(`${WS}/${ws.id}`)).body.data.role).toBe('ADMIN');
   });
 
+  it('WS-INV-03b an account that has not confirmed the address learns nothing of the invitation and cannot use it; once confirmed it can', async () => {
+    const { app, prisma, ws, owner } = await setup();
+    const claimed = await createUser(prisma, { email: 'claimed@example.com', verified: false });
+    const inv = (await owner.agent.post(`${WS}/${ws.id}/invitations`).set(withCsrf(owner)).send({ channel: 'ACCOUNT', email: 'claimed@example.com', role: 'EDITOR' })).body.data;
+    const c = await loginAs(app, claimed.email);
+    const accept = (body: object) => c.agent.post('/api/v1/invitations/accept').set(withCsrf(c)).send(body);
+    expect((await c.agent.get('/api/v1/me/invitations')).body.data).toEqual([]);
+    expect(await prisma.notification.count({ where: { userId: claimed.id } })).toBe(0);
+    for (const body of [{ invitationId: inv.id }, { token: tokenOf(inv.link) }]) {
+      const res = await accept(body);
+      expect([res.status, res.body.error.code]).toEqual([403, 'EMAIL_NOT_VERIFIED']);
+    }
+    expect((await c.agent.get(`${WS}/${ws.id}`)).status).toBe(404);
+
+    await prisma.user.update({ where: { id: claimed.id }, data: { emailVerifiedAt: new Date() } });
+    expect((await c.agent.get('/api/v1/me/invitations')).body.data).toHaveLength(1);
+    expect((await accept({ invitationId: inv.id })).body.data).toEqual({ workspaceId: ws.id });
+  });
+
   it('WS-INV-04 phone invitations record the number and return a link (no SMS is sent)', async () => {
     const { ws, owner } = await setup();
     const res = await owner.agent.post(`${WS}/${ws.id}/invitations`).set(withCsrf(owner)).send({ channel: 'PHONE', phone: '+251 911 22 33 44', role: 'VIEWER' });

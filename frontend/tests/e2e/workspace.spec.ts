@@ -80,7 +80,7 @@ test.describe('WS-E2E my event workspace', () => {
 
     // The workspace opens on the ten categories, as photo cards.
     const sections = page.getByRole('navigation', { name: 'Workspace sections' });
-    await expect(sections.getByRole('link')).toHaveText(['Overview', 'Explore', 'Schedule', 'Budget', 'Tasks', 'Ideas', 'Guests', 'People & suggestions', 'My Records']);
+    await expect(sections.getByRole('link')).toHaveText(['Overview', 'Explore', 'Schedule', 'Budget', 'Checklist', 'Ideas', 'Guests', 'People & suggestions', 'My Records']);
     const cards = page.getByTestId('workspace-categories');
     await expect(cards.locator('.ws-catgrid__name')).toHaveText(CATEGORIES);
     await expect(cards.locator('img')).toHaveCount(10);

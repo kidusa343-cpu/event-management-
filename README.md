@@ -17,7 +17,8 @@ Architecture: [`design.md`](design.md) · Security: [`security.md`](security.md)
 | Phase 1 | Login/registration UI, venue marketplace (3D carousel, search, categories), venue details, custom date/time scheduling, server pricing and availability, Maybe / My Choices, booking requests, venue confirmation with database-level overlap prevention, event workspace integration point, three appearance modes | ✅ implemented and verified |
 | Explore (vendor marketplace) | `/explore` hub (venues first + 9 vendor categories), category pages with filters, 3D carousel and category showcases, vendor pages with packages, itemised estimates and availability; 27 fictional sample vendors with real photos and illustrative ETB prices (development seed only) | ✅ implemented and verified (2026-12-21) |
 | My Events — one connected experience | Ten category cards when the event opens, the marketplace rendered inside the event (`/my-events/<id>/explore/…`), a small sticky back arrow returning to the exact previous view, one My Planning in the main navigation (`/planning/<id>`) with an event switcher and automatic totals, availability calendars with real day statuses, period cards and day-range hire, customer cancellation, My Choices / Maybe, booking periods, immediate venue and vendor booking with database-level double-booking prevention | ✅ implemented and verified (2026-12-27) |
-| Vendor website and dashboard | `/vendor`: sign-up and sign-in, business profile, dashboard, listings in ten categories with photos, packages and prices, a calendar per listing and per vehicle or room, bookings with confirm, decline and cancel. Published listings are the ones customers see and book | ✅ implemented and verified (2026-12-27) |
+| Vendor website and dashboard | `/vendor`: sign-up and sign-in (nothing to confirm, no approval), business profile, dashboard, listings in ten categories with photos, packages and prices, a calendar per listing and per vehicle or room, bookings with confirm, decline and cancel. Published listings are the ones customers see and book, at once | ✅ implemented and verified (2026-12-28) |
+| Event checklist | Every event starts with what its kind commonly needs, on one list of its own; items tick themselves off when they are chosen or booked, or by hand; a summary of what is completed and what is left | ✅ implemented and verified (2026-12-29) |
 | Later | Real email delivery, payments and refunds, quotes, messaging, inviting staff, platform moderation, floor plans, a media pipeline with virus scan | 🕓 specified as `it.todo` in `backend/tests/specs/` |
 
 The booking-linked page of a single event lists its later modules as **"Not available yet"**. They are not implemented, and nothing pretends otherwise.
@@ -52,6 +53,11 @@ SEED_VENDOR_PASSWORD=<choose another one>
 * The passwords live **only** in `.env`, which is git-ignored, and are never hard-coded. The seed hashes them with argon2id before storing them and never prints them.
 * The seed refuses to run with `NODE_ENV=production` and rejects placeholder-looking passwords.
 * The vendor account is optional: remove both `SEED_VENDOR_` lines to leave it out.
+
+**In production** two more values matter, both explained in `.env.example`:
+
+* `WEB_API_KEY` (32–256 characters, the same value for the API and the web server). The API does not start without it. With it, each visitor has a request limit of their own instead of all of them sharing the web server's.
+* `WEB_TRUSTED_PROXIES`: how many proxies stand in front of the web server. With a wrong number, visitors share a limit or could choose their own address.
 
 ## 3. Database
 
@@ -97,7 +103,7 @@ npx next start --port 3200        # in frontend/, after `npx next build`
 
 The frontend calls the API same-origin through a Next.js rewrite to `API_INTERNAL_URL` (default `http://127.0.0.1:4000`). The rewrite is resolved at **build** time.
 
-Email delivery is not connected yet. In development, verification and password-reset links are written to the API log (`devLink`). A new vendor or customer has to open that link before they can create a business or book.
+Email delivery is not connected yet. In development, verification and password-reset links are written to the API log (`devLink`). A new customer has to open that link before they can book. Vendors have nothing to confirm: after signing up at `/vendor/register` they are signed in and can create, publish and manage listings at once.
 
 ### Try the full flow
 
@@ -121,11 +127,12 @@ Most bookings are confirmed at once and never wait for an answer. Only a venue r
 ### Plan an event (My events)
 
 1. Signed in, open **My events** → **Start planning**. Pick the kind of event and a name; place, dates, guests and budget are optional.
-2. The workspace opens on **Overview**. Every section — My Planning, Explore, Schedule, Budget, Tasks, Ideas, Guests, People & suggestions, My Records — sits in the same shell.
-3. **Explore** opens the same marketplace, with a bar showing the event you are planning, the ten categories in order and ways back (to the category you were browsing, all categories, My Planning, My Events). Open an option, choose its package, quantities and extras, then **Add to My Choices** or **Add to Maybe**: you are taken back to the listing you were browsing, with its search, filters and scroll position, and a confirmation.
-4. Book directly: venues by period (Morning / Lunch / Dinner / Full Day), catering by period (… / Full Package), vehicles, rentals and rooms by whole days (vehicles never by the hour), other services by date. Booking is confirmed at once, lands in My Choices with its date and period, and the supplier's availability updates.
-5. **My Planning** shows My Choices and Maybe with each item's photo, name, supplier, location, what is included and its exact listed price; move items between the lists or remove them. Only My Choices count toward the total; unknown prices are shown separately and never counted. A budget limit is optional.
-6. **People & suggestions** → *Invitation link*. A collaborator who joins as *Editor* can suggest; only the owner approves, and approving never books or pays.
+2. The workspace opens on **Overview**. Every section — Explore, Schedule, Budget, Checklist, Ideas, Guests, People & suggestions, My Records — sits in the same shell; My Planning is in the main navigation.
+3. **Checklist** already holds what this kind of event commonly needs: venue, food, decoration, make-up, photography, transportation and so on. Remove what you do not need, type what is missing, tick things off yourself — or just plan: whatever you choose or book ticks itself off. The summary at the end shows what is completed and what is left.
+4. **Explore** opens the same marketplace, with a bar showing the event you are planning, the ten categories in order and ways back (to the category you were browsing, all categories, My Planning, My Events). Open an option, choose its package, quantities and extras, then **Add to My Choices** or **Add to Maybe**: you are taken back to the listing you were browsing, with its search, filters and scroll position, and a confirmation.
+5. Book directly: venues by period (Morning / Lunch / Dinner / Full Day), catering by period (… / Full Package), vehicles, rentals and rooms by whole days (vehicles never by the hour), other services by date. Booking is confirmed at once, lands in My Choices with its date and period, and the supplier's availability updates.
+6. **My Planning** shows My Choices and Maybe with each item's photo, name, supplier, location, what is included and its exact listed price; move items between the lists or remove them. Only My Choices count toward the total; unknown prices are shown separately and never counted. A budget limit is optional.
+7. **People & suggestions** → *Invitation link*. A collaborator who joins as *Editor* can suggest; only the owner approves, and approving never books or pays.
 
 ### Explore vendors (no account needed)
 
@@ -140,29 +147,30 @@ npm run lint            # ESLint (incl. security bans: raw SQL helpers, child_pr
 npm run typecheck       # strict TypeScript, all workspaces
 npm test                # unit + integration (isolated PostgreSQL *_test database)
 npm run test:coverage   # same, with enforced coverage thresholds
-npm run test:e2e        # Playwright: production build + API on the isolated *_e2e database (seeded)
+npm run test:e2e        # Playwright: production build + API on the isolated *_e2e database (seeded); E2E_BROWSERS=firefox,webkit for other engines
 npm run build           # shared + backend + frontend production builds
 npm run verify          # lint + typecheck + coverage + build
 npm run test:load       # k6 (needs k6 installed and a running API)
 npm run load:env -w @event-platform/backend   # isolated *_load DB + load users + compiled API on :4300 (see performance.md §10)
 ```
 
-`npm run test:e2e` reads `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`; in CI they are generated per run. The vendor account's password is made up for every run. The e2e API copies outgoing mail to a temporary file (`E2E_MAIL_FILE`), so a test can open a confirmation link. It uses ports 3100 (web) and 4100 (API). All tests share one address, so a test waits for the next minute when too little is left of the API's 300 requests per minute (`frontend/tests/e2e/test.ts`).
+`npm run test:e2e` reads `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`; in CI they are generated per run. The vendor account's password is made up for every run. The e2e API copies outgoing mail to a temporary file (`E2E_MAIL_FILE`), so a test can open a confirmation link. It uses ports 3100 (web) and 4100 (API). Each test comes from an address of its own, as visitors do, so the API's limit of 300 requests per minute and visitor applies unchanged (`frontend/tests/e2e/test.ts`).
 
-### Verification results (2026-12-28, this machine, after the vendor website)
+### Verification results (2026-12-29, this machine, vendor platform and event checklist)
 
 | Check | Result |
 |---|---|
 | Lint | ✅ clean |
 | Typecheck | ✅ clean (all workspaces) |
-| Shared unit tests | ✅ 279 passed — coverage 99.6 % statements / 94.69 % branches / 99.18 % functions / 99.88 % lines |
-| Backend unit + integration | ✅ 372 passed, 0 failed, 109 pending (`it.todo` for later phases) — coverage 93.17 % / 83.34 % / 95.67 % / 96.82 % |
-| Frontend unit | ✅ 416 passed — coverage 90.53 % / 83.79 % / 86.98 % / 93.25 % |
-| Playwright e2e (Chromium) | ✅ full suite 46 of 46 passed, twice in a row. Earlier runs the same day and the day before had 1 to 3 failures; causes and fixes are in `tdd.md` §15 |
-| Production builds | ✅ shared, backend, frontend |
-| Development database | ✅ migration `20261227140000_vendor_website` applied; all 1,038 earlier rows compared with a backup and unchanged |
-| k6 load tests | not re-run for the vendor website; last results (2026-12-18 and 2026-12-22), including the targets that were missed, are in `performance.md` §10.1 |
-| `npm audit` | ⚠ 4 high, all inside the Prisma CLI (dev tooling): `effect` via `@prisma/config`, and `mysql2` (MySQL only; this platform uses PostgreSQL and never loads it). Not in runtime code. Accepted and tracked in `security.md` §9; CI gates at `critical` |
+| Shared unit tests | ✅ 290 passed — coverage 99.44 % statements / 94.98 % branches / 99.24 % functions / 99.89 % lines |
+| Backend unit + integration | ✅ 438 passed, 0 failed, 109 pending (`it.todo` for later phases) — coverage 93.48 % / 84.74 % / 96.15 % / 96.88 % |
+| Frontend unit | ✅ 446 passed — coverage 91.11 % / 84.84 % / 87.5 % / 93.66 % |
+| Playwright e2e (Chromium) | @@E2E@@ |
+| Production builds | @@BUILD@@ |
+| Development database | ✅ migration `20261228120000_vendor_booking_indexes` applied (two indexes); a checksum of every table shows no data changed |
+| k6 load tests | ✅ every script, every target, 0 failed requests; the targets missed before (100,000 venues, 50 confirmations of one slot, event overview) are met. ⚠ Saving a note missed its 300 ms by 7 ms in the first run after a start (this disk needs 11–45 ms per safe write). @@SOAKR@@ See `performance.md` §10.3 |
+| Rate limit with a crowd | ✅ 40 visitors, 1,816 requests, none refused; a flooder at the same time was held to 300 per minute |
+| `npm audit` | ✅ 0 vulnerabilities, development tools included; CI fails from `high` on |
 
 ## Repository layout
 

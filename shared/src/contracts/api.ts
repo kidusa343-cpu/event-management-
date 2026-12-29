@@ -6,6 +6,10 @@ export const HEADERS = {
   requestId: 'x-request-id',
   csrf: 'x-csrf-token',
   idempotencyKey: 'idempotency-key',
+  /** Web server → API only: proves that the request comes from the web server (WEB_API_KEY)… */
+  webKey: 'x-web-key',
+  /** …which then says which visitor's address it is acting for. Ignored without the key. */
+  clientAddress: 'x-client-address',
 } as const;
 
 export const COOKIES = {

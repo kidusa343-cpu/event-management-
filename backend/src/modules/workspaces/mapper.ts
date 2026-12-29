@@ -3,8 +3,10 @@ import {
   localDateOf,
   planCategorySchema,
   suggestionProposalSchema,
+  withCompletion,
   workspaceActionsFor,
   type Attachment,
+  type ChecklistFacts,
   type Guest,
   type Idea,
   type Notification,
@@ -51,6 +53,8 @@ export const WORKSPACE_SELECT = {
   version: true,
   createdAt: true,
   updatedAt: true,
+  checklistStartedAt: true,
+  ownerId: true,
   owner: PERSON,
 } satisfies Prisma.WorkspaceSelect;
 export type WorkspaceRow = Prisma.WorkspaceGetPayload<{ select: typeof WORKSPACE_SELECT }>;
@@ -207,13 +211,14 @@ export function toScheduleEntry(e: Prisma.ScheduleEntryGetPayload<object>): Sche
 }
 
 export const TASK_INCLUDE = { assignee: PERSON } satisfies Prisma.WorkspaceTaskInclude;
-export function toTask(t: Prisma.WorkspaceTaskGetPayload<{ include: typeof TASK_INCLUDE }>): Task {
+/** With what the event already has, an open recommendation that is arranged shows as done, and by what. */
+export function toTask(t: Prisma.WorkspaceTaskGetPayload<{ include: typeof TASK_INCLUDE }>, facts?: ChecklistFacts): Task {
   return {
     id: t.id,
     parentId: t.parentId,
     title: t.title,
     notes: t.notes,
-    status: t.status,
+    ...withCompletion(t, facts),
     priority: t.priority,
     dueDate: dateOnly(t.dueDate),
     remindAt: isoOrNull(t.remindAt),
@@ -273,7 +278,6 @@ export const SUGGESTION_INCLUDE = {
   author: PERSON,
   decidedBy: PERSON,
   attachments: { include: { file: FILE_META } },
-  _count: { select: { comments: true } },
 } satisfies Prisma.SuggestionInclude;
 export type SuggestionRow = Prisma.SuggestionGetPayload<{ include: typeof SUGGESTION_INCLUDE }>;
 
@@ -294,7 +298,7 @@ const storedSuggestionPriceSchema = z.object({
   note: z.string().nullable(),
 });
 
-export function toSuggestion(s: SuggestionRow): Suggestion {
+export function toSuggestion(s: SuggestionRow, commentCount: number): Suggestion {
   const subject = s.subject ? subjectSchema.parse(s.subject) : null;
   return {
     id: s.id,
@@ -312,7 +316,7 @@ export function toSuggestion(s: SuggestionRow): Suggestion {
     decisionNote: s.decisionNote,
     appliedRef: s.appliedType && s.appliedId ? { type: s.appliedType, id: s.appliedId } : null,
     attachments: s.attachments.map((a) => toAttachment(a.file)),
-    commentCount: s._count.comments,
+    commentCount,
     version: s.version,
     createdAt: iso(s.createdAt),
     updatedAt: iso(s.updatedAt),

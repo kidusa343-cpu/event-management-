@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { BOOKING_MODES, calendarMonthSchema } from '@event-platform/shared';
+import { BOOKING_MODES, calendarMonthSchema, type CalendarTarget } from '@event-platform/shared';
 import { CardPhoto, Empty, PageHead } from '@/components/vendor/Bits';
 import { CalendarBoard } from '@/components/vendor/CalendarBoard';
 import { Strip } from '@/components/vendor/Strip';
@@ -29,12 +29,16 @@ export default async function VendorAvailabilityPage({ searchParams }: { searchP
     );
   }
 
-  const listing = await getListing(business.id, card.id);
+  const month = calendarMonthSchema.safeParse(first(query['month']));
+  const load = (target: CalendarTarget, id: string) => getCalendar(business.id, target, id, month.success ? month.data : undefined);
+  // The list mostly says which calendar this will be, so that one is loaded together with the listing.
+  const likely = card.kind === 'VENUE' ? load('venue', card.id) : optionId ? load('option', optionId) : card.optionCount === 1 ? null : load('listing', card.id);
+  const [listing, loaded] = await Promise.all([getListing(business.id, card.id), likely?.catch(() => null)]);
   const options = listing.kind === 'VENDOR' ? listing.options : [];
   // A listing that sells a single thing goes straight to that thing's calendar.
   const option = options.find((o) => o.id === optionId) ?? (options.length === 1 && !query['whole'] ? options[0] : undefined);
-  const month = calendarMonthSchema.safeParse(first(query['month']));
-  const calendar = await getCalendar(business.id, listing.kind === 'VENUE' ? 'venue' : option ? 'option' : 'listing', option?.id ?? listing.id, month.success ? month.data : undefined);
+  const [target, id] = listing.kind === 'VENUE' ? (['venue', listing.id] as const) : option ? (['option', option.id] as const) : (['listing', listing.id] as const);
+  const calendar = loaded?.target === target && loaded.id === id ? loaded : await load(target, id);
   const [one, many] = listing.kind === 'VENDOR' ? optionNoun(listing.category) : ['', ''];
   const whole = `${vendorLinks.calendar(listing.id)}&whole=1`;
 

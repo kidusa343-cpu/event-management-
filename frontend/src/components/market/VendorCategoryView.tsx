@@ -64,7 +64,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
           <p className="hero__lede">{look.lede}</p>
           {featured[0] && (
             <p className="hero__lede">
-              Featured: <Link href={links.vendor(featured[0].slug)} className="hero__link">{featured[0].name}</Link> — {featured[0].tagline}
+              Featured: <Link prefetch={false} href={links.vendor(featured[0].slug)} className="hero__link">{featured[0].name}</Link> — {featured[0].tagline}
             </p>
           )}
         </div>

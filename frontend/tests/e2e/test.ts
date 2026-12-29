@@ -1,30 +1,19 @@
+import { createHash } from 'node:crypto';
 import { test as base } from '@playwright/test';
 
 /**
- * The API allows a fixed number of requests per minute and address (300; security.md §4), and here every
- * page, image and call of every test comes from one address. On a fast machine a few busy tests in a row
- * use that up, and the next one is answered 429. The limit is what customers get, so it stays: a test
- * that would start with too little left waits for the next minute instead.
+ * The API allows every visitor a fixed number of requests and sign-ins per minute (security.md §4), and here
+ * the whole suite comes from one machine. In production a proxy tells the web server which address a request
+ * came from; the tests do the same, with an address of its own for every test (from 198.18.0.0/15, which is set
+ * aside for testing). So the limits stay exactly what customers get, and no test uses up another one's.
  */
-const NEEDED = 200;
-const WINDOW_SECONDS = 60;
-
-async function allowance(baseURL: string): Promise<{ remaining: number; reset: number }> {
-  const response = await fetch(`${baseURL}/api/v1/venues?limit=1`);
-  const header = response.headers.get('ratelimit') ?? '';
-  const read = (name: string) => Number(new RegExp(`${name}=(\\d+)`).exec(header)?.[1] ?? Number.NaN);
-  const [remaining, reset] = [read('remaining'), read('reset')];
-  if (Number.isNaN(remaining) || Number.isNaN(reset)) throw new Error(`The API did not say how many requests are left (RateLimit: "${header}")`);
-  return { remaining, reset };
+function visitorAddress(test: string): string {
+  const [a, b, c] = createHash('sha256').update(test).digest();
+  return `198.${18 + (a! % 2)}.${b!}.${c!}`;
 }
 
-export const test = base.extend<{ enoughRequests: void }>({
-  enoughRequests: [
-    async ({ baseURL }, run) => {
-      const { remaining, reset } = await allowance(baseURL!);
-      if (remaining < NEEDED) await new Promise((done) => setTimeout(done, (reset + 1) * 1000));
-      await run();
-    },
-    { auto: true, timeout: (WINDOW_SECONDS + 30) * 1000 },
-  ],
+export const test = base.extend({
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, run, { testId, retry }) => {
+    await run({ ...extraHTTPHeaders, 'X-Forwarded-For': visitorAddress(`${testId}-${retry}`) });
+  },
 });

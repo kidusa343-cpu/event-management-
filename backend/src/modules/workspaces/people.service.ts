@@ -89,13 +89,15 @@ export class PeopleService {
     const pending = await this.prisma.workspaceInvitation.count({ where: { workspaceId: access.workspaceId, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } } });
     if (pending >= MAX_PENDING_INVITATIONS) throw Errors.conflict('Too many open invitations. Revoke some first.');
     let inviteeId: string | null = null;
+    let known = false; // the account has proved that the address is its own
     const email = input.channel === 'ACCOUNT' ? input.email.toLowerCase() : null;
     if (email) {
-      const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, status: true } });
+      const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, status: true, emailVerifiedAt: true } });
       if (user?.status === 'ACTIVE') {
         const member = await this.prisma.workspaceMember.findUnique({ where: { workspaceId_userId: { workspaceId: access.workspaceId, userId: user.id } } });
         if (member) throw Errors.conflict('That person is already part of this workspace.');
         inviteeId = user.id;
+        known = user.emailVerifiedAt !== null;
       }
     }
     const token = generateToken();
@@ -125,7 +127,7 @@ export class PeopleService {
         ipAddress: meta.ip ?? null,
         requestId: meta.requestId ?? null,
       });
-      if (inviteeId) {
+      if (inviteeId && known) {
         await notify(tx, [inviteeId], access.userId, {
           kind: 'INVITATION',
           title: `You’re invited to help plan ${created.workspace.name}`,
@@ -170,9 +172,11 @@ export class PeopleService {
     };
   }
 
-  async mine(userId: string): Promise<z.infer<typeof myInvitationSchema>[]> {
+  /** Invitations sent to this person's address, once they have confirmed that it is theirs. */
+  async mine(user: { id: string; emailVerifiedAt: Date | null }): Promise<z.infer<typeof myInvitationSchema>[]> {
+    if (!user.emailVerifiedAt) return [];
     const rows = await this.prisma.workspaceInvitation.findMany({
-      where: { inviteeId: userId, acceptedAt: null, revokedAt: null, expiresAt: { gt: this.clock() }, workspace: { status: 'ACTIVE' } },
+      where: { inviteeId: user.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: this.clock() }, workspace: { status: 'ACTIVE' } },
       orderBy: { createdAt: 'desc' },
       take: 50,
       include: { invitedBy: PERSON, workspace: { select: { id: true, name: true } } },
@@ -190,11 +194,12 @@ export class PeopleService {
   /**
    * Accepts once: the invitation is claimed atomically, so a link used twice (or by two people at the
    * same moment) admits exactly one person. An invitation addressed to an email can only be used by
-   * the account with that email.
+   * the account with that email, after it has confirmed the address: anybody can sign up with any address.
    */
-  async accept(user: { id: string; email: string }, ref: { token: string } | { invitationId: string }): Promise<{ workspaceId: string }> {
+  async accept(user: { id: string; email: string; emailVerifiedAt: Date | null }, ref: { token: string } | { invitationId: string }): Promise<{ workspaceId: string }> {
     const inv = await this.findOpen('token' in ref ? { tokenHash: hashToken(ref.token) } : { id: ref.invitationId, inviteeId: user.id });
     if (inv.channel === 'ACCOUNT' && inv.email !== user.email.toLowerCase()) throw Errors.invalidToken();
+    if (inv.channel === 'ACCOUNT' && !user.emailVerifiedAt) throw Errors.emailNotVerified();
     const existing = await this.prisma.workspaceMember.findUnique({ where: { workspaceId_userId: { workspaceId: inv.workspaceId, userId: user.id } } });
     if (existing) return { workspaceId: inv.workspaceId };
     await this.prisma.$transaction(async (tx) => {

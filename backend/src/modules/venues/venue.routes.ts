@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { availabilityQuerySchema, quoteRequestSchema, venueIdParamsSchema, venueSearchQuerySchema } from '@event-platform/shared';
-import { parseInput, sendData, sendPage } from '../../lib/http.js';
+import { FRESH, parseInput, sendData, sendPage } from '../../lib/http.js';
 import type { VenueService } from './venue.service.js';
 
 /** Public, read-only discovery endpoints (published venues only). */
@@ -10,7 +10,7 @@ export function venueRouter(venues: VenueService): Router {
   router.get('/', async (req, res) => {
     const q = parseInput(venueSearchQuerySchema, req.query);
     const { items, nextCursor } = await venues.search(q);
-    res.setHeader('Cache-Control', 'public, max-age=30');
+    res.setHeader('Cache-Control', FRESH);
     sendPage(res, items, { nextCursor, limit: q.limit });
   });
 
@@ -29,6 +29,7 @@ export function venueRouter(venues: VenueService): Router {
   });
 
   router.get('/:slug', async (req, res) => {
+    res.setHeader('Cache-Control', FRESH);
     sendData(res, 200, await venues.getBySlug(String(req.params.slug)));
   });
 

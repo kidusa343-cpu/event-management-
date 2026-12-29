@@ -10,7 +10,7 @@ import {
   type TimeRange,
 } from '@event-platform/shared';
 import { Errors } from '../../lib/errors.js';
-import type { Prisma, PrismaClient } from '../../lib/prisma.js';
+import { Prisma, type PrismaClient } from '../../lib/prisma.js';
 import { toPolicy, toPricing, type SchedulingVenue } from './venue.mapper.js';
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -21,7 +21,7 @@ export const SCHEDULING_INCLUDE = {
   openingHours: true,
 } satisfies Prisma.VenueInclude;
 
-export async function loadSchedulingVenue(db: Db, venueId: string): Promise<SchedulingVenue> {
+export async function loadSchedulingVenue(db: Db, venueId: string): Promise<SchedulingVenue & { name: string }> {
   const venue = await db.venue.findFirst({ where: { id: venueId, status: 'PUBLISHED' }, include: SCHEDULING_INCLUDE });
   if (!venue) throw Errors.notFound('Venue');
   return venue;
@@ -29,22 +29,13 @@ export async function loadSchedulingVenue(db: Db, venueId: string): Promise<Sche
 
 /** Confirmed booking blocks and blackouts overlapping [from, to). */
 export async function loadBusyBlocks(db: Db, venueId: string, from: Date, to: Date): Promise<BusyBlock[]> {
-  const [bookings, blackouts] = await Promise.all([
-    db.booking.findMany({
-      where: { venueId, status: 'CONFIRMED', blockStartsAt: { lt: to }, blockEndsAt: { gt: from } },
-      select: { blockStartsAt: true, blockEndsAt: true },
-      orderBy: { blockStartsAt: 'asc' },
-    }),
-    db.venueBlackout.findMany({
-      where: { venueId, startsAt: { lt: to }, endsAt: { gt: from } },
-      select: { startsAt: true, endsAt: true },
-      orderBy: { startsAt: 'asc' },
-    }),
-  ]);
-  return [
-    ...bookings.map((b) => ({ start: b.blockStartsAt, end: b.blockEndsAt, kind: 'BOOKED' as const })),
-    ...blackouts.map((b) => ({ start: b.startsAt, end: b.endsAt, kind: 'BLACKOUT' as const })),
-  ];
+  const rows = await db.$queryRaw<{ start: Date; end: Date; kind: BusyBlock['kind'] }[]>(Prisma.sql`
+    SELECT block_starts_at AS start, block_ends_at AS end, 'BOOKED' AS kind FROM bookings
+     WHERE venue_id = ${venueId}::uuid AND status = 'CONFIRMED' AND block_starts_at < ${to} AND block_ends_at > ${from}
+    UNION ALL
+    SELECT starts_at, ends_at, 'BLACKOUT' FROM venue_blackouts WHERE venue_id = ${venueId}::uuid AND starts_at < ${to} AND ends_at > ${from}
+    ORDER BY kind DESC, start`);
+  return rows;
 }
 
 export interface ScheduleInput {

@@ -18,7 +18,6 @@ export const VENUE_SUMMARY_SELECT = {
   featured: true,
   isDemo: true,
   images: COVER_IMAGE,
-  _count: { select: { reviews: true } },
 } satisfies Prisma.VenueSelect;
 
 export const VENUE_REF_SELECT = {
@@ -34,9 +33,15 @@ export const VENUE_REF_SELECT = {
 type SummaryRow = Prisma.VenueGetPayload<{ select: typeof VENUE_SUMMARY_SELECT }>;
 type RefRow = Prisma.VenueGetPayload<{ select: typeof VENUE_REF_SELECT }>;
 
+/** A venue's reviews in two numbers; none yet is `null` and 0. */
+export interface VenueRating {
+  average: number | null;
+  count: number;
+}
+
 const roundRating = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 10) / 10);
 
-export function toVenueSummary(v: SummaryRow, ratingAverage: number | null): VenueSummary {
+export function toVenueSummary(v: SummaryRow, rating: VenueRating | undefined): VenueSummary {
   return {
     id: v.id,
     slug: v.slug,
@@ -50,8 +55,8 @@ export function toVenueSummary(v: SummaryRow, ratingAverage: number | null): Ven
     maxCapacity: v.maxCapacity,
     hourlyRateMinor: v.hourlyRateMinor,
     currency: v.currency,
-    ratingAverage: roundRating(ratingAverage),
-    reviewCount: v._count.reviews,
+    ratingAverage: roundRating(rating?.average),
+    reviewCount: rating?.count ?? 0,
     featured: v.featured,
     isDemo: v.isDemo,
   };
@@ -68,7 +73,6 @@ export const VENUE_DETAIL_INCLUDE = {
   fees: { orderBy: { position: 'asc' } },
   openingHours: { orderBy: [{ dayOfWeek: 'asc' }, { openMinute: 'asc' }] },
   reviews: { orderBy: { createdAt: 'desc' }, take: 20 },
-  _count: { select: { reviews: true } },
 } satisfies Prisma.VenueInclude;
 
 export type VenueDetailRow = Prisma.VenueGetPayload<{ include: typeof VENUE_DETAIL_INCLUDE }>;
@@ -134,9 +138,9 @@ export function toPricing(v: SchedulingVenue) {
   };
 }
 
-export function toVenueDetail(v: VenueDetailRow, ratingAverage: number | null): VenueDetail {
+export function toVenueDetail(v: VenueDetailRow, rating: VenueRating | undefined): VenueDetail {
   return {
-    ...toVenueSummary({ ...v, images: v.images.slice(0, 1) }, ratingAverage),
+    ...toVenueSummary({ ...v, images: v.images.slice(0, 1) }, rating),
     description: v.description,
     address: v.address,
     region: v.region,

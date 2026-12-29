@@ -17,7 +17,9 @@ import { formatPrice } from './vendor-format';
 /** Real photography already published on the marketplace (credits in the public venues and vendors folders). */
 export const EVENT_TYPE_PHOTOS: Readonly<Record<WorkspaceEventType, { url: string; alt: string }>> = {
   WEDDING: { url: '/vendors/golden-hour-studio/1.jpg', alt: 'Wedding guests throwing petals over a kissing couple' },
+  ENGAGEMENT: { url: '/vendors/golden-hour-studio/5.jpg', alt: 'Two rings resting on pale roses' },
   BIRTHDAY: { url: '/vendors/gala-light-and-balloon-studio/3.jpg', alt: 'A ceiling of colourful helium balloons' },
+  GRADUATION: { url: '/vendors/lumen-and-linen-events/2.jpg', alt: 'A candlelit dinner table with orange balloons' },
   TRIP: { url: '/vendors/savanna-horizon-expeditions/1.jpg', alt: 'A safari vehicle in tall grass at sunset' },
   CORPORATE: { url: '/vendors/northstar-event-planning/3.jpg', alt: 'A packed event hall with a projection screen' },
   FESTIVAL: { url: '/vendors/stagecraft-av-rentals/2.jpg', alt: 'Stage lights beaming over a concert crowd' },
@@ -28,7 +30,9 @@ export const EVENT_TYPE_PHOTOS: Readonly<Record<WorkspaceEventType, { url: strin
 
 export const EVENT_TYPE_BLURBS: Readonly<Record<WorkspaceEventType, string>> = {
   WEDDING: 'Ceremony, reception and every detail in between',
+  ENGAGEMENT: 'The yes, the rings and both families together',
   BIRTHDAY: 'A milestone, a surprise or a simple celebration',
+  GRADUATION: 'Years of work, celebrated with everyone who helped',
   TRIP: 'A getaway, an excursion or a group adventure',
   CORPORATE: 'Conferences, launches, retreats and team days',
   FESTIVAL: 'Stages, crowds, sound and lights',
@@ -148,7 +152,7 @@ export const WORKSPACE_SECTIONS: readonly WorkspaceSection[] = [
   { key: 'overview', label: 'Overview', href: (id) => `/my-events/${id}/overview` },
   { key: 'schedule', label: 'Schedule', href: (id) => `/my-events/${id}/schedule` },
   { key: 'budget', label: 'Budget', href: (id) => `/my-events/${id}/budget` },
-  { key: 'tasks', label: 'Tasks', href: (id) => `/my-events/${id}/tasks` },
+  { key: 'tasks', label: 'Checklist', href: (id) => `/my-events/${id}/tasks` },
   { key: 'ideas', label: 'Ideas', href: (id) => `/my-events/${id}/ideas` },
   { key: 'guests', label: 'Guests', href: (id) => `/my-events/${id}/guests` },
   { key: 'people', label: 'People & suggestions', href: (id) => `/my-events/${id}/people` },

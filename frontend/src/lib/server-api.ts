@@ -1,10 +1,10 @@
 /**
  * Server-side API access for Server Components. Calls the Express API directly over the
- * internal URL, forwarding only the session cookie, and validates every response against
- * the shared contracts. Never import this from a Client Component.
+ * internal URL, forwarding only the session cookie and the visitor's address, and validates every
+ * response against the shared contracts. Never import this from a Client Component.
  */
 import { cache } from 'react';
-import { cookies } from 'next/headers';
+import { cookies, headers as requestHeaders } from 'next/headers';
 import {
   COOKIES,
   ROUTES,
@@ -46,6 +46,7 @@ import {
   type VendorSort,
 } from '@event-platform/shared';
 import { z } from 'zod';
+import { visitorHeaders } from './visitor';
 
 const API = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
 
@@ -57,7 +58,7 @@ export class ServerApiError extends Error {
 }
 
 export async function get<T extends z.ZodType>(path: string, schema: T, { auth = true } = {}): Promise<z.output<T>> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', ...visitorHeaders((await requestHeaders()).get('x-forwarded-for')) };
   if (auth) {
     const sid = (await cookies()).get(COOKIES.session)?.value;
     if (sid) headers['Cookie'] = `${COOKIES.session}=${encodeURIComponent(sid)}`;
@@ -71,15 +72,19 @@ export async function get<T extends z.ZodType>(path: string, schema: T, { auth =
 
 export const data = <T extends z.ZodType>(schema: T) => dataEnvelope(schema).transform((e) => (e as { data: z.output<T> }).data);
 
-/** Current user, or null when signed out (401). */
-export async function getCurrentUser(): Promise<PublicUser | null> {
+/**
+ * Current user, or null when signed out (401). Asked once per page, however many parts of it want to know,
+ * and not at all for visitors without a session.
+ */
+export const getCurrentUser = cache(async (): Promise<PublicUser | null> => {
+  if (!(await cookies()).get(COOKIES.session)?.value) return null;
   try {
     return await get(ROUTES.auth.me, data(publicUserSchema));
   } catch (error) {
     if (error instanceof ServerApiError && error.status === 401) return null;
     throw error;
   }
-}
+});
 
 export type VenueQuery = Partial<Record<'location' | 'date' | 'eventType' | 'guests' | 'category' | 'featured' | 'cursor' | 'limit', string>>;
 
@@ -90,15 +95,15 @@ export async function searchVenues(query: VenueQuery) {
   return get(`${ROUTES.venues.collection}${qs ? `?${qs}` : ''}`, pageEnvelope(venueSummarySchema), { auth: false });
 }
 
-/** Venue by slug, or null when it does not exist / is not published. */
-export async function getVenue(slug: string) {
+/** Venue by slug, or null when it does not exist / is not published. Loaded once per page (title and content both need it). */
+export const getVenue = cache(async (slug: string) => {
   try {
     return await get(ROUTES.venues.bySlug(slug), data(venueDetailSchema), { auth: false });
   } catch (error) {
     if (error instanceof ServerApiError && (error.status === 404 || error.status === 400)) return null;
     throw error;
   }
-}
+});
 
 export interface VendorQuery {
   category?: VendorCategory;
@@ -122,15 +127,15 @@ export async function searchVendors(query: VendorQuery) {
   return get(`${ROUTES.vendors.collection}${qs ? `?${qs}` : ''}`, pageEnvelope(vendorSummarySchema), { auth: false });
 }
 
-/** Vendor by slug, or null when it does not exist / is not published. */
-export async function getVendor(slug: string) {
+/** Vendor by slug, or null when it does not exist / is not published. Loaded once per page (title and content both need it). */
+export const getVendor = cache(async (slug: string) => {
   try {
     return await get(ROUTES.vendors.bySlug(slug), data(vendorDetailSchema), { auth: false });
   } catch (error) {
     if (error instanceof ServerApiError && (error.status === 404 || error.status === 400)) return null;
     throw error;
   }
-}
+});
 
 export const getVendorCategories = () => get(ROUTES.vendors.categories, data(z.array(vendorCategoryOverviewSchema)), { auth: false });
 

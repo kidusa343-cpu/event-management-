@@ -16,12 +16,16 @@ import {
 } from '@event-platform/shared';
 import type { Clock } from '../../lib/clock.js';
 import { Errors } from '../../lib/errors.js';
+import { changeListing } from '../../lib/listing-lock.js';
 import type { PrismaClient } from '../../lib/prisma.js';
 import { bookedOption } from '../bookings/booked-option.js';
 import { isoDate, offeredPeriods } from '../bookings/vendor-calendar.js';
 import { VENUE_PERIODS, venueCalendar, venueWindows } from '../venues/periods.js';
 import { SCHEDULING_INCLUDE } from '../venues/scheduling.js';
 import { auditBusiness, type BusinessActor } from './actor.js';
+
+/** Changes may wait a moment for bookings in progress (listing-lock.ts). */
+const TX = { maxWait: 10_000, timeout: 15_000 };
 
 const dbDate = (d: string) => new Date(`${d}T00:00:00Z`);
 
@@ -228,6 +232,7 @@ export class CalendarService {
     const inDates = { in: dates.map(dbDate) };
 
     await this.prisma.$transaction(async (tx) => {
+      await changeListing(tx, vendor.id); // bookings being made for these dates finish first, and are seen below
       if (!option) {
         // Existing bookings stay confirmed; the listing simply takes no new ones on these dates.
         if (input.available) await tx.vendorBlackout.deleteMany({ where: { vendorId: id, date: inDates } });
@@ -242,7 +247,7 @@ export class CalendarService {
         await tx.vendorServiceBlackout.createMany({ data: dates.map((d) => ({ serviceId: id, date: dbDate(d), reason })), skipDuplicates: true });
       }
       await auditBusiness(tx, a, input.available ? 'calendar.opened' : 'calendar.closed', option ? 'vendor_service' : 'listing', id, { dates });
-    });
+    }, TX);
   }
 
   private notPast(dates: string[], today: string): void {
@@ -255,6 +260,7 @@ export class CalendarService {
     this.notPast(dates, localDateOf(this.clock(), venue.timezone));
     const days = dates.map((date) => ({ date, start: localTimeToUtc(date, 0, venue.timezone), end: localTimeToUtc(addDays(date, 1), 0, venue.timezone) }));
     await this.prisma.$transaction(async (tx) => {
+      await changeListing(tx, id);
       const span = { venueId: id, startsAt: { lt: days.at(-1)!.end }, endsAt: { gt: days[0]!.start } };
       if (available) {
         for (const d of days) await tx.venueBlackout.deleteMany({ where: { venueId: id, startsAt: d.start, endsAt: d.end } });
@@ -270,6 +276,6 @@ export class CalendarService {
         await tx.venueBlackout.createMany({ data: fresh.map((d) => ({ venueId: id, startsAt: d.start, endsAt: d.end, reason })) });
       }
       await auditBusiness(tx, a, available ? 'calendar.opened' : 'calendar.closed', 'listing', id, { dates });
-    });
+    }, TX);
   }
 }

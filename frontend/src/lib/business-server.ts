@@ -8,6 +8,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import {
+  COOKIES,
   ROUTES,
   businessBookingListSchema,
   businessBookingSchema,
@@ -38,13 +39,21 @@ export interface BusinessContext {
   can: { edit: boolean; respond: boolean; editProfile: boolean };
 }
 
+/** A session that has ended: `getCurrentUser` says so. Every other failure stays one. */
+function noneWhenSignedOut(error: unknown): Business[] {
+  if (error instanceof ServerApiError && error.status === 401) return [];
+  throw error;
+}
+
 /** The signed-in person and the business they are managing; null when signed out. */
 export const loadBusiness = cache(async (): Promise<BusinessContext | null> => {
-  const user = await getCurrentUser();
+  const jar = await cookies();
+  if (!jar.get(COOKIES.session)?.value) return null;
+  // Asked together: every page of the vendor website waits for both.
+  const [user, all] = await Promise.all([getCurrentUser(), getOrganizations().catch(noneWhenSignedOut)]);
   if (!user) return null;
-  const all = await getOrganizations();
   const businesses = all.filter((o) => (o.kind === 'VENDOR' || o.kind === 'VENUE_OPERATOR') && hasPermission(o.myRole, 'venues:read'));
-  const wanted = (await cookies()).get(BUSINESS_COOKIE)?.value;
+  const wanted = jar.get(BUSINESS_COOKIE)?.value;
   const business = businesses.find((b) => b.id === wanted) ?? businesses[0] ?? null;
   const allows = (p: Parameters<typeof hasPermission>[1]) => business !== null && hasPermission(business.myRole, p);
   return { user, business, businesses, can: { edit: allows('venues:write'), respond: allows('bookings:respond'), editProfile: allows('org:update') } };

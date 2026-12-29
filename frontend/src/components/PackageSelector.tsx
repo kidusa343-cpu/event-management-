@@ -119,7 +119,10 @@ export function PackageSelector({ services: listed, currency, category, capacity
   const [packageId, setPackageId] = useState(service?.packages[0]?.id);
   const pkg = service?.packages.find((p) => p.id === packageId) ?? service?.packages[0];
   const [quantities, setQuantities] = useState<Record<string, string>>(() => (pkg ? defaultQuantities(pkg) : {}));
-  const [extras, setExtras] = useState<Record<string, string>>({});
+  const [added, setExtras] = useState<Record<string, string>>({});
+  // The vendor may have changed the listing since it was opened: what is no longer offered is not chosen either.
+  const extras = Object.fromEntries(Object.entries(added).filter(([id]) => service?.extras.some((e) => e.id === id)));
+  if (pkg && pkg.id !== packageId) choosePackage(pkg);
 
   if (!service || !pkg) {
     return <p className="empty">This vendor has not published packages yet.</p>;
@@ -147,7 +150,7 @@ export function PackageSelector({ services: listed, currency, category, capacity
   const dims = packageBounds(pkg);
   // Whole-day hires: days (or nights) follow the dates chosen for the booking, not a separate number.
   const fromDates = (dim: Dimension) => wholeDays && (dim === 'days' || dim === 'nights');
-  const quantityOf = (dim: Dimension) => (fromDates(dim) ? String(bookedDays) : (quantities[dim] ?? ''));
+  const quantityOf = (dim: Dimension) => (fromDates(dim) ? String(bookedDays) : (quantities[dim] ?? defaultQuantities(pkg)[dim] ?? ''));
   const problems = [
     ...dims.map(({ dim, bounds }) => quantityProblem(quantityOf(dim), bounds, dim)),
     ...service.extras.map((e) => {
@@ -226,7 +229,7 @@ export function PackageSelector({ services: listed, currency, category, capacity
           {dims.some(({ dim }) => !fromDates(dim)) && (
             <div className="packages__quantities">
               {dims.filter(({ dim }) => !fromDates(dim)).map(({ dim, bounds }) => (
-                <Stepper key={dim} id={`${uid}-${dim}`} label={DIMENSION_LABELS[dim]} noun={dim} bounds={bounds} value={quantities[dim] ?? ''}
+                <Stepper key={dim} id={`${uid}-${dim}`} label={DIMENSION_LABELS[dim]} noun={dim} bounds={bounds} value={quantityOf(dim)}
                   onChange={(v) => setQuantities((q) => ({ ...q, [dim]: v }))} />
               ))}
             </div>

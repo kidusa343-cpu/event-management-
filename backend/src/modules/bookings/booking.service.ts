@@ -8,14 +8,16 @@ import {
   type CreateBookingRequest,
   type EventWorkspace,
   type QuoteDto,
+  type TimeRange,
 } from '@event-platform/shared';
 import type { Clock } from '../../lib/clock.js';
 import { Errors, isExclusionViolation, prismaErrorCode } from '../../lib/errors.js';
+import { holdVenueForBooking } from '../../lib/listing-lock.js';
 import type { Prisma, PrismaClient } from '../../lib/prisma.js';
 import { recordAudit } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import { evaluateSchedule, loadSchedulingVenue } from '../venues/scheduling.js';
-import { VENUE_REF_SELECT, toPolicy, toVenueRef } from '../venues/venue.mapper.js';
+import { VENUE_REF_SELECT, toVenueRef } from '../venues/venue.mapper.js';
 import { notify } from '../workspaces/journal.js';
 import { SUPPLIER_CONTACT_SELECT, supplierContact } from './supplier-contact.js';
 
@@ -206,10 +208,19 @@ export class BookingService {
   private async orgRequest(db: Prisma.TransactionClient | PrismaClient, organizationId: string, id: string) {
     const row = await db.bookingRequest.findFirst({
       where: { id, venue: { organizationId } }, // object-level scoping: the request must belong to this org's venue
-      select: { id: true, status: true, startsAt: true, endsAt: true, timezone: true, guestCount: true, eventType: true, customerId: true, currency: true, totalMinor: true, depositMinor: true, venueId: true, venue: { select: { name: true } } },
+      select: { id: true, status: true, startsAt: true, endsAt: true, timezone: true, guestCount: true, eventType: true, customerId: true, currency: true, totalMinor: true, depositMinor: true, venueId: true, venue: { select: { name: true, status: true, bufferBeforeMinutes: true, bufferAfterMinutes: true } } },
     });
     if (!row) throw Errors.notFound('Booking request');
     return row;
+  }
+
+  /** The time is taken when another confirmed booking of the venue touches it, setup and cleanup included. */
+  private async assertSlotFree(db: Prisma.TransactionClient | PrismaClient, req: { id: string; venueId: string }, block: TimeRange): Promise<void> {
+    const taken = await db.booking.findFirst({
+      where: { venueId: req.venueId, status: 'CONFIRMED', blockStartsAt: { lt: block.end }, blockEndsAt: { gt: block.start }, bookingRequestId: { not: req.id } },
+      select: { id: true },
+    });
+    if (taken) throw Errors.slotUnavailable();
   }
 
   /** The customer waited for this answer, so they hear it at once, whichever way it went. */
@@ -242,17 +253,21 @@ export class BookingService {
   }
 
   private async acceptOnce(organizationId: string, id: string, actorId: string, meta: RequestMeta): Promise<void> {
+    // Everything that can be known before the lock is read first, on its own: whoever comes too late for a
+    // time that is already booked is told so at once and takes neither a transaction nor a place in the queue.
+    const req = await this.orgRequest(this.prisma, organizationId, id);
+    if (req.status !== 'PENDING') throw Errors.invalidTransition();
+    if (req.startsAt.getTime() <= this.clock().getTime()) throw Errors.invalidTransition('This request starts in the past');
+    if (req.venue.status !== 'PUBLISHED') throw Errors.notFound('Venue');
+    const block = blockPeriod({ start: req.startsAt, end: req.endsAt }, req.venue);
+    await this.assertSlotFree(this.prisma, req, block);
+
     await this.prisma.$transaction(
       async (tx) => {
-        const req = await this.orgRequest(tx, organizationId, id);
-        if (req.status !== 'PENDING') throw Errors.invalidTransition();
-        if (req.startsAt.getTime() <= this.clock().getTime()) throw Errors.invalidTransition('This request starts in the past');
-        // Reads happen before the lock to keep the serialised section short.
-        const venue = await loadSchedulingVenue(tx, req.venueId);
-        const block = blockPeriod({ start: req.startsAt, end: req.endsAt }, toPolicy(venue));
-
         // Serialise confirmations per venue (released automatically at COMMIT/ROLLBACK).
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`booking:venue:${req.venueId}`}, 0))`;
+        await holdVenueForBooking(tx, req.venueId);
+        // Whoever was ahead in the queue may have taken the time. `bookings_no_overlap` stays the final word.
+        await this.assertSlotFree(tx, req, block);
         const now = this.clock();
         // CAS: the status may have changed while waiting for the lock.
         const { count } = await tx.bookingRequest.updateMany({

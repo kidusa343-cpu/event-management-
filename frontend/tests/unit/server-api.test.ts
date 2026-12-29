@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookingRequestDto, requestInit, requestUrl, sampleUser, stubFetch, venueSummary } from '../helpers';
 
 let sid: string | undefined = 'opaque-session';
-vi.mock('next/headers', () => ({
+let forwardedFor: string | undefined;
+vi.mock('next/headers', () => ({ 
+  headers: async () => new Headers(forwardedFor ? { 'x-forwarded-for': forwardedFor } : {}),
   cookies: async () => ({ get: (name: string) => (name === 'sid' && sid ? { name, value: sid } : undefined) }),
 }));
 
@@ -22,11 +24,24 @@ describe('SSR-API server-side API access', () => {
     expect(requestInit(fetchMock).cache).toBe('no-store');
   });
 
-  it('returns null for signed-out users and sends no cookie', async () => {
-    sid = undefined;
+  it('returns null when the session is over, and does not even ask for visitors without one', async () => {
     const fetchMock = stubFetch({ status: 401, body: { error: { code: 'UNAUTHENTICATED', message: 'x', requestId: 'r' } } });
     expect(await api.getCurrentUser()).toBeNull();
-    expect(requestInit(fetchMock).headers).toEqual({ Accept: 'application/json' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    sid = undefined;
+    expect(await api.getCurrentUser()).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('RATE-WEB-06 says which visitor a page is for', async () => {
+    vi.stubEnv('WEB_API_KEY', 'web-tier-key-for-tests-0123456789abcdef');
+    vi.stubEnv('WEB_TRUSTED_PROXIES', '1');
+    forwardedFor = '6.6.6.6, 203.0.113.7';
+    const fetchMock = stubFetch({ status: 404, body: {} });
+    await api.getVenue('nope');
+    expect(requestInit(fetchMock).headers).toEqual({ Accept: 'application/json', 'x-web-key': 'web-tier-key-for-tests-0123456789abcdef', 'x-client-address': '203.0.113.7' });
+    forwardedFor = undefined;
+    vi.unstubAllEnvs();
   });
 
   it('propagates unexpected failures and rejects contract drift', async () => {

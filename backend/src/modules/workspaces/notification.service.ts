@@ -2,6 +2,7 @@ import { NOTIFICATION_KINDS, addDays, type Notification, type NotificationKind }
 import type { Clock } from '../../lib/clock.js';
 import { Errors } from '../../lib/errors.js';
 import type { PrismaClient } from '../../lib/prisma.js';
+import { stillOpen } from './checklist.js';
 import { notify, workspaceHref } from './journal.js';
 import { toNotification } from './mapper.js';
 
@@ -35,12 +36,12 @@ export class NotificationService {
     const [due, reminders, entries] = await Promise.all([
       this.prisma.workspaceTask.findMany({
         where: { workspaceId: { in: ids }, deletedAt: null, status: { in: ['TODO', 'IN_PROGRESS'] }, dueDate: { gte: new Date(`${today}T00:00:00Z`), lte: horizon }, OR: mineOrUnassignedOwned },
-        select: { id: true, title: true, dueDate: true, workspaceId: true },
+        select: { id: true, title: true, dueDate: true, workspaceId: true, suggestedKey: true, reopenedFor: true },
         take: 100,
       }),
       this.prisma.workspaceTask.findMany({
         where: { workspaceId: { in: ids }, deletedAt: null, status: { in: ['TODO', 'IN_PROGRESS'] }, remindAt: { gte: weekAgo, lte: now }, OR: mineOrUnassignedOwned },
-        select: { id: true, title: true, remindAt: true, workspaceId: true },
+        select: { id: true, title: true, remindAt: true, workspaceId: true, suggestedKey: true, reopenedFor: true },
         take: 100,
       }),
       leadIds.length
@@ -55,11 +56,12 @@ export class NotificationService {
           })
         : Promise.resolve([]),
     ]);
-    for (const t of due) {
+    // Nobody is reminded of what is already arranged.
+    for (const t of await stillOpen(this.prisma, due)) {
       const date = t.dueDate!.toISOString().slice(0, 10);
       await notify(this.prisma, [userId], null, { kind: 'DEADLINE', title: `Due ${date === today ? 'today' : `on ${date}`}: ${t.title}`, href: workspaceHref(t.workspaceId, 'tasks'), workspaceId: t.workspaceId, dedupeKey: `due:task:${t.id}:${date}` });
     }
-    for (const t of reminders) {
+    for (const t of await stillOpen(this.prisma, reminders)) {
       await notify(this.prisma, [userId], null, { kind: 'DEADLINE', title: `Reminder: ${t.title}`, href: workspaceHref(t.workspaceId, 'tasks'), workspaceId: t.workspaceId, dedupeKey: `remind:task:${t.id}:${t.remindAt!.toISOString()}` });
     }
     for (const e of entries) {

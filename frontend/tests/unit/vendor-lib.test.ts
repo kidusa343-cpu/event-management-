@@ -99,7 +99,6 @@ describe('VW-LIB-04 what the server answered, in the vendor’s words', () => {
     expect(businessMessageFor(apiError('LISTING_INCOMPLETE'))).toBe('Worded by the server.');
     expect(businessMessageFor(apiError('CONFLICT'))).toBe('Worded by the server.');
     expect(businessMessageFor(apiError('RATE_LIMITED', 429))).toContain('Wait a minute');
-    expect(businessMessageFor(apiError('EMAIL_NOT_VERIFIED', 403))).toBe('Please confirm your email address first.');
     expect(businessMessageFor(apiError('PAYLOAD_TOO_LARGE', 413))).toContain('under 5 MB');
     expect(businessMessageFor(apiError('NOT_FOUND', 404))).toContain('Reload the page');
     expect(businessMessageFor(apiError('INTERNAL_ERROR', 500))).not.toBe('Worded by the server.');

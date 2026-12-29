@@ -487,6 +487,7 @@ describe('WS-API client helpers', () => {
   it('WS-API-01 maps workspace errors to clear copy', () => {
     const fallback = () => 'fallback';
     expect(workspaceMessageFor(new ApiError(409, 'VERSION_CONFLICT', 'x'), fallback)).toMatch(/Someone else just changed this/);
+    expect(workspaceMessageFor(new ApiError(403, 'EMAIL_NOT_VERIFIED', 'x'), fallback)).toMatch(/confirm your email address first/);
     expect(workspaceMessageFor(new ApiError(422, 'FILE_REJECTED', 'Upload a JPEG'), fallback)).toBe('Upload a JPEG');
     expect(workspaceMessageFor(new ApiError(413, 'PAYLOAD_TOO_LARGE', 'x'), fallback)).toBe('Files can be up to 5 MB.');
     expect(workspaceMessageFor(new ApiError(409, 'PRICE_CHANGED', 'x'), fallback)).toMatch(/listed price changed/);

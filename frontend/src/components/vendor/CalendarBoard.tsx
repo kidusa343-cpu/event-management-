@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { CALENDAR_AHEAD_DAYS, CALENDAR_BACK_DAYS, addDays, bookingWhenLabel, dayOfWeekOfDate, type BusinessCalendar, type CalendarDay } from '@event-platform/shared';
 import { DAY_STATE, WEEK, longDate, monthLabel, plural, shiftMonth, vendorLinks } from '@/lib/business';
 import { businessApi } from '@/lib/business-api';
+import { useOnReturn } from '@/lib/use-on-return';
 import { DateLeaf } from './Bits';
 import { useBusiness, useSave } from './BusinessContext';
 import { Icon } from './Icon';
@@ -55,6 +56,13 @@ export function CalendarBoard({ calendar, canEdit }: { calendar: BusinessCalenda
       if (now === turn.current) setLoading(false);
     }
   }
+  // A customer may have booked in the meantime. Failing is left for the next step, which says why.
+  useOnReturn(useCallback(() => {
+    const now = turn.current;
+    void businessApi.calendar(orgId, target, id, month).then((fresh) => {
+      if (now === turn.current) setData(fresh);
+    }, () => undefined);
+  }, [orgId, target, id, month]));
   function go(by: number) {
     setSelected([]);
     anchor.current = null;

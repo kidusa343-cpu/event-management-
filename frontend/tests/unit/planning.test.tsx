@@ -292,6 +292,22 @@ describe('VND-UI vendor booking with the availability calendar', () => {
     expect(screen.getByRole('button', { name: 'Book now' })).toBeDisabled();
   });
 
+  it.each([
+    ['PRICE_CHANGED', 409, 'The price has changed since you checked'],
+    ['NOT_FOUND', 404, 'This is no longer offered'],
+    ['VALIDATION_ERROR', 400, 'That package is not offered with this option.'],
+  ])('VND-UI-05b the vendor changed the listing meanwhile (%s): says so and brings the page up to date', async (code, status, message) => {
+    const details = code === 'VALIDATION_ERROR' ? { details: [{ path: 'packageId', message }] } : {};
+    stubFetch(ok(transportCalendar), { status, body: { error: { code, message: 'x', requestId: 'r', ...details } } }, ok(transportCalendar));
+    const user = userEvent.setup();
+    render(panel());
+    await user.click(await screen.findByRole('gridcell', { name: /Tue 12 Jan 2027/ }));
+    await user.click(screen.getByRole('button', { name: 'Book now' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(nav.refresh).toHaveBeenCalledTimes(1); // the new price, or that it is gone, comes from the server
+    expect(screen.queryByTestId('vendor-booking-confirmed')).toBeNull();
+  });
+
   it('VND-UI-06 moves between months, loading later ones from their first day', async () => {
     const fetchMock = stubFetch(ok(transportCalendar), ok({ ...transportCalendar, days: [day('2027-02-01'), day('2027-02-02', 'BOOKED')] }));
     const user = userEvent.setup();

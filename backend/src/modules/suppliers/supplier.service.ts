@@ -10,6 +10,7 @@ import {
 } from '@event-platform/shared';
 import type { Clock } from '../../lib/clock.js';
 import { Errors } from '../../lib/errors.js';
+import { changeListing } from '../../lib/listing-lock.js';
 import type { Prisma, PrismaClient } from '../../lib/prisma.js';
 import { recordAudit } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
@@ -47,7 +48,7 @@ export class SupplierService {
   private async ownOption(organizationId: string, optionId: string) {
     const option = await this.prisma.vendorService.findFirst({
       where: { id: optionId, vendor: { organizationId } },
-      select: { id: true, name: true, vendor: { select: { category: true, timezone: true } } },
+      select: { id: true, name: true, vendor: { select: { id: true, category: true, timezone: true } } },
     });
     if (!option) throw Errors.notFound('Option');
     return option;
@@ -125,6 +126,7 @@ export class SupplierService {
   async setVenuePeriods(a: Actor, venueId: string, windows: Record<string, readonly [number, number] | null>): Promise<void> {
     await this.ownVenue(a.organizationId, venueId);
     await this.prisma.$transaction(async (tx) => {
+      await changeListing(tx, venueId);
       await tx.venue.update({ where: { id: venueId }, data: { periodWindows: windows as Prisma.InputJsonValue } });
       await this.audit(tx, a, 'venue.periods_updated', 'venue', venueId, windows as Prisma.InputJsonValue);
     });
@@ -139,11 +141,12 @@ export class SupplierService {
     const venue = await this.ownVenue(a.organizationId, venueId);
     if (date < localDateOf(this.clock(), venue.timezone)) throw Errors.validation([{ path: 'date', message: 'That date has passed.' }]);
     const { start, end } = this.dayRange(venue.timezone, date);
-    const booked = await this.prisma.booking.count({ where: { venueId, status: 'CONFIRMED', blockStartsAt: { lt: end }, blockEndsAt: { gt: start } } });
-    if (booked) throw Errors.conflict('There is a confirmed booking on that date, so it cannot be blocked.');
-    const existing = await this.prisma.venueBlackout.findFirst({ where: { venueId, startsAt: start, endsAt: end }, select: { id: true } });
-    if (existing) return;
     await this.prisma.$transaction(async (tx) => {
+      await changeListing(tx, venueId); // a booking being made for this date finishes first, and is seen here
+      const booked = await tx.booking.count({ where: { venueId, status: 'CONFIRMED', blockStartsAt: { lt: end }, blockEndsAt: { gt: start } } });
+      if (booked) throw Errors.conflict('There is a confirmed booking on that date, so it cannot be blocked.');
+      const existing = await tx.venueBlackout.findFirst({ where: { venueId, startsAt: start, endsAt: end }, select: { id: true } });
+      if (existing) return;
       await tx.venueBlackout.create({ data: { venueId, startsAt: start, endsAt: end, reason: reason || 'Not available' } });
       await this.audit(tx, a, 'venue.date_blocked', 'venue', venueId, { date });
     });
@@ -153,6 +156,7 @@ export class SupplierService {
     const venue = await this.ownVenue(a.organizationId, venueId);
     const { start, end } = this.dayRange(venue.timezone, date);
     await this.prisma.$transaction(async (tx) => {
+      await changeListing(tx, venueId);
       const { count } = await tx.venueBlackout.deleteMany({ where: { venueId, startsAt: start, endsAt: end } });
       if (count === 0) throw Errors.notFound('Blocked date');
       await this.audit(tx, a, 'venue.date_unblocked', 'venue', venueId, { date });
@@ -172,6 +176,7 @@ export class SupplierService {
     if (periods.length === 0) throw Errors.validation([{ path: 'periods', message: 'Offer at least one period, or block the dates instead.' }]);
     const unique = mode.periods.filter((p) => periods.includes(p));
     await this.prisma.$transaction(async (tx) => {
+      await changeListing(tx, option.vendor.id);
       await tx.vendorService.update({ where: { id: optionId }, data: { periods: unique } });
       await this.audit(tx, a, 'option.periods_updated', 'vendor_service', optionId, { periods: unique });
     });
@@ -180,9 +185,10 @@ export class SupplierService {
   async blockOptionDate(a: Actor, optionId: string, date: string, reason: string | undefined): Promise<void> {
     const option = await this.ownOption(a.organizationId, optionId);
     if (date < localDateOf(this.clock(), option.vendor.timezone)) throw Errors.validation([{ path: 'date', message: 'That date has passed.' }]);
-    const booked = await this.prisma.vendorBookingSlot.count({ where: { serviceId: optionId, date: dbDate(date) } });
-    if (booked) throw Errors.conflict('There is a confirmed booking on that date, so it cannot be blocked.');
     await this.prisma.$transaction(async (tx) => {
+      await changeListing(tx, option.vendor.id);
+      const booked = await tx.vendorBookingSlot.count({ where: { serviceId: optionId, date: dbDate(date) } });
+      if (booked) throw Errors.conflict('There is a confirmed booking on that date, so it cannot be blocked.');
       await tx.vendorServiceBlackout.upsert({
         where: { serviceId_date: { serviceId: optionId, date: dbDate(date) } },
         create: { serviceId: optionId, date: dbDate(date), reason: reason || 'Not available' },
@@ -193,8 +199,9 @@ export class SupplierService {
   }
 
   async unblockOptionDate(a: Actor, optionId: string, date: string): Promise<void> {
-    await this.ownOption(a.organizationId, optionId);
+    const option = await this.ownOption(a.organizationId, optionId);
     await this.prisma.$transaction(async (tx) => {
+      await changeListing(tx, option.vendor.id);
       const { count } = await tx.vendorServiceBlackout.deleteMany({ where: { serviceId: optionId, date: dbDate(date) } });
       if (count === 0) throw Errors.notFound('Blocked date');
       await this.audit(tx, a, 'option.date_unblocked', 'vendor_service', optionId, { date });

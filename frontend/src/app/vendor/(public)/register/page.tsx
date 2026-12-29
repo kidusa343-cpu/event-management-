@@ -14,7 +14,7 @@ export default async function VendorRegisterPage() {
   return (
     <VendorAuthShell title="A seat at every celebration" lede="Create your account, name your business, and add your first listing today." photo="/vendors/for-business/register.jpg">
       <h1 className="auth__heading">Create your vendor account</h1>
-      <RegisterForm signIn={vendorLinks.login} />
+      <RegisterForm business={{ signIn: vendorLinks.login, next: vendorLinks.setup }} />
       <p className="auth__switch">Already have an account? <Link prefetch={false} href={vendorLinks.login}>Sign in</Link></p>
     </VendorAuthShell>
   );

@@ -187,6 +187,18 @@ Estimates use the same shared function on server and client (`estimateVendorSele
 | `bookings`, `vendor_bookings` | `cancelled_by_supplier`, `cancel_reason` | The customer sees who cancelled and why. CHECK: only on a cancelled booking |
 | `vendor_bookings.configuration` | also holds `optionName`, `optionSubtitle`, `includes` as agreed (JSON, no migration) | A later change to the listing never rewrites a confirmed booking |
 
+### 5.1d Vendor booking indexes (migration `vendor_booking_indexes`, additive)
+
+Two indexes on `vendor_bookings`, both starting with the vendor, so that a business's bookings are found without reading everyone else's: `(vendor_id, status, end_date, start_date)` for the counts per state, `(vendor_id, confirmed_at)` for recent bookings and the value per month. No column or row changes.
+
+### 5.1e Event checklist (migration `event_checklist`, additive)
+
+Two event types (`ENGAGEMENT`, `GRADUATION`), `workspaces.checklist_started_at` (when the recommendations were put on the list; empty: when the event is next opened) and `workspace_tasks.reopened_for` (what an item was unticked for). Suggested tasks people had already added keep everything they hold; only their internal `suggested_key` gets the name the recommendation has now, so that no event ends up with both.
+
+### 5.1f Venue search indexes (migrations `venue_place_index`, `venue_name_search_index`, indexes only)
+
+`venues_place_order_idx` holds each place's published venues in listing order, with the columns the usual filters read; the location search reads the distinct places and the first venues of each from it (performance.md §5). `venues_name_trgm_idx` finds venues by name; it had been lost in `20261221072049_vendor_marketplace`. Both kinds of text index are declared in `schema.prisma` now, so that a generated migration keeps them.
+
 ### 5.2 Planned tables and relationships
 
 ```
@@ -259,7 +271,7 @@ CREATE TABLE reservations (
 | POST | `/api/v1/auth/email/resend` | session + CSRF | Issues a new verification token |
 | POST | `/api/v1/auth/password/forgot` | – | Always `202` |
 | POST | `/api/v1/auth/password/reset` | – | Consumes reset token, revokes all sessions |
-| POST | `/api/v1/organizations` | session + CSRF + verified email | Creator becomes `OWNER` |
+| POST | `/api/v1/organizations` | session + CSRF | Creator becomes `OWNER` |
 | GET | `/api/v1/organizations` | session | Caller's organizations (cursor paginated) |
 | GET | `/api/v1/organizations/:orgId` | membership (`org:read`) | `404` for non-members |
 | GET | `/api/v1/organizations/:orgId/members` | `members:read` | `403` member w/o permission, `404` non-member |
@@ -269,7 +281,7 @@ CREATE TABLE reservations (
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET | `/api/v1/venues?location&date&eventType&guests&category&featured&cursor&limit` | – | Published venues only; strict query validation; `limit ≤ 50`; `Cache-Control: public, max-age=30` |
+| GET | `/api/v1/venues?location&date&eventType&guests&category&featured&cursor&limit` | – | Published venues only; strict query validation; `limit ≤ 50`; `Cache-Control: no-cache` with an `ETag` (a listing is never shown from a cache without asking whether it still stands) |
 | GET | `/api/v1/venues/:slug` | – | Full detail (gallery, spaces, pricing, policy, hours, conditions, reviews) |
 | GET | `/api/v1/venues/:venueId/availability?date=YYYY-MM-DD` | – | Opening windows + anonymous busy blocks for one local day (`no-store`) |
 | POST | `/api/v1/venues/:venueId/quote` | – | Server-computed availability issues + price breakdown; creates nothing |
@@ -278,7 +290,7 @@ CREATE TABLE reservations (
 | GET | `/api/v1/booking-requests`, `/api/v1/booking-requests/:id` | session | Own requests only |
 | POST | `/api/v1/booking-requests/:id/withdraw` | session + CSRF | Own PENDING only |
 | GET | `/api/v1/organizations/:orgId/booking-requests` | `bookings:read` | Venue inbox (customer name/email included) |
-| POST | `/api/v1/organizations/:orgId/booking-requests/:id/accept` | `bookings:respond` + CSRF | One transaction: CAS → booking (exclusion constraint) → event workspace → audit |
+| POST | `/api/v1/organizations/:orgId/booking-requests/:id/accept` | `bookings:respond` + CSRF | A time that is already booked is refused before the venue's lock; then one transaction: lock → check again → CAS → booking (exclusion constraint) → event workspace → audit |
 | POST | `/api/v1/organizations/:orgId/booking-requests/:id/decline` | `bookings:respond` + CSRF | Optional reason |
 | GET | `/api/v1/bookings` | session | Own confirmed bookings |
 | GET | `/api/v1/events`, `/api/v1/events/:id` | session | Own workspaces; planning modules reported as `NOT_AVAILABLE_YET` |
@@ -328,7 +340,7 @@ The redesign is "Grand Hotel": editorial and photographic, with restrained gold 
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET | `/api/v1/vendors?category&location&date&guests&tags&sort&featured&cursor&limit` | – | Published vendors only; `tags` = comma-separated `key:value` facets validated per category; `date` checked in the vendor's time zone (lead time, working days, blackouts); keyset pagination; `Cache-Control: public, max-age=30` |
+| GET | `/api/v1/vendors?category&location&date&guests&tags&sort&featured&cursor&limit` | – | Published vendors only; `tags` = comma-separated `key:value` facets validated per category; `date` checked in the vendor's time zone (lead time, working days, blackouts); keyset pagination; `Cache-Control: no-cache` with an `ETag` (a listing is never shown from a cache without asking whether it still stands) |
 | GET | `/api/v1/vendors/categories` | – | Vendor count and a cover photo per category |
 | GET | `/api/v1/vendors/:slug` | – | Detail: gallery, options (`services[]`: slug, subtitle, capacity, features, `images[]`, own `unavailableDates`) → packages + extras + specs, reviews, availability (blackouts for the next 365 days). A `date` search keeps a vendor while at least one of its options is free that day |
 
@@ -391,7 +403,7 @@ The vendor's side of the same platform: same accounts and sessions, same databas
 
 | Address | What |
 |---|---|
-| `/vendor`, `/vendor/login`, `/vendor/register`, `/vendor/setup` | Welcome, sign in, sign up, naming the business (asks to confirm the email first) |
+| `/vendor`, `/vendor/login`, `/vendor/register`, `/vendor/setup` | Welcome, sign in, sign up, naming the business. No email confirmation and no approval (2026-12-28) |
 | `/vendor/dashboard` | Four numbers (active listings, all bookings, upcoming, waiting for an answer), the next bookings, recent activity, six months of booked value and bookings. Nothing else |
 | `/vendor/listings`, `/new`, `/[id]?section=` | Image-led cards by state; a new listing starts with its category; the editor has five parts (details, photos, prices, availability, terms), a checklist and the marketplace card as customers will see it |
 | `/vendor/listings/[id]/options/[optionId]`, `/new` | One option (a vehicle, menu, room…): photos, own details, packages, additional services |
@@ -434,6 +446,39 @@ The site header, footer and theme are the customer site's; `SiteChrome` leaves t
 **Look.** `styles/vendor.css` uses the customer site's tokens and three themes. Cards rest flat, so text stays sharp, and tilt towards a mouse with their layers lifting; nothing tilts for touch or reduced motion. No component writes a `style` attribute (CSP). Write `backdrop-filter` without a `-webkit-` line: the build adds that one itself and, when it finds both, keeps only the prefixed line, which Chromium ignores.
 
 **Leaving and coming back.** `SiteChrome` marks the document so that a new page opens at its top at once instead of gliding there while ignoring the wheel. The venue marketplace pages do not get the mark and behave as they were approved. When a session ends while a form is open, the message offers sign-in in a new tab; what was entered stays on the page.
+
+### 6.1h Vendor website and marketplace as one platform (2026-12-28)
+
+**One order for bookings and changes.** `backend/src/lib/listing-lock.ts` gives every listing a lock that lasts as long as a transaction. A booking holds it shared while it checks the listing, date and price; publishing, unpublishing, editing and closing dates hold it alone. So a booking and a change that arrive together end in one order or the other, never half of each. Bookings do not wait for each other here: the slot index and `bookings_no_overlap` decide between those.
+
+**What customers see is asked for every time.** Public listing answers carry an ETag and `Cache-Control: no-cache`, so a browser may keep a copy but checks it before each use. Opening a link always loads the current page.
+
+**A page left open.** `RefreshOnReturn` (root layout) refreshes a page in place when somebody comes back to its tab or window, or to the page with the Back button. It covers the marketplace, planning and the vendor's dashboard, listings and bookings. What was typed or chosen stays. Both calendars reload their month the same way (`useOnReturn`). A page that somebody keeps looking at does not poll; what it shows is checked again when they book. `PRICE_CHANGED` refuses the booking and shows the new price.
+
+**While a page is on its way.** `NavigationProgress` draws a 2 px line in the gold of the design along the top edge, only when a page takes longer than 100 ms, and never on the venue marketplace.
+
+**Whose limit a request counts against.** The web server passes the visitor's address on in `x-client-address` and proves itself with `WEB_API_KEY`. The API believes the address only with that key. See `security.md` §4.
+
+### 6.1i Event checklist (2026-12-29)
+
+**One list per event.** Creating an event puts what its kind commonly needs on its checklist (`shared/src/catalog/checklist.ts`): a wedding starts with venue, food, cake, decoration, photography, make-up, transportation, music, invitations, guest list and budget; a trip with transport, accommodation, activities, travel documents and budget. No venue is recommended when the event is at home, at the office or at a place of one's own. The customer keeps what fits, removes the rest (with Undo; a removed recommendation can be put back) and adds anything by typing it. There are no stages and no second page: this is the event's former "Tasks" section, now called **Checklist** (same address, `/my-events/<id>/tasks`). Recommendations are ordinary `workspace_tasks` rows with a `suggested_key`; dates, notes, somebody to do it and steps are still there under "Details".
+
+**What ticks itself off** (`shared/src/domain/checklist.ts`) is worked out whenever the list is read and never stored, so nothing can get out of step:
+
+| Item | Done when |
+|---|---|
+| Venue, food, photography, transportation… | something of that category is booked or in My Choices, from the marketplace or arranged elsewhere |
+| Cake, make-up, invitations | the same, told apart from other things in their category by the supplier's tags or by name; a cake does not count as the food |
+| Guest list, budget, agenda | the event has a guest, a budget, an entry on the schedule (deadlines and reminders do not count) |
+| Permits, travel documents, own items | ticked by hand |
+
+The row says why it is done, and says it honestly: "Booked: …", "Arranged by you: …" or "In My Choices, not booked yet: …". Moving the choice to Maybe, removing it, or its listing disappearing opens the item again; the list compares its choices with their listings each time it is read, like My Planning and Overview do. After a cancelled booking the venue is still a choice, so it stays ticked but reads "not booked yet".
+
+**The customer has the last word.** A tick by hand always counts. Unticking an item that ticked itself is remembered for exactly the things it was ticked for (`reopened_for`): it stays open until something new is chosen, or until that same choice is booked.
+
+**Where it shows.** The full list with its summary (what is completed, what is left) is one page. Overview and My Planning carry one card each with the progress and a link to it. Items that are arranged no longer cause reminders. Changing the kind of event brings the recommendations of the new kind and takes away only those the system put there and nobody touched (no `created_by_id`, still version 1, no steps); anything a person added, changed, ticked or asked for again stays. A copy of an event leaves out what was removed from the original, and it can be put back there. The details form sends only the fields that were edited, so saving a note never undoes a tick, a booking or a teammate's change. Suggested tasks from before keep their text, notes and dates; where two of them mean the same recommendation now, the oldest carries it and the others stay as the customer's own tasks. Events from before this feature get their list once, when they are next opened (`checklist_started_at`); archived events are left as they are.
+
+**Who may do what** follows the roles of §6.1e: owner and admins change the list, an editor ticks what is given to them and suggests the rest, a viewer looks.
 
 ### 6.2 Planned endpoint groups
 

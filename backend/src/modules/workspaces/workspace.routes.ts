@@ -153,7 +153,7 @@ export function workspaceRouter(prisma: PrismaClient, s: WorkspaceServices): Rou
   });
 
   // ── Tasks ────────────────────────────────────────────────────────────────────────────────
-  router.get('/:workspaceId/tasks', ws('workspace:view'), async (req, res) => sendData(res, 200, await s.organize.tasks(req.workspace!.workspaceId)));
+  router.get('/:workspaceId/tasks', ws('workspace:view'), async (req, res) => sendData(res, 200, await s.workspaces.checklist(req.workspace!.workspaceId)));
   router.get('/:workspaceId/tasks/suggestions', ws('workspace:view'), async (req, res) => sendData(res, 200, await s.organize.taskSuggestions(req.workspace!.workspaceId)));
   router.post('/:workspaceId/tasks/suggestions', ws('tasks:manage'), async (req, res) => {
     sendData(res, 201, await s.organize.addSuggestedTasks(req.workspace!, parseInput(addSuggestedTasksSchema, req.body).keys));
@@ -213,7 +213,7 @@ export function workspaceRouter(prisma: PrismaClient, s: WorkspaceServices): Rou
   // ── People ───────────────────────────────────────────────────────────────────────────────
   router.get('/:workspaceId/people', ws('workspace:view'), async (req, res) => sendData(res, 200, await s.people.people(req.workspace!)));
   router.post('/:workspaceId/invitations', ws('members:invite'), async (req, res) => {
-    sendData(res, 201, await s.people.invite(req.workspace!, parseInput(createInvitationSchema, req.body), { ip: req.ip ?? null, requestId: req.requestId }));
+    sendData(res, 201, await s.people.invite(req.workspace!, parseInput(createInvitationSchema, req.body), { ip: req.clientAddress, requestId: req.requestId }));
   });
   router.delete('/:workspaceId/invitations/:id', ws('members:invite'), async (req, res) => {
     await s.people.revoke(req.workspace!, childId(req));
@@ -296,7 +296,7 @@ export function invitationRouter(s: WorkspaceServices): Router {
 export function meRouter(s: WorkspaceServices): Router {
   const router = Router();
   router.use(requireAuth);
-  router.get('/invitations', async (req, res) => sendData(res, 200, await s.people.mine(req.auth!.user.id)));
+  router.get('/invitations', async (req, res) => sendData(res, 200, await s.people.mine(req.auth!.user)));
   router.get('/notifications', async (req, res) => {
     const { unread } = parseInput(notificationListQuerySchema, req.query);
     sendData(res, 200, await s.notifications.list(req.auth!.user.id, unread ?? false));

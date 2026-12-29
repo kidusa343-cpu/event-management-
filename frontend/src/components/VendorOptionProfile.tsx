@@ -24,14 +24,14 @@ export function VendorOptionProfile({ vendor, option, base = '' }: { vendor: Ven
         <nav aria-label="Breadcrumb" className="breadcrumb">
           <Link href={links.explore}>Explore</Link> <span aria-hidden="true">/</span>{' '}
           <Link href={links.category(vendor.category)}>{info.label}</Link> <span aria-hidden="true">/</span>{' '}
-          <Link href={links.vendor(vendor.slug)}>{vendor.name}</Link> <span aria-hidden="true">/</span> <span>{option.name}</span>
+          <Link prefetch={false} href={links.vendor(vendor.slug)}>{vendor.name}</Link> <span aria-hidden="true">/</span> <span>{option.name}</span>
         </nav>
       </div>
 
       <div className="container option-page__layout">
         <p className="option-page__from">
           {price ? <>From {formatPrice(price.amountMinor, vendor.currency)} <span>{UNIT_SUFFIX[price.unit]}</span></> : 'Price on request'}
-          {' · '}<Link href={`${links.vendor(vendor.slug)}#options`}>All {words.many} from {vendor.name}</Link>
+          {' · '}<Link prefetch={false} href={`${links.vendor(vendor.slug)}#options`}>All {words.many} from {vendor.name}</Link>
         </p>
         <OptionDetail vendor={vendor} option={option} headingLevel={1} />
       </div>

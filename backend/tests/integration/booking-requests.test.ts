@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { holdVenueForBooking } from '../../src/lib/listing-lock.js';
 import { createOrganizationWithMember, createUser, loginAs, withCsrf, type LoggedIn } from '../helpers/factories.js';
 import { controllableClock, createTestApp } from '../helpers/test-app.js';
 import { createVenue } from '../helpers/venue-factory.js';
@@ -234,6 +235,36 @@ describe('BKG confirmation by the venue organization', () => {
     expect(await prisma.event.count({ where: { venueId: venue.id } })).toBe(1);
     expect(await prisma.bookingRequest.count({ where: { venueId: venue.id, status: 'ACCEPTED' } })).toBe(1);
   }, 60_000);
+
+  it('BKG-09 / PERF-06 a time that is already booked is refused at once, without queueing behind other confirmations of the venue', async () => {
+    const { prisma, app, venue, org, c, manager } = await setup();
+    const other = await loginAs(app, (await createUser(prisma)).email);
+    const first = await submit(c, { ...slot, venueId: venue.id });
+    const late = await submit(other, { ...slot, venueId: venue.id });
+    expect((await accept(manager, org.id, first.body.data.id)).status).toBe(200);
+
+    // Another confirmation of the same venue is under way and holds its lock for a while.
+    let finish!: () => void;
+    const underWay = new Promise<void>((resolve) => { finish = resolve; });
+    let locked!: () => void;
+    const isLocked = new Promise<void>((resolve) => { locked = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+      await holdVenueForBooking(tx, venue.id);
+      locked();
+      await underWay;
+    }, { timeout: 15_000 });
+    await isLocked;
+    const answer = accept(manager, org.id, late.body.data.id).then((res) => res);
+    const quick = await Promise.race([answer, new Promise<'still waiting'>((resolve) => setTimeout(() => resolve('still waiting'), 2_000))]);
+    finish();
+    await holder;
+    await answer;
+
+    expect(quick).toMatchObject({ status: 409, body: { error: { code: 'SLOT_UNAVAILABLE' } } });
+    // Refused is not answered: the request stays open, so the manager can still decline it with a reason.
+    expect(await prisma.bookingRequest.findUniqueOrThrow({ where: { id: late.body.data.id } })).toMatchObject({ status: 'PENDING' });
+    expect(await prisma.booking.count()).toBe(1);
+  });
 
   it('BKG-10 back-to-back bookings including buffers both confirm; overlapping buffers conflict', async () => {
     const { app, prisma, org, venue, c, manager } = await setup();

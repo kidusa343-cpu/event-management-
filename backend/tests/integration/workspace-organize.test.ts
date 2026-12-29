@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { guestListSchema, ideaSchema, scheduleEntrySchema, taskSchema } from '@event-platform/shared';
+import { RECOMMENDATIONS, guestListSchema, ideaSchema, scheduleEntrySchema, taskSchema } from '@event-platform/shared';
 import { createUser, loginAs, withCsrf, type LoggedIn } from '../helpers/factories.js';
 import { controllableClock, createTestApp } from '../helpers/test-app.js';
 import { WS, createWorkspace, workspaceWithTeam } from '../helpers/workspace-factory.js';
@@ -51,17 +51,7 @@ describe('WS-SCHED schedule', () => {
 describe('WS-TASK tasks', () => {
   beforeEach(() => clock.set(new Date('2027-02-01T00:00:00Z')));
 
-  it('WS-TASK-01 suggested tasks are optional, dated back from the event, and added only when chosen', async () => {
-    const { ws, owner, prisma } = await setup();
-    expect(await prisma.workspaceTask.count({ where: { workspaceId: ws.id } })).toBe(0);
-    const suggestions = (await owner.agent.get(`${WS}/${ws.id}/tasks/suggestions`)).body.data;
-    const cake = suggestions.find((s: { key: string }) => s.key === 'cake');
-    expect(cake).toMatchObject({ title: 'Order the cake', dueDate: '2027-03-06' });
-    const added = await owner.agent.post(`${WS}/${ws.id}/tasks/suggestions`).set(withCsrf(owner)).send({ keys: ['cake', 'cake', 'unknown'] });
-    expect(added.status).toBe(201);
-    expect(added.body.data).toHaveLength(1);
-    expect((await owner.agent.get(`${WS}/${ws.id}/tasks/suggestions`)).body.data.map((s: { key: string }) => s.key)).not.toContain('cake');
-  });
+  // WS-TASK-01 (suggested tasks) is now the checklist: CHK-API-01 and CHK-API-03 in checklist.test.ts.
 
   it('WS-TASK-02 statuses, priority, due dates, subtasks and completion', async () => {
     const { ws, owner } = await setup();
@@ -74,7 +64,10 @@ describe('WS-TASK tasks', () => {
     const skip = await owner.agent.patch(`${WS}/${ws.id}/tasks/${sub.body.data.id}`).set(withCsrf(owner)).send({ status: 'NOT_NEEDED', version: 1 });
     expect(skip.body.data.status).toBe('NOT_NEEDED');
     expect((await owner.agent.delete(`${WS}/${ws.id}/tasks/${t.id}`).set(withCsrf(owner)).send({})).status).toBe(204);
-    expect((await owner.agent.get(`${WS}/${ws.id}/tasks`)).body.data).toHaveLength(0); // subtasks go with their parent
+    // Subtasks go with their parent; the recommendations of the checklist are not touched.
+    const left = (await owner.agent.get(`${WS}/${ws.id}/tasks`)).body.data as { suggestedKey: string | null }[];
+    expect(left.filter((x) => x.suggestedKey === null)).toHaveLength(0);
+    expect(left).toHaveLength(RECOMMENDATIONS.BIRTHDAY.length);
   });
 
   it('WS-TASK-03 editors work only on tasks assigned to them (status and own subtasks); viewers cannot be assigned', async () => {

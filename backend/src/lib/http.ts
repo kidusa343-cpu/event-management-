@@ -28,3 +28,10 @@ export function toPage<T extends { id: string }>(rows: readonly T[], limit: numb
   const last = items.at(-1);
   return { items, nextCursor: hasMore && last ? last.id : null };
 }
+
+/**
+ * Listings as customers see them. They may be kept, but never shown again without asking whether they
+ * still hold: a published, edited or withdrawn listing is right for the very next visitor. Unchanged
+ * answers cost a few bytes (304).
+ */
+export const FRESH = 'no-cache';

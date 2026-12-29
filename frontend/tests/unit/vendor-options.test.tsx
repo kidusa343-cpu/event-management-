@@ -193,6 +193,25 @@ describe('EXP-OPT-SHOW showcase and package selector', () => {
     expect(screen.getByRole('radio', { name: /50 guests/ })).toBeChecked();
   });
 
+  it('follows the vendor’s changes: new prices at once, and only packages and extras still offered', async () => {
+    const user = userEvent.setup();
+    const service = sampleServices[0]!;
+    const show = (s: VendorDetail['services'][number]) => <PackageSelector services={[s]} currency="ETB" category="FOOD_CATERING" capacityLabel="Guests" />;
+    const { rerender } = render(show(service));
+    const last = service.packages[service.packages.length - 1]!;
+    await user.click(screen.getByRole('radio', { name: new RegExp(last.name) }));
+    for (const box of screen.getAllByRole('checkbox')) await user.click(box);
+    const total = () => plain(screen.getByTestId('estimate-total').textContent);
+    const before = total();
+    rerender(show({ ...service, packages: service.packages.map((p) => ({ ...p, priceMinor: p.priceMinor + 100_000 })) }));
+    expect(screen.getByRole('radio', { name: new RegExp(last.name) })).toBeChecked(); // the choice stays
+    expect(total()).not.toBe(before);
+    const first = { ...service.packages[0]!, unit: 'PER_EVENT' as const, minQuantity: 1, maxQuantity: 1, priceMinor: 123_400 };
+    rerender(show({ ...service, packages: [first], extras: [] }));
+    expect(screen.getByRole('radio', { name: new RegExp(first.name) })).toBeChecked();
+    expect(total()).toBe('ETB 1,234');
+  });
+
   it('vendor detail fixtures still satisfy the original selector (several options)', () => {
     render(<PackageSelector services={vendorDetail().services} currency="ETB" category="FOOD_CATERING" capacityLabel="Guests" />);
     expect(screen.getByRole('group', { name: 'Services' })).toBeInTheDocument();

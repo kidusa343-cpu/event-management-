@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import {
   ATTACHMENT_MIME_TYPES,
   MAX_ATTACHMENT_BYTES,
-  TASK_SUGGESTIONS,
   addDays,
+  completedBy,
   importGuests,
+  recommendedFor,
   toCsv,
   type AttachmentMimeType,
   type CreateGuestInput,
@@ -14,9 +15,9 @@ import {
   type CreateTaskInput,
   type Guest,
   type Idea,
+  type Recommendation,
   type ScheduleEntry,
   type Task,
-  type TaskSuggestion,
   type UpdateGuestInput,
   type UpdateIdeaInput,
   type UpdateScheduleEntryInput,
@@ -28,6 +29,7 @@ import type { Clock } from '../../lib/clock.js';
 import { Errors } from '../../lib/errors.js';
 import type { Prisma, PrismaClient } from '../../lib/prisma.js';
 import { assertCan, can, type WorkspaceAccess } from './access.js';
+import { MAX_TASKS, checklistFacts } from './checklist.js';
 import { logActivity, notify, workspaceHref } from './journal.js';
 import {
   ACTIVITY_INCLUDE,
@@ -49,7 +51,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 
 export const LIMITS = {
   scheduleEntries: 1000,
-  tasks: 1000,
+  tasks: MAX_TASKS,
   ideas: 1000,
   guests: 5000,
   records: 1000,
@@ -167,16 +169,6 @@ export class OrganizeService {
 
   // ── Tasks ────────────────────────────────────────────────────────────────────────────────
 
-  async tasks(workspaceId: string): Promise<Task[]> {
-    const rows = await this.prisma.workspaceTask.findMany({
-      where: { workspaceId, deletedAt: null },
-      orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],
-      take: LIMITS.tasks,
-      include: TASK_INCLUDE,
-    });
-    return rows.map(toTask);
-  }
-
   private async assertAssignable(db: Db, workspaceId: string, assigneeId: string | null | undefined): Promise<void> {
     if (!assigneeId) return;
     const m = await db.workspaceMember.findUnique({ where: { workspaceId_userId: { workspaceId, userId: assigneeId } }, select: { role: true } });
@@ -238,52 +230,72 @@ export class OrganizeService {
     if (dueDate !== undefined) data.dueDate = toDateOrNull(dueDate) ?? null;
     if (remindAt !== undefined) data.remindAt = toDateTime(remindAt) ?? null;
     if (input.status) data.completedAt = input.status === 'DONE' ? (task.completedAt ?? this.clock()) : null;
+    const facts = task.suggestedKey ? (await checklistFacts(this.prisma, [access.workspaceId])).get(access.workspaceId)! : null;
+    const arranged = facts ? completedBy(task.suggestedKey!, facts) : null;
+    const shown = task.status !== 'NOT_NEEDED' && facts && completedBy(task.suggestedKey!, facts, task.reopenedFor) ? 'DONE' : task.status;
+    // Unticked although it is arranged: that no longer ticks it off, something chosen later does.
+    if (input.status) data.reopenedFor = arranged && (input.status === 'TODO' || input.status === 'IN_PROGRESS') ? arranged.ids : [];
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.workspaceTask.updateMany({ where: { id, version }, data });
       if (count === 0) throw Errors.versionConflict('This task');
-      if (input.status && input.status !== task.status) {
+      if (input.status && input.status !== shown) {
         const verb = { TODO: 'Reopened', IN_PROGRESS: 'Started', DONE: 'Completed', NOT_NEEDED: 'Marked as not needed:' }[input.status];
         await logActivity(tx, access.workspaceId, access.userId, 'task.status', `${verb} “${task.title}”`);
       }
       if (input.assigneeId && input.assigneeId !== task.assigneeId) await this.notifyAssigned(tx, access, input.assigneeId, input.title ?? task.title);
-      return toTask(await tx.workspaceTask.findUniqueOrThrow({ where: { id }, include: TASK_INCLUDE }));
+      return toTask(await tx.workspaceTask.findUniqueOrThrow({ where: { id }, include: TASK_INCLUDE }), facts ?? undefined);
     });
   }
 
+  /** Removes a task with its steps, or puts it back with those that went with it. */
   async removeTask(access: WorkspaceAccess, id: string, restore = false): Promise<void> {
-    const task = await this.prisma.workspaceTask.findFirst({ where: { id, workspaceId: access.workspaceId }, select: { id: true, title: true } });
+    const task = await this.prisma.workspaceTask.findFirst({ where: { id, workspaceId: access.workspaceId }, select: { id: true, title: true, deletedAt: true } });
     if (!task) throw Errors.notFound('Task');
+    if ((task.deletedAt === null) === restore) return; // it is already so
     const at = restore ? null : this.clock();
     await this.prisma.$transaction([
-      this.prisma.workspaceTask.updateMany({ where: { OR: [{ id }, { parentId: id }] }, data: { deletedAt: at, version: { increment: 1 } } }),
+      this.prisma.workspaceTask.updateMany({ where: { OR: [{ id }, { parentId: id }], deletedAt: task.deletedAt }, data: { deletedAt: at, version: { increment: 1 } } }),
       this.prisma.workspaceActivity.create({ data: { workspaceId: access.workspaceId, actorId: access.userId, action: restore ? 'task.restored' : 'task.removed', summary: `${restore ? 'Put back' : 'Removed'} the task “${task.title}”`.slice(0, 300) } }),
     ]);
   }
 
-  /** Optional ideas for the event type, minus those already on the list. Never added automatically. */
-  async taskSuggestions(workspaceId: string): Promise<(TaskSuggestion & { dueDate: string | null })[]> {
-    const ws = await this.prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { eventType: true, startDate: true } });
-    const taken = new Set(
+  /** Recommendations for this event that are not on its checklist: mostly those the customer removed. */
+  async taskSuggestions(workspaceId: string): Promise<(Recommendation & { dueDate: string | null })[]> {
+    const ws = await this.prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { eventType: true, locationKind: true, startDate: true, checklistStartedAt: true } });
+    if (!ws.checklistStartedAt) return []; // they are put on the list when it is first opened
+    const listed = new Set(
       (await this.prisma.workspaceTask.findMany({ where: { workspaceId, deletedAt: null, suggestedKey: { not: null } }, select: { suggestedKey: true } })).map((t) => t.suggestedKey),
     );
     const today = this.clock().toISOString().slice(0, 10);
     const start = dateOnly(ws.startDate);
-    return TASK_SUGGESTIONS[ws.eventType]
-      .filter((s) => !taken.has(s.key))
-      .map((s) => {
-        const due = start ? addDays(start, -s.daysBefore) : null;
-        return { ...s, dueDate: due && due >= today ? due : null };
+    return recommendedFor(ws.eventType, ws.locationKind)
+      .filter((r) => !listed.has(r.key))
+      .map((r) => {
+        const due = start ? addDays(start, -r.daysBefore) : null;
+        return { ...r, dueDate: due && due >= today ? due : null };
       });
   }
 
+  /** Puts recommendations (back) on the checklist; one that was removed returns as it was. */
   async addSuggestedTasks(access: WorkspaceAccess, keys: readonly string[]): Promise<Task[]> {
-    const available = new Map((await this.taskSuggestions(access.workspaceId)).map((s) => [s.key, s]));
-    const chosen = [...new Set(keys)].map((k) => available.get(k)).filter((s): s is NonNullable<typeof s> => s !== undefined);
+    const available = new Map((await this.taskSuggestions(access.workspaceId)).map((r) => [r.key, r]));
+    const chosen = [...new Set(keys)].map((k) => available.get(k)).filter((r): r is NonNullable<typeof r> => r !== undefined);
     if (chosen.length === 0) throw Errors.validation([{ path: 'keys', message: 'Those suggestions are not available.' }]);
     return this.prisma.$transaction(async (tx) => {
       const out: Task[] = [];
-      for (const s of chosen) {
-        out.push(await this.addTask(tx, access, { title: s.title, dueDate: s.dueDate, category: s.category ?? null, suggestedKey: s.key }));
+      for (const r of chosen) {
+        const removed = await tx.workspaceTask.findFirst({
+          where: { workspaceId: access.workspaceId, suggestedKey: r.key, deletedAt: { not: null } },
+          orderBy: { deletedAt: 'desc' },
+          select: { id: true, title: true, deletedAt: true },
+        });
+        if (!removed) {
+          out.push(await this.addTask(tx, access, { title: r.title, category: r.category ?? null, suggestedKey: r.key }));
+          continue;
+        }
+        await tx.workspaceTask.updateMany({ where: { OR: [{ id: removed.id }, { parentId: removed.id }], deletedAt: removed.deletedAt }, data: { deletedAt: null, version: { increment: 1 } } });
+        await logActivity(tx, access.workspaceId, access.userId, 'task.restored', `Put back the task “${removed.title}”`);
+        out.push(toTask(await tx.workspaceTask.findUniqueOrThrow({ where: { id: removed.id }, include: TASK_INCLUDE })));
       }
       return out;
     });
@@ -292,11 +304,13 @@ export class OrganizeService {
   // ── Ideas ────────────────────────────────────────────────────────────────────────────────
 
   async ideas(workspaceId: string) {
-    const [ideas, collections] = await Promise.all([
+    const [ideas, collections, filed] = await Promise.all([
       this.prisma.idea.findMany({ where: { workspaceId }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: LIMITS.ideas, include: IDEA_INCLUDE }),
-      this.prisma.ideaCollection.findMany({ where: { workspaceId }, orderBy: { name: 'asc' }, include: { _count: { select: { ideas: true } } } }),
+      this.prisma.ideaCollection.findMany({ where: { workspaceId }, orderBy: { name: 'asc' } }),
+      this.prisma.idea.groupBy({ by: ['collectionId'], where: { workspaceId, collectionId: { not: null } }, _count: { _all: true } }),
     ]);
-    return { ideas: ideas.map(toIdea), collections: collections.map((c) => ({ id: c.id, name: c.name, ideaCount: c._count.ideas })) };
+    const per = new Map(filed.map((f) => [f.collectionId, f._count._all]));
+    return { ideas: ideas.map(toIdea), collections: collections.map((c) => ({ id: c.id, name: c.name, ideaCount: per.get(c.id) ?? 0 })) };
   }
 
   async addIdea(access: WorkspaceAccess, input: CreateIdeaInput): Promise<Idea> {

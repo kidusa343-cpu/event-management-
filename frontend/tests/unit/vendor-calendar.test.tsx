@@ -154,6 +154,24 @@ describe('SUP-UI availability of a venue, a listing or one option', () => {
     expect(screen.getByRole('heading', { name: 'March 2027' })).toBeInTheDocument();
   });
 
+  it('SUP-UI-07b coming back to the calendar shows what customers booked meanwhile and keeps the chosen dates', async () => {
+    const offline = { status: 503, body: { error: { code: 'UNAVAILABLE', message: 'x', requestId: 'r' } } };
+    const fetchMock = stubFetch(ok(BUSY), offline);
+    const user = userEvent.setup();
+    const comeBack = () => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); };
+    board();
+    await user.click(day(/^Monday 8 February 2027/));
+    comeBack();
+    expect(await screen.findByRole('button', { name: /^Saturday 6 February 2027.*Hana Bekele/ })).toBeInTheDocument();
+    expect(requestUrl(fetchMock)).toBe(`${API}/calendar/venue/${LISTING}?month=2027-02`);
+    expect(day(/^Monday 8 February 2027/)).toHaveAttribute('aria-pressed', 'true');
+    await new Promise((later) => setTimeout(later, 1100)); // coming back twice within a second counts once
+    comeBack(); // the server cannot be reached: the calendar stays, without a message nobody asked for
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(day(/^Saturday 6 February 2027.*Hana Bekele/)).toBeInTheDocument();
+  });
+
   it('SUP-UI-08 refuses missing hours, or no period at all, before sending anything', async () => {
     const fetchMock = stubFetch({ status: 204 }, ok(BUSY));
     const user = userEvent.setup();

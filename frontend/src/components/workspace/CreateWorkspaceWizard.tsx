@@ -129,7 +129,7 @@ export function CreateWorkspaceWizard() {
             {type === 'CUSTOM' && (
               <div className="field">
                 <label htmlFor="new-custom">What kind of event? <span className="ws-muted">(optional)</span></label>
-                <input id="new-custom" value={customLabel} onChange={(e) => setCustomLabel(e.target.value)} maxLength={60} placeholder="e.g. Graduation" />
+                <input id="new-custom" value={customLabel} onChange={(e) => setCustomLabel(e.target.value)} maxLength={60} placeholder="e.g. Baby shower" />
               </div>
             )}
           </div>

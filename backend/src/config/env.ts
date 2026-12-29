@@ -39,10 +39,18 @@ const envSchema = z.object({
   LOGIN_MAX_FAILED_ATTEMPTS: int(3, 20, 5),
   LOGIN_LOCKOUT_MINUTES: int(1, 1440, 15),
   RATE_LIMIT_WINDOW_MS: int(1000, 3_600_000, 60_000),
+  /** Requests per window for one visitor: the account when signed in, else the address. */
   RATE_LIMIT_MAX: int(1, 100_000, 300),
+  /** Requests per window from one address, whoever is behind it. Ten times RATE_LIMIT_MAX unless set. */
+  ADDRESS_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1_000_000).optional(),
   AUTH_RATE_LIMIT_MAX: int(1, 10_000, 20),
-  /** Workspace file uploads per IP per rate-limit window. */
+  /** File and photo uploads per person per rate-limit window. */
   UPLOAD_RATE_LIMIT_MAX: int(1, 10_000, 20),
+  /** Shared with the web server, which uses it to say which visitor a request is for. Required in production. */
+  WEB_API_KEY: z
+    .string()
+    .refine((v) => v === '' || (v.length >= 32 && v.length <= 256), 'must be 32–256 characters')
+    .default(''),
   REQUEST_BODY_LIMIT: z
     .string()
     .regex(/^\d{1,4}(kb|mb)$/, 'must look like 100kb or 1mb')
@@ -66,7 +74,9 @@ export interface AppConfig {
   readonly sessionIdleTimeoutMs: number;
   readonly loginMaxFailedAttempts: number;
   readonly loginLockoutMs: number;
-  readonly rateLimit: { readonly windowMs: number; readonly max: number; readonly authMax: number; readonly uploadMax: number };
+  readonly rateLimit: { readonly windowMs: number; readonly max: number; readonly addressMax: number; readonly authMax: number; readonly uploadMax: number };
+  /** null: no web server is trusted to name its visitors. */
+  readonly webApiKey: string | null;
   readonly bodyLimit: string;
   readonly logLevel: string;
 }
@@ -99,6 +109,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (e.CORS_ORIGINS.some((o) => !o.startsWith('https://'))) {
       problems.push('CORS_ORIGINS: all origins must use https in production');
     }
+    if (e.WEB_API_KEY === '') {
+      problems.push('WEB_API_KEY: is required in production (without it all visitors share the web server’s rate limit)');
+    }
     if (problems.length > 0) throw new EnvValidationError(problems);
   }
 
@@ -121,9 +134,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     rateLimit: Object.freeze({
       windowMs: e.RATE_LIMIT_WINDOW_MS,
       max: e.RATE_LIMIT_MAX,
+      addressMax: e.ADDRESS_RATE_LIMIT_MAX ?? e.RATE_LIMIT_MAX * 10,
       authMax: e.AUTH_RATE_LIMIT_MAX,
       uploadMax: e.UPLOAD_RATE_LIMIT_MAX,
     }),
+    webApiKey: e.WEB_API_KEY || null,
     bodyLimit: e.REQUEST_BODY_LIMIT,
     logLevel: e.LOG_LEVEL,
   });

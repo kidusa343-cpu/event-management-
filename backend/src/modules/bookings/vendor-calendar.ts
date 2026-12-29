@@ -10,7 +10,7 @@ import {
   type OptionAvailability,
 } from '@event-platform/shared';
 import { Errors } from '../../lib/errors.js';
-import type { Prisma, PrismaClient } from '../../lib/prisma.js';
+import { Prisma, type PrismaClient } from '../../lib/prisma.js';
 import { VENDOR_OPTION_INCLUDE } from '../workspaces/pricing.js';
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -65,20 +65,22 @@ export interface OptionCalendar {
 
 /** Blocked dates and booked slots of one option between two dates (inclusive). */
 export async function loadCalendar(db: Db, b: BookableOption, from: string, to: string, now: Date): Promise<OptionCalendar> {
-  const range = { gte: dbDate(from), lte: dbDate(to) };
-  const [vendorBlocks, optionBlocks, slots] = await Promise.all([
-    db.vendorBlackout.findMany({ where: { vendorId: b.vendor.id, date: range }, select: { date: true } }),
-    db.vendorServiceBlackout.findMany({ where: { serviceId: b.option.id, date: range }, select: { date: true } }),
-    db.vendorBookingSlot.findMany({ where: { serviceId: b.option.id, date: range }, select: { date: true, slot: true } }),
-  ]);
+  // One statement, so that a booking's transaction sees one moment and makes one round trip.
+  const rows = await db.$queryRaw<{ date: string; slot: string | null }[]>(Prisma.sql`
+    SELECT date::text, NULL AS slot FROM vendor_blackouts WHERE vendor_id = ${b.vendor.id}::uuid AND date BETWEEN ${from}::date AND ${to}::date
+    UNION ALL
+    SELECT date::text, NULL FROM vendor_service_blackouts WHERE service_id = ${b.option.id}::uuid AND date BETWEEN ${from}::date AND ${to}::date
+    UNION ALL
+    SELECT date::text, slot FROM vendor_booking_slots WHERE service_id = ${b.option.id}::uuid AND date BETWEEN ${from}::date AND ${to}::date`);
+  const closed = new Set<string>();
   const taken = new Map<string, Set<string>>();
-  for (const s of slots) {
-    const d = isoDate(s.date);
-    taken.set(d, (taken.get(d) ?? new Set()).add(s.slot));
+  for (const r of rows) {
+    if (r.slot === null) closed.add(r.date);
+    else taken.set(r.date, (taken.get(r.date) ?? new Set()).add(r.slot));
   }
   return {
     today: localDateOf(now, b.vendor.timezone),
-    closed: new Set([...vendorBlocks, ...optionBlocks].map((x) => isoDate(x.date))),
+    closed,
     taken,
   };
 }

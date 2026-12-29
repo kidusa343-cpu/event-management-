@@ -146,6 +146,7 @@ export function workspaceMessageFor(error: unknown, fallback: (e: unknown) => st
     if (error.code === 'FILE_REJECTED') return error.message;
     if (error.code === 'PAYLOAD_TOO_LARGE') return 'Files can be up to 5 MB.';
     if (error.code === 'INVALID_STATE_TRANSITION' || error.code === 'CONFLICT') return error.message;
+    if (error.code === 'EMAIL_NOT_VERIFIED') return 'Please confirm your email address first. You can ask for a new link on your account page.';
     if (error.code === 'PRICE_CHANGED') return 'The listed price changed since this was suggested. Review the new price, then approve again.';
     if (error.code === 'VALIDATION_ERROR' && error.details?.[0]) return error.details[0].message;
   }

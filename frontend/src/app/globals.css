@@ -260,6 +260,33 @@ code {
   }
 }
 
+/* A page on its way (components/NavigationProgress.tsx): a hairline of gold along the top edge. */
+.nav-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 90; /* above every header, below the skip link */
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--gold-light));
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: left;
+  transition: opacity 0.35s var(--ease-out);
+}
+
+.nav-progress[data-going] {
+  opacity: 1;
+  animation: nav-progress 12s cubic-bezier(0.1, 0.7, 0.1, 1) both;
+}
+
+@keyframes nav-progress {
+  from {
+    transform: scaleX(0.04);
+  }
+  to {
+    transform: scaleX(0.94);
+  }
+}
+
 /* ── Typography ───────────────────────────────────────────────────────────── */
 .display {
   font-family: var(--font-serif);
@@ -914,6 +941,15 @@ code {
   z-index: 2;
   padding-top: 7rem;
   padding-bottom: clamp(4.5rem, 3rem + 5vw, 7.5rem);
+}
+
+/* The slideshow button lies under the empty edge of the text: let presses through there. */
+.hero--landing .hero__content {
+  pointer-events: none;
+}
+
+.hero--landing .hero__content > * {
+  pointer-events: auto;
 }
 
 .hero__content > * {

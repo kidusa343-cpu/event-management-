@@ -1,4 +1,4 @@
-import { PLAN_CATEGORIES, PLAN_CATEGORY_LABELS, type BudgetSummaryDto, type PlanCategory, type PlanItem } from '@event-platform/shared';
+import { PLAN_CATEGORIES, PLAN_CATEGORY_LABELS, type BudgetSummaryDto, type PlanCategory, type PlanItem, type Recommendation } from '@event-platform/shared';
 import { CATEGORY_SLUGS } from './workspace-format';
 import { marketLinks, workspaceMarketBase, type MarketBase } from './market-links';
 
@@ -52,6 +52,13 @@ export const planningExploreHref = (workspaceId: string, category?: PlanCategory
 
 /** My Planning (main navigation) for one event, or one category of it to compare. */
 export const myPlanningHref = (workspaceId: string, category?: PlanCategory) => `/planning/${workspaceId}${category ? `/${CATEGORY_SLUGS[category]}` : ''}`;
+
+/** Where a recommendation of the checklist is arranged inside its event; null when it is not on the platform. */
+export function recommendationHref(workspaceId: string, r: Recommendation): string | null {
+  if (r.section) return `/my-events/${workspaceId}/${r.section}`;
+  if (!r.category) return null;
+  return `${planningExploreHref(workspaceId, r.category)}${r.tag ? `?${new URLSearchParams({ tag: r.tag }).toString()}` : ''}`;
+}
 
 /** The event a page belongs to (`/my-events/<id>/…`, `/planning/<id>/…`), or null elsewhere. */
 export function eventIdInPath(pathname: string): string | null {

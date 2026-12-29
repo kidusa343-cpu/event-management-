@@ -174,7 +174,7 @@ export function ShowcaseCarousel({ items, label }: { items: ShowcaseItem[]; labe
           return (
             <li key={`${v.id}-${copy}`} className="carousel__slide" data-index={i} data-offset={Math.abs(offset) > 2 ? 'hidden' : offset}
               aria-hidden={copy > 0 || undefined}>
-              <Link className="carousel__link" href={v.href} aria-label={`View ${v.name}`} draggable={false}
+              <Link prefetch={false} className="carousel__link" href={v.href} aria-label={`View ${v.name}`} draggable={false}
                 tabIndex={copy > 0 ? -1 : undefined}>
                 {v.image && (
                   <Picture src={v.image.url} alt="" draggable={false} sizes="(max-width: 768px) 86vw, 620px" className="carousel__image" />

@@ -63,7 +63,6 @@ export function businessMessageFor(error: unknown): string {
   if (error instanceof ApiError) {
     if (SHOWN_AS_IS.has(error.code)) return error.message;
     if (error.code === 'RATE_LIMITED') return 'That was a lot at once. Wait a minute, then try again.';
-    if (error.code === 'EMAIL_NOT_VERIFIED') return 'Please confirm your email address first.';
     if (error.code === 'PAYLOAD_TOO_LARGE') return 'That photo is too large. Use one under 5 MB.';
     if (error.code === 'SLOT_UNAVAILABLE') return 'Another booking already covers these hours, so this cannot be confirmed.';
     if (error.code === 'NOT_FOUND') return 'This is no longer here. Reload the page to see the latest version.';

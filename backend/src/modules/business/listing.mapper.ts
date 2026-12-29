@@ -17,7 +17,7 @@ export const VENDOR_LISTING_INCLUDE = {
   images: IMAGE,
   services: {
     orderBy: { position: 'asc' },
-    include: { images: IMAGE, packages: { orderBy: { position: 'asc' } }, extras: { orderBy: { position: 'asc' } }, _count: { select: { bookings: true } } },
+    include: { images: IMAGE, packages: { orderBy: { position: 'asc' } }, extras: { orderBy: { position: 'asc' } } },
   },
   _count: { select: { bookings: true } },
 } satisfies Prisma.VendorInclude;
@@ -31,7 +31,24 @@ export const VENUE_LISTING_INCLUDE = {
   _count: { select: { bookings: true, bookingRequests: true, reviews: true } },
 } satisfies Prisma.VenueInclude;
 
-export type VendorListingRow = Prisma.VendorGetPayload<{ include: typeof VENDOR_LISTING_INCLUDE }>;
+/** Just what a card and its checklist need: a business may have sixty listings with dozens of options each. */
+export const VENDOR_CARD_INCLUDE = {
+  images: IMAGE,
+  services: { orderBy: { position: 'asc' }, select: { active: true, images: { ...IMAGE, take: 1 }, packages: { select: { priceMinor: true } } } },
+} satisfies Prisma.VendorInclude;
+
+export const VENUE_CARD_INCLUDE = {
+  images: IMAGE,
+  openingHours: { select: { id: true }, take: 1 },
+  spaces: { select: { id: true } },
+} satisfies Prisma.VenueInclude;
+
+type VendorCardRow = Prisma.VendorGetPayload<{ include: typeof VENDOR_CARD_INCLUDE }>;
+type VenueCardRow = Prisma.VenueGetPayload<{ include: typeof VENUE_CARD_INCLUDE }>;
+
+type VendorRow = Prisma.VendorGetPayload<{ include: typeof VENDOR_LISTING_INCLUDE }>;
+/** With the bookings of every option, which are counted apart (ListingService#find). */
+export type VendorListingRow = Omit<VendorRow, 'services'> & { services: (VendorRow['services'][number] & { bookingCount: number })[] };
 export type VenueListingRow = Prisma.VenueGetPayload<{ include: typeof VENUE_LISTING_INCLUDE }>;
 
 const specsSchema = z.array(z.object({ label: z.string(), value: z.string() }));
@@ -39,7 +56,7 @@ const specsSchema = z.array(z.object({ label: z.string(), value: z.string() }));
 const MIN_DESCRIPTION = 40;
 const LEAD_DAY = 1440;
 
-const venueStatus = (s: VenueListingRow['status']): ListingStatus => (s === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT');
+const venueStatus = (s: VenueCardRow['status']): ListingStatus => (s === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT');
 
 const commonChecks = (v: { tagline: string; description: string; images: unknown[]; cancellationPolicy: string }): ListingCheck[] => [
   { key: 'tagline', label: 'Write a one-line summary', done: v.tagline.trim().length > 0, section: 'details' },
@@ -48,7 +65,7 @@ const commonChecks = (v: { tagline: string; description: string; images: unknown
   { key: 'cancellation', label: 'Say what happens when a customer cancels', done: v.cancellationPolicy.trim().length > 0, section: 'terms' },
 ];
 
-export function vendorChecklist(v: VendorListingRow): ListingCheck[] {
+export function vendorChecklist(v: VendorCardRow): ListingCheck[] {
   const [one] = VENDOR_CATEGORY_INFO[v.category].optionNoun;
   const priced = v.services.some((s) => s.active && s.packages.some((p) => p.priceMinor > 0));
   return [
@@ -58,7 +75,7 @@ export function vendorChecklist(v: VendorListingRow): ListingCheck[] {
   ];
 }
 
-export function venueChecklist(v: VenueListingRow): ListingCheck[] {
+export function venueChecklist(v: Omit<VenueCardRow, 'spaces'>): ListingCheck[] {
   return [
     ...commonChecks(v),
     { key: 'address', label: 'Add the address', done: v.address.trim().length > 0, section: 'details' },
@@ -108,7 +125,7 @@ export function toVendorListing(v: VendorListingRow): VendorListing {
       active: s.active,
       packages: s.packages.map((p) => ({ id: p.id, name: p.name, description: p.description, priceMinor: p.priceMinor, unit: p.unit, capacity: p.capacity, minQuantity: p.minQuantity, maxQuantity: p.maxQuantity, includes: p.includes })),
       extras: s.extras.map((e) => ({ id: e.id, name: e.name, description: e.description, priceMinor: e.priceMinor, unit: e.unit as 'PER_EVENT', maxQuantity: e.maxQuantity })),
-      bookingCount: s._count.bookings,
+      bookingCount: s.bookingCount,
     })),
   };
 }
@@ -164,7 +181,7 @@ export function toVenueListing(v: VenueListingRow): VenueListing {
 const missing = (checks: ListingCheck[]) => checks.filter((c) => !c.done).length;
 const round = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 10) / 10);
 
-export function vendorCard(v: VendorListingRow, upcomingBookings: number): ListingCard {
+export function vendorCard(v: VendorCardRow, upcomingBookings: number): ListingCard {
   return {
     id: v.id,
     kind: 'VENDOR',
@@ -187,7 +204,7 @@ export function vendorCard(v: VendorListingRow, upcomingBookings: number): Listi
   };
 }
 
-export function venueCard(v: VenueListingRow, upcomingBookings: number, ratingAverage: number | null): ListingCard {
+export function venueCard(v: VenueCardRow, upcomingBookings: number, rating: { average: number | null; count: number } | undefined): ListingCard {
   return {
     id: v.id,
     kind: 'VENUE',
@@ -203,8 +220,8 @@ export function venueCard(v: VenueListingRow, upcomingBookings: number, ratingAv
     optionCount: v.spaces.length,
     photoCount: v.images.length,
     upcomingBookings,
-    ratingAverage: round(ratingAverage),
-    reviewCount: v._count.reviews,
+    ratingAverage: round(rating?.average),
+    reviewCount: rating?.count ?? 0,
     missing: missing(venueChecklist(v)),
     updatedAt: v.updatedAt.toISOString(),
   };

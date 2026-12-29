@@ -37,7 +37,7 @@ Format per area: **Threats → Attack scenarios → Prevention → Implementatio
 | New session per login (fixation) ; revoke on logout ; revoke all on password reset | `session.service.ts` | ✅ |
 | Absolute + idle session expiry | `SESSION_TTL_HOURS`, `SESSION_IDLE_TIMEOUT_MINUTES` | ✅ |
 | Email verification & reset tokens: random, hashed, single-use, expiring (24h / 30m) | `user_tokens` | ✅ |
-| Sensitive actions require verified email (e.g. create organization) | `organization.routes.ts` | ✅ |
+| Booking requires a verified email. Creating a business and publishing listings does not (product decision, 2026-12-28): vendors work immediately after signing up, and no confirmation mail is sent to them. Password hashing, lockout, sessions, CSRF and roles are unchanged | `booking.routes.ts`, `instant-booking.routes.ts`, `organization.routes.ts` | ✅ |
 | MFA readiness: `mfa_enabled` column; step-up design | schema | ✅ (column) / 🕓 TOTP + WebAuthn |
 | Re-authentication for password/email change | — | 🕓 |
 
@@ -107,9 +107,10 @@ Format per area: **Threats → Attack scenarios → Prevention → Implementatio
 | JSON body limit | `100kb` (`REQUEST_BODY_LIMIT`) → `413` | ✅ |
 | URL-encoded/multipart parsers | not mounted (uploads go direct to storage) | ✅ |
 | Validation | Every body/query/param parsed with shared Zod schema; failures → `400 VALIDATION_ERROR` with field paths, no echo of values | ✅ |
-| Global API rate limit | `RATE_LIMIT_WINDOW_MS`/`RATE_LIMIT_MAX` per IP → `429` + `RateLimit-*` headers | ✅ |
-| Auth rate limit | `AUTH_RATE_LIMIT_MAX` per window per IP | ✅ |
-| Server-rendered requests share the web server's IP | Every SSR call reaches the API from the Next.js server, so all signed-in and anonymous visitors' page renders count against **one** per-IP budget (`RATE_LIMIT_MAX`, 300/min). Found in workspace E2E (2026-12-22): one user's prefetch-heavy journey hit 429. Workspace prefetching was removed (≈3× fewer calls), but the shared bucket remains. Seen again on 2026-12-27: a 429 was treated as "signed out" and sent a signed-in customer to `/login`; now only a 401 does (`lib/require-user.ts`), other failures show an error page with "Try again", and header and in-event marketplace links no longer prefetch. The vendor website adds server-rendered pages to the same budget. The browser tests wait for the next minute instead of raising the limit (`frontend/tests/e2e/test.ts`, 2026-12-28). Fix before production: forward the client IP from the web tier over a trusted hop (or key authenticated traffic by verified session after `authenticate`), without letting browsers spoof it | ⛔ unresolved (pre-existing; blocks production: several customers browsing at once share 300 calls/min) |
+| Global API rate limit | `RATE_LIMIT_MAX` (300) per `RATE_LIMIT_WINDOW_MS` for every **visitor**: a signed-in person by their account, anyone else by their address → `429` + `RateLimit-*` headers. The session is checked first, so a made-up cookie counts by address | ✅ |
+| Ceiling per address | `ADDRESS_RATE_LIMIT_MAX` (default 10 × the above) for everyone behind one address together, counted before the session is looked up, so a flood never reaches the database | ✅ |
+| Auth rate limit | `AUTH_RATE_LIMIT_MAX` per window per address, never per account | ✅ |
+| Which visitor a request is for | See *Visitors behind the web server* below | ✅ (2026-12-28; before that all visitors shared one budget) |
 | Shared rate-limit store across instances | Redis store | ⛔ until Redis is introduced; single-instance only |
 | Pagination caps | `limit` 1..100 | ✅ |
 | Server timeouts | `requestTimeout`, `headersTimeout`, `keepAliveTimeout` set on HTTP server | ✅ |
@@ -117,7 +118,15 @@ Format per area: **Threats → Attack scenarios → Prevention → Implementatio
 | `X-Powered-By` | disabled | ✅ |
 | Trust proxy | `TRUST_PROXY` explicit hop count; API must not be publicly reachable bypassing the proxy | ✅ (config) |
 
-**Tests:** SEC-API-01 oversize body → 413 ✅; SEC-API-02 malformed JSON → 400 ✅; SEC-API-03 rate limit → 429 ✅; SEC-API-04 limit >100 rejected ✅; SEC-API-05 unknown route → 404 envelope ✅; SEC-API-06 500 responses contain no stack/DB message ✅.
+**Visitors behind the web server (2026-12-28).** Browsers only talk to the Next.js server; it renders pages and passes `/api` calls on. To the API all of that comes from one address, so every visitor used to share one budget of 300 requests a minute. Now:
+
+* The web server sends `x-client-address` (the visitor) together with `x-web-key` (`WEB_API_KEY`) on every call: server-rendered pages (`lib/server-api.ts`), browser calls on their way through (`src/proxy.ts`) and photos (`app/photos/[id]`). `src/proxy.ts` drops both headers when a browser sends them.
+* The API believes the address only with the right key (compared in constant time) and only if it is a valid IP address (`middleware/client-address.ts`). Otherwise it uses the address of the connection. A browser that reaches the API directly can therefore not choose its address, and neither header is ever sent back.
+* The web server reads the visitor from `X-Forwarded-For`, counting `WEB_TRUSTED_PROXIES` from the right. What a visitor writes into that header stands further left and is ignored. With `0` it passes no address on; calls without one share a larger budget of their own instead of counting against a visitor.
+* The same address is used in the audit log and for sign-in limits.
+* In production the API does not start without `WEB_API_KEY`, and logs a warning if calls arrive with the key but without an address (`WEB_TRUSTED_PROXIES` not set).
+
+**Tests:** SEC-API-01 oversize body → 413 ✅; SEC-API-02 malformed JSON → 400 ✅; SEC-API-03 rate limit → 429 ✅; SEC-API-04 limit >100 rejected ✅; SEC-API-05 unknown route → 404 envelope ✅; SEC-API-06 500 responses contain no stack/DB message ✅; RATE-01..10 (own budget per person and per address, forged headers and keys, ceiling, sign-in limit, photos, uploads, required key) ✅; RATE-WEB-01..06 (what the web server sends) ✅.
 
 ## 5. Cookies, CORS, CSP, HSTS, headers
 
@@ -190,7 +199,7 @@ Evidence:
 * **Owner authority.** Exactly one OWNER per workspace (partial unique index); invitations can never grant OWNER (CHECK); admins cannot invite admins, change roles or decide; only the owner approves suggestions, accepts price changes, links bookings and deletes the workspace.
 * **No invented money or bookings.** Listing prices are computed by the server from published data; request schemas for listings have no price fields and are `strict`. Approvals never create bookings or payments; a booking can only be *linked* if it is the owner's own CONFIRMED booking of that venue. Receipts, invoices and contracts exist only as files a member uploads; booking confirmations and price-change notices are system records nobody can edit or delete.
 * **Integrity.** Optimistic concurrency (`version`) on every editable row → `409 VERSION_CONFLICT`; price re-checks under a per-item advisory lock; suggestion decisions and invitation acceptance are atomic conditional updates (`updateMany … where status`), so double-approval or double-accept is impossible; `suggestion_events` and `workspace_activity` are append-only (trigger; only the actor FK may be nulled on account deletion).
-* **Invitations.** 32-byte random tokens, stored only as SHA-256; shown once; 14-day expiry; revocable; ACCOUNT invitations can be accepted only by the account with that email. Creating an ACCOUNT invitation answers the same whether or not the email has an account (no enumeration). Phone invitations send nothing: the inviter shares the link. Invitations are written to the audit log.
+* **Invitations.** 32-byte random tokens, stored only as SHA-256; shown once; 14-day expiry; revocable; ACCOUNT invitations can be accepted only by the account with that email, and only once that address is confirmed: until then the account is neither told about them nor shown them (`403 EMAIL_NOT_VERIFIED`, WS-INV-03b). Otherwise whoever signs up with somebody else's address would see and take their invitations. Creating an ACCOUNT invitation answers the same whether or not the email has an account (no enumeration). Phone invitations send nothing: the inviter shares the link. Invitations are written to the audit log.
 * **CSV.** Imports are size- and row-capped and parsed without evaluation; exports prefix cells that start with `= + - @`, tab or CR (formula injection).
 * **Limits.** 100 workspaces per owner, 300 plan items, task/guest/idea caps, 50 open suggestions per author, 10 attachments per suggestion; uploads have their own rate limit (`UPLOAD_RATE_LIMIT_MAX`).
 
@@ -256,9 +265,9 @@ Evidence:
 | Statement timeout on pool connections (`DATABASE_STATEMENT_TIMEOUT_MS`) | ✅ |
 | Backups: daily full + WAL/PITR, encrypted, restore drill monthly | 🕓 ops |
 | Secrets only via environment / secret manager; `.env` git-ignored; env validated; `SESSION_SECRET`-class values ≥ 32 chars | ✅ |
-| Dependency scanning: `npm audit` in CI (gate at `critical`), lockfile committed; Dependabot/Renovate recommended | ✅ (CI step) |
+| Dependency scanning: `npm audit` in CI (gate at `high`), lockfile committed; Dependabot/Renovate recommended | ✅ (CI step) |
 | Load-test credentials: `backend/tests/load/*.js` read `LOAD_USER_PASSWORD` / `SEED_ADMIN_*` from the environment only (the hard-coded k6 password was removed). The load environment (`npm run load:env`) refuses `NODE_ENV=production`, only resets a database whose name ends in `_load`, and raises rate limits for its own API process only | ✅ |
-| **Known advisory (accepted, tracked; re-investigated 2026-12-18):** `effect` ≤ 3.22.0 (GHSA-7589-6fvf-x4pw), reported by `npm audit` as 3 × high (`effect`, `@prisma/config`, `prisma`). Path: `prisma@7.10.1` (CLI, devDependency) → `@prisma/config@7.10.1` → `effect@3.20.0` (exact pin). Findings: (1) the vulnerable `Schema.TemplateLiteral` code is not referenced by `@prisma/config`; (2) nothing in the running API or the frontend imports `effect` — the runtime uses `@prisma/client` + `@prisma/adapter-pg`; (3) the CLI only reads our own `prisma.config.ts`, never user input. Remediation attempts: npm `overrides` (nested and flat) do not apply, because npm 11 does not override through the `peerOptional` edge `@prisma/client → prisma`; hand-editing the lockfile broke `@prisma/config` resolution at install time and was reverted. `npm audit fix --force` would downgrade to `prisma@6.12.0`, a breaking major downgrade incompatible with the Prisma 7 driver-adapter setup, so it was rejected. The only forward fix is Prisma 8 (currently `8.0.0-rc.45`, a release candidate — not adopted in a stabilization review). CI keeps gating `npm audit` at `critical`. **Unresolved:** remove the exception when a stable Prisma release ships a patched `@prisma/config`. **2026-12-22:** a fourth high finding appeared, `mysql2@3.24.4` (GHSA-f763-mv98-7rv9, SQL injection under MySQL's `NO_BACKSLASH_ESCAPES` mode), also pulled in only by the `prisma` CLI. The platform uses PostgreSQL only; no source or build output imports `mysql2`, and the CLI never connects to MySQL here. Same treatment: accepted and tracked until a patched Prisma release. | ⚠ accepted (dev tooling only) |
+| **Two holes in the Prisma CLI's own packages, closed 2026-12-29:** `effect` ≤ 3.22.0 (GHSA-7589-6fvf-x4pw) and `mysql2` ≤ 3.24.6 (GHSA-f763-mv98-7rv9), 4 × high in `npm audit`. Neither was in running code: only the `prisma` command loads them. The root `package.json` now overrides them with 3.22.6 and 3.27.0. npm applies such overrides only when `prisma` is also a development dependency of the root, which is why it is listed there; without it earlier attempts had no effect. Prisma 8 would not have helped, its CLI asks for the same `effect` version. `npm audit` reports 0, and CI fails from `high` on (was `critical`). When Prisma is updated, check whether the overrides are still needed. | ✅ |
 | Test-DB safety guard: test setup refuses any database whose name does not end in `_test`/`_e2e` | ✅ |
 
 ## 10. Privacy, logging, audit, monitoring, incident response
@@ -279,7 +288,7 @@ Evidence:
 | Slowloris | `headersTimeout`, `requestTimeout` | ✅ |
 | Unbounded queries | Pagination cap 100; statement timeout | ✅ |
 | Connection exhaustion | Bounded pg pool (`DATABASE_POOL_MAX`), connection timeout; exhaustion → `503` (not 500) | ✅ |
-| Search abuse | location ≤ 100 chars, `LIKE` metacharacters escaped, parameterized SQL, trigram indexes, keyset pagination, rate limits ✅; cached facets 🕓 | ✅ / 🕓 |
+| Search abuse | location ≤ 100 chars, `LIKE` metacharacters escaped, parameterized SQL, text and place indexes (DB-IDX-01 checks that they exist), keyset pagination, rate limits ✅; cached facets 🕓 | ✅ / 🕓 |
 | Vendor photo storage | 400 photos / 600 MB per business, 5 MB each, unused photos cleared first, upload rate limit; public photo reads have a limit of their own | ✅ |
 | Workspace abuse | per-owner/per-workspace caps (workspaces, items, tasks, guests, ideas, files, open suggestions), CSV row/size caps, upload rate limit | ✅ |
 | Floor plan JSON bombs | element count and document size caps | 🕓 |

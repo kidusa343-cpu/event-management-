@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { planSchema, suggestionDetailSchema, workspaceOverviewSchema } from '@event-platform/shared';
 import { withCsrf, type LoggedIn } from '../helpers/factories.js';
 import { controllableClock, createTestApp } from '../helpers/test-app.js';
@@ -72,7 +72,7 @@ describe('WS-SUG proposals of every kind', () => {
     expect(await prisma.workspace.findUniqueOrThrow({ where: { id: ws.id } })).toMatchObject({ budgetMinor: 50_000_000, currency: 'ETB' });
     expect((await prisma.idea.findUniqueOrThrow({ where: { id: idea.id } })).status).toBe('SELECTED');
     expect(await prisma.scheduleEntry.findFirstOrThrow({ where: { workspaceId: ws.id } })).toMatchObject({ title: 'Lunch', itemId: saved.id });
-    expect(await prisma.workspaceTask.findFirstOrThrow({ where: { workspaceId: ws.id } })).toMatchObject({ title: 'Taste the menu' });
+    expect(await prisma.workspaceTask.findMany({ where: { workspaceId: ws.id, suggestedKey: null } })).toEqual([expect.objectContaining({ title: 'Taste the menu' })]);
     expect(await prisma.booking.count()).toBe(0);
   });
 
@@ -212,6 +212,21 @@ describe('WS-CRUD details, duplicate fidelity and role dashboards', () => {
     const copiedItem = await c.prisma.planItem.findFirstOrThrow({ where: { workspaceId: id } });
     expect((await c.prisma.scheduleEntry.findFirstOrThrow({ where: { workspaceId: id } })).itemId).toBe(copiedItem.id);
     expect(copiedItem.id).not.toBe(item.id);
+  });
+
+  it('WS-CRUD-15 an event that is deleted while My Events is being read is left out; the page still opens', async () => {
+    const c = await setup();
+    const other = (await post(c.owner, WS, { name: 'Selam turns 30', eventType: 'BIRTHDAY' })).body.data as { id: string };
+    const read = c.prisma.workspaceMember.findMany.bind(c.prisma.workspaceMember);
+    const spy = vi.spyOn(c.prisma.workspaceMember, 'findMany').mockImplementationOnce(((args: Parameters<typeof read>[0]) =>
+      read(args).then(async (rows) => {
+        await c.prisma.workspace.delete({ where: { id: other.id } });
+        return rows;
+      })) as unknown as typeof read);
+    const res = await c.owner.agent.get(WS);
+    spy.mockRestore();
+    expect(res.status).toBe(200);
+    expect(res.body.data.map((w: { name: string }) => w.name)).toEqual(['Hanna & Dawit']);
   });
 
   it('WS-OVR-02 the dashboard is personal: helpers get helper steps and only their own tasks; owners are prompted about waiting suggestions and listing changes', async () => {

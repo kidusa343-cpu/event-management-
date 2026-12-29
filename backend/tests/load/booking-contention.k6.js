@@ -13,7 +13,7 @@ const CONTENDERS = 50;
 const accepted = new Counter('bookings_accepted');
 const conflicts = new Counter('slot_conflicts');
 const unexpected = new Counter('unexpected_responses');
-const acceptedInList = new Counter('accepted_after_race');
+const acceptedAfterRace = new Counter('accepted_after_race');
 
 http.setResponseCallback(http.expectedStatuses(200, 409));
 
@@ -43,6 +43,7 @@ export function setup() {
   if (quote.status !== 200 || !quote.json('data.available')) throw new Error(`quote failed: ${quote.status} ${quote.body}`);
 
   const requestIds = [];
+  const customers = [];
   for (let n = 1; n <= CONTENDERS; n += 1) {
     const customer = login(loadUserEmail(n), userPassword);
     const key = `k6-contention-${date}-${n}-${Math.random().toString(36).slice(2, 12)}`;
@@ -53,8 +54,9 @@ export function setup() {
     );
     if (res.status !== 201) throw new Error(`booking request ${n} failed: ${res.status} ${res.body}`);
     requestIds.push(res.json('data.id'));
+    customers.push(customer);
   }
-  return { orgId: org.id, requestIds, manager, startAt: Date.now() + 3000 };
+  return { orgId: org.id, requestIds, customers, manager, startAt: Date.now() + 3000 };
 }
 
 export default function ({ orgId, requestIds, manager, startAt }) {
@@ -70,11 +72,14 @@ export default function ({ orgId, requestIds, manager, startAt }) {
   check(res, { 'accepted or slot unavailable': (r) => r.status === 200 || r.status === 409 });
 }
 
-export function teardown({ orgId, manager, requestIds }) {
-  // Independent re-read after the race: of the 50 contending requests exactly one is ACCEPTED.
-  const res = http.get(`${API}/organizations/${orgId}/booking-requests`, { headers: manager, tags: { endpoint: 'setup' } });
-  const ids = new Set(requestIds);
-  const acceptedAfter = res.json('data').filter((r) => ids.has(r.id) && r.status === 'ACCEPTED').length;
-  acceptedInList.add(acceptedAfter);
-  check(res, { 'manager list readable': (r) => r.status === 200 });
+export function teardown({ requestIds, customers }) {
+  // Independent re-read after the race: every customer looks at their own request, exactly one is ACCEPTED.
+  // (Not the venue's inbox: it shows the first 200, waiting ones first, which repeated runs soon fill.)
+  let confirmed = 0;
+  requestIds.forEach((id, n) => {
+    const res = http.get(`${API}/booking-requests/${id}`, { headers: customers[n], tags: { endpoint: 'setup' } });
+    check(res, { 'request readable by its customer': (r) => r.status === 200 && ['PENDING', 'ACCEPTED'].includes(r.json('data.status')) });
+    if (res.status === 200 && res.json('data.status') === 'ACCEPTED' && res.json('data.bookingId')) confirmed += 1;
+  });
+  acceptedAfterRace.add(confirmed);
 }

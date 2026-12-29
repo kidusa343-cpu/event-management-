@@ -1,20 +1,25 @@
-import { TaskBoard } from '@/components/workspace/TaskBoard';
-import { getPeople, getTaskSuggestions, getTasks } from '@/lib/server-api';
+import { Checklist } from '@/components/workspace/Checklist';
+import { getPeople, getTaskSuggestions, getTasks, getWorkspace } from '@/lib/server-api';
+import { eventTypeLabel } from '@/lib/workspace-format';
 import { loadSection } from '@/lib/workspace-server';
 
-export default async function TasksPage({ params }: { params: Promise<{ id: string }> }) {
+/** The event's one checklist: what its kind commonly needs and whatever the customer adds. */
+export default async function ChecklistPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [tasks, suggestions, people] = await loadSection(id, () => Promise.all([getTasks(id), getTaskSuggestions(id), getPeople(id)]));
+  const [workspace, tasks, removed, people] = await loadSection(id, () => Promise.all([getWorkspace(id), getTasks(id), getTaskSuggestions(id), getPeople(id)]));
   const assignees = people.members.filter((m) => m.role !== 'VIEWER').map((m) => ({ id: m.userId, displayName: m.displayName }));
   return (
     <>
       <div className="ws-head">
         <div>
-          <h2>Tasks</h2>
-          <p>Only what you need. Add your own tasks, or pick from a few suggestions for this kind of event — nothing is forced on you.</p>
+          <h2>Checklist</h2>
+          <p>
+            Suggested for your {workspace ? eventTypeLabel(workspace).toLowerCase() : 'event'}. Keep what you need, remove what you don’t and add what’s missing.
+            What you choose or book for this event ticks itself off.
+          </p>
         </div>
       </div>
-      <TaskBoard tasks={tasks} suggestions={suggestions} assignees={assignees} />
+      <Checklist tasks={tasks} removed={removed} assignees={assignees} />
     </>
   );
 }

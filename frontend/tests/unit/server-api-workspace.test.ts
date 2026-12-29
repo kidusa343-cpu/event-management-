@@ -3,7 +3,8 @@ import { requestUrl, stubFetch } from '../helpers';
 import { NOW, OWNER_ID, WS_ID, itemFixture, workspaceFixture } from '../workspace-fixtures';
 
 let sid: string | undefined = 'opaque-session';
-vi.mock('next/headers', () => ({
+vi.mock('next/headers', () => ({ 
+  headers: async () => new Headers(),
   cookies: async () => ({ get: (name: string) => (name === 'sid' && sid ? { name, value: sid } : undefined) }),
 }));
 const nav = vi.hoisted(() => ({

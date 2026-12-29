@@ -57,7 +57,7 @@ Paths: `S` = `shared/tests/`, `BU` = `backend/tests/unit/`, `BI` = `backend/test
 | SEC-HDR-04 | Frontend CSP nonce + security headers; production `style-src-attr 'none'` (relaxation removed) | `FE/foundation.spec.ts`, `FU/form-and-csp.test.ts` | ✅ |
 | SEC-CSP-E2E | No style attributes in server HTML or hydrated DOM, and no CSP violations across 7 pages | `FE/phase1.spec.ts` (SEC-CSP-E2E), `FU/Autoplay.test.tsx` (Picture) | ✅ |
 | SEC-IMG-01 | Image optimizer limited to `/venues/**`, no query string, quality 75 | `next.config.ts`; covered by SEC-CSP-E2E page loads | ✅ (config) |
-| SEC-DEP-01 | `effect` ReDoS advisory (3 × high, Prisma CLI only) | `npm audit` | ⚠ accepted, unresolved upstream — see security.md §9 |
+| SEC-DEP-01 | No known holes in dependencies, development tools included (`effect` and `mysql2` in the Prisma CLI overridden with fixed versions) | `npm audit`, CI gate at `high` | ✅ 0 found, 2026-12-29 — security.md §9 |
 | SEC-LOG-01 | Log redaction | `BU/logger.test.ts` | ✅ |
 | SEC-UPL-* | File upload controls | `BS/uploads.todo.test.ts` | 🕓 |
 | SEC-PAY-* | Webhook signature, replay, ledger | `BS/payments.todo.test.ts` | 🕓 |
@@ -74,13 +74,16 @@ Paths: `S` = `shared/tests/`, `BU` = `backend/tests/unit/`, `BI` = `backend/test
 
 | ID | Requirement | Tests | Status |
 |---|---|---|---|
-| PERF-01 | Liveness p95 < 20 ms @ 50 VUs | `BL/health.k6.js`, `BU/health-router.test.ts` | ✅ p95 11.28 ms, ready 13.96 ms, 0 errors (was 26.42 ms) — performance.md §10.1 |
-| PERF-02 | Login p95 < 400 ms, me p95 < 150 ms | `BL/auth.k6.js` | ✅ login p95 336.47 ms, me 22.08 ms (10 VUs; ≈14 logins/s achieved — 20 RPS open-model not run) |
+| PERF-01 | Liveness p95 < 20 ms @ 50 VUs | `BL/health.k6.js`, `BU/health-router.test.ts` | ✅ p95 13.81 ms, ready 16.54 ms, 0 errors (2026-12-29) — performance.md §10.3 |
+| PERF-02 | Login p95 < 400 ms @ 20 RPS, me p95 < 150 ms | `BL/auth.k6.js` (`-e RATE=20`) | ✅ login p95 164 ms at 20 sign-ins a second, me 3.9 ms, 0 dropped (2026-12-29) |
 | PERF-03 | Stress / spike / soak profiles | `BL/stress.k6.js` | ✅ stress (1.9 M req, 0 failed, no 5xx); ✅ spike (no 5xx except 503; 1 of 688,791 failed, cause undetermined); ⛔ soak not run |
 | PERF-04 | Session `last_used_at` throttled writes | `BI/session.test.ts` | ✅ |
 | PERF-05 | Pagination limit capped at 100 | `S/schemas.test.ts`, `BI/security.test.ts` | ✅ |
-| PERF-06 | 50 concurrent confirmations on one slot: exactly 1 succeeds; accept p95 < 500 ms | `BL/booking-contention.k6.js`, `BI/booking-requests.test.ts` (20-way) | ✅ correctness (3/3 runs) · ❌ latency p95 566 ms — unresolved |
-| PERF-07 | Search p95 < 300 ms with 100k venues; availability < 100 ms; detail/quote < 150 ms | `BL/search.k6.js`, `BI/venues.test.ts` (SRCH-05 keyset) | ❌ search p95 513 ms @ 40 req/s (unresolved on dev hardware) · ✅ availability 67 ms, detail 60 ms, quote 69 ms |
+| PERF-08 | Pages count their own rows only, whatever everybody else has: My Events, overview, suggestions, ideas, venue search and page, a business's listings | `BI/query-cost.test.ts` PERF-COUNT-01..03 | ✅ |
+| PERF-09 | A signed-in request looks up who is asking in one query; an event reads itself once, the chosen options only, and a note once | `BI/query-cost.test.ts` PERF-AUTH-01, PERF-PLAN-01..03 | ✅ |
+| DB-IDX-01/02 | The hand-written search indexes exist, and the next generated migration would not drop anything | `BI/database.test.ts` | ✅ |
+| PERF-06 | 50 concurrent confirmations on one slot: exactly 1 succeeds; accept p95 < 500 ms; too late is refused without queueing | `BL/booking-contention.k6.js`, `BI/booking-requests.test.ts` (20-way, already booked) | ✅ 7 of 7 runs, p95 265–421 ms (was 615 ms) |
+| PERF-07 | Search p95 < 300 ms with 100k venues; availability < 100 ms; detail/quote < 150 ms | `BL/search.k6.js`, `BI/venues.test.ts` (SRCH-05 keyset, SRCH-11 same answers) | ✅ at 100 req/s: search p95 11 ms, availability 8 ms, detail 9 ms, quote 8 ms (search was 366 ms at 15 req/s) |
 
 ## 5. Phase 1 — login, venue marketplace & scheduling (implemented)
 
@@ -101,6 +104,7 @@ Paths: `S` = `shared/tests/`, `BU` = `backend/tests/unit/`, `BI` = `backend/test
 | VEN-DET-01 | Venue detail: gallery, location, pricing rules, fees, capacity by arrangement, spaces/dimensions, facilities, accessibility, parking, reviews, opening hours, booking conditions | `BI/venues.test.ts`, `FU/presentational.test.tsx` (gallery, reveal), `FE/phase1.spec.ts` | ✅ |
 | SRCH-09 | Filter by location (city/region/country/name, case-insensitive), category, event type, guests | `BI/venues.test.ts` | ✅ |
 | SRCH-10 | Date filter excludes venues closed on that weekday | `BI/venues.test.ts` | ✅ |
+| SRCH-11 | The fast location search answers exactly like checking every venue: every combination of place, name, category, guests, event type and date, page by page | `BI/venues.test.ts` | ✅ |
 | SRCH-05/06 | Cursor pagination (limit ≤ 50); SQL/LIKE metacharacters treated as data (location ≤ 100 chars) | `BI/venues.test.ts` | ✅ |
 | AVL-01..07 | Opening hours in venue time zone (incl. past midnight, DST gaps rejected), half-open ranges, slot alignment, min/max duration, lead time/horizon, buffers | `S/availability.test.ts`, `S/zoned-time.test.ts`, `S/time-range.test.ts`, `BI/venues.test.ts` | ✅ |
 | AVL-08 | Availability checks and quotes are advisory (create nothing, lock nothing) | `BI/venues.test.ts` | ✅ |
@@ -148,7 +152,7 @@ One workspace per event, inside one shell (`/my-events/[id]/…`: Overview, Plan
 
 | ID | Requirement | Tests | Status |
 |---|---|---|---|
-| WS-CAT-01..04 | Event types (8, incl. Custom), location kinds (Home, Office, Venue, Other, Not decided — no Destination), plan categories = Places & Venues + the nine vendor categories, task ideas per event type | `S/workspace.test.ts` | ✅ |
+| WS-CAT-01..03 | Event types (10 since 2026-12-29, incl. Custom), location kinds (Home, Office, Venue, Other, Not decided — no Destination), plan categories = Places & Venues + the nine vendor categories (WS-CAT-04, task ideas per event type, became CHK-REC-02, §5h) | `S/workspace.test.ts` | ✅ |
 | WS-ROLE-01..06 | Role matrix: Owner decides; Admin helps (tasks, guests, records, invitations, saved alternatives) but cannot choose, approve or accept prices; Editor contributes ideas/suggestions and works on assigned tasks; Viewer reads; who may grant which role | `S/workspace.test.ts`, `BI/workspace-collab.test.ts`, `BI/workspace-plan.test.ts` | ✅ |
 | WS-BUD-01..05 | Budget summary: listed, extras, custom, booked per currency (never summed across currencies); awaiting and unavailable never counted; saved alternatives kept separate; remaining/over | `S/workspace.test.ts`, `BI/workspace-plan.test.ts` | ✅ |
 | WS-PROG-01 | Planning progress (date, place, services, budget, guests, tasks) | `S/workspace.test.ts` | ✅ |
@@ -157,7 +161,9 @@ One workspace per event, inside one shell (`/my-events/[id]/…`: Overview, Plan
 | WS-CRUD-01..11 | Create (optional details), list cards, open, edit with version, duplicate (booked → awaiting, RSVPs reset), archive (read-only, 409 on writes) / restore, delete, isolation (non-members get 404), per-owner cap | `BI/workspaces.test.ts` | ✅ |
 | WS-OVR-01 | Dashboard in one request: progress, chosen items, totals, upcoming, due tasks, pending suggestions, role-specific next steps | `BI/workspaces.test.ts` | ✅ |
 | WS-PLAN-01..11 | Exact vendor option + package + extras priced by the server from the listing; client prices refused; awaiting without a package; venues priced by the venue quote once scheduled; custom items identified; multiple chosen; role limits; undoable remove; replace; concurrent edits (one wins); import of saved venues, within the 300-item cap | `BI/workspace-plan.test.ts` | ✅ |
+| WS-PRICE-06 | Opening the plan reads it once while nothing changed; a change is in the very same answer on every page | `BI/workspace-plan.test.ts` | ✅ |
 | WS-PRICE-01..05 | Listing price change → kept snapshot + pending price + record + owner notification (deduplicated); explicit acceptance; unavailable listings flagged, never silently replaced; agreed booking prices preserved; cancelled booking → awaiting | `BI/workspace-plan.test.ts` | ✅ |
+| WS-INV-03b | An invitation to an email address reaches only an account that has confirmed that address | `BI/workspace-collab.test.ts`, `FU/workspace-boards.test.tsx` | ✅ |
 | WS-INV-01..06 | Invitations by account email, phone (link only, no SMS) or open link; hashed single-use tokens, 14-day expiry, atomic accept, no account-existence oracle; role grants limited; owner cannot leave; removal | `BI/workspace-collab.test.ts` | ✅ |
 | WS-SUG-01..07 | Suggestions with server-computed subject and exact listed price; comments; revise/withdraw by author; owner-only decisions (Approve, Decline, Request changes); approval applies the proposal in the same transaction exactly as proposed (an ADD_ITEM lands saved or chosen as shown to the owner), re-checks the price (PRICE_CHANGED), never books or pays; append-only history | `BI/workspace-collab.test.ts` | ✅ |
 | WS-SUG-08..10 | Every proposal kind (remove, choose, budget, idea, schedule entry, task) is described from server data and applied exactly on approval; proposals must reference this workspace's items/ideas/files; approval re-checks they still exist (409, nothing changes); revise after "changes requested" returns to Pending; only the author revises; withdraw is final; stale versions 409 | `BI/workspace-paths.test.ts` | ✅ |
@@ -165,9 +171,9 @@ One workspace per event, inside one shell (`/my-events/[id]/…`: Overview, Plan
 | WS-CRUD-12..13, WS-OVR-02 | End date not before start date; dates can be cleared. Duplicate keeps links inside the copy (subtask → copied parent, idea → copied collection, schedule → copied item). Dashboard per role: helpers get helper steps and only their own tasks; owners are prompted about waiting suggestions and listing changes (≤ 4 steps) | `BI/workspace-paths.test.ts` | ✅ |
 | WS-CT-01..02 | Every workspace/invitation/notification route builder keeps hostile ids inside one encoded path segment; exact mounted paths; no two endpoints collide; small helpers (vendor category guard, unread query, over-long guest names) | `S/workspace-routes.test.ts` | ✅ |
 | WS-NOT-01..03 | Notifications for invitations, suggestions, comments, decisions, assignments, deadlines (lazy sweep, deduplicated), price changes; preferences mute kinds; read / read all | `BI/workspace-collab.test.ts` | ✅ |
-| WS-SCHED-01..02, WS-TASK-01..03, WS-IDEA-01..03, WS-GUEST-01..03, WS-FILE-01..03, WS-REC-01, WS-ACT-01 | Multi-day schedule with places and reminders; optional suggested tasks, subtasks, assignment, editor works only on own tasks; moodboard (marketplace photos, uploads, https links, notes, collections, status); guests (groups, RSVP, plus-ones, dietary, import/export); uploads (magic-byte sniffing, 5 MB, quotas, private, safe headers); manual vs system records; activity history | `BI/workspace-organize.test.ts` | ✅ |
+| WS-SCHED-01..02, WS-TASK-01..03, WS-IDEA-01..03, WS-GUEST-01..03, WS-FILE-01..03, WS-REC-01, WS-ACT-01 | Multi-day schedule with places and reminders; subtasks, assignment, editor works only on own tasks (suggested tasks are the checklist now, §5h); moodboard (marketplace photos, uploads, https links, notes, collections, status); guests (groups, RSVP, plus-ones, dietary, import/export); uploads (magic-byte sniffing, 5 MB, quotas, private, safe headers); manual vs system records; activity history | `BI/workspace-organize.test.ts` | ✅ |
 | WS-FMT-01..07 | Amount parsing in integer minor units, “Awaiting confirmation” never a number, saved/chosen/booked labels, dates and countdowns, category slugs, nine sections in one shell, proposal wording | `FU/workspace-format.test.ts` | ✅ |
-| WS-UI-01..19d | Wizard (only type + name required; five locations; Other place needs no name); item card permissions (owner chooses + undo, editor suggests, viewer read-only, admin cannot accept prices); itemised prices; failed save reported; suggestion decisions owner-only; Add to my event from vendor options (signed out → sign in; exact configuration, never a price; editor suggests; invalid config blocked); tasks (assigned-only for editors, optional ideas, add/edit/undo/subtasks); shell navigation and identity | `FU/workspace-ui.test.tsx` | ✅ |
+| WS-UI-01..18 (15, 16 and 19a–d on tasks became CHK-UI-02..11, §5h) | Wizard (only type + name required; five locations; Other place needs no name); item card permissions (owner chooses + undo, editor suggests, viewer read-only, admin cannot accept prices); itemised prices; failed save reported; suggestion decisions owner-only; Add to my event from vendor options (signed out → sign in; exact configuration, never a price; editor suggests; invalid config blocked); shell navigation and identity | `FU/workspace-ui.test.tsx` | ✅ |
 | WS-UI-20..48, WS-API-01/02 | Details form; compare table; custom items (and editor suggestions); venue date/hours; notes; venue picker; import saved venues; booking link/unlink; budget suggestion; schedule timeline/calendar/add/undo/suggest; guests add/RSVP/import/read-only; moodboard upload/link/collections/permissions; invitations (phone → link, no SMS), roles, leave, accept; suggestions inbox; records (system not deletable, receipt upload); notifications + preferences; client error copy and raw upload | `FU/workspace-boards.test.tsx` | ✅ |
 | SSR-WS-01..04 | Server-side section reads validated against contracts; unknown → null; other people’s workspaces → 404; signed out → sign in | `FU/server-api-workspace.test.ts` | ✅ |
 | WS-E2E-01..03 | Owner: marketplace option → chosen with exact listed price and extras → studio → budget total; venue awaiting never counted; one shell navigation; phone layout without overflow. Collaborator: invitation link → sign in → accept → suggest from marketplace → API refuses the editor’s approval (403) → owner approves → saved, not booked. Browsing needs no workspace; foreign workspace 404 | `FE/workspace.spec.ts` | see README results |
@@ -229,7 +235,7 @@ Numbers follow the brief "Build the Luxury Vendor Website and Dashboard". Supers
 | §2 profile | Name, about, contact, website, cover; what customers see of it | `S/business.test.ts` BIZ-SH-07; `BI/business.test.ts` BUS-02a..b; `FU/vendor-shell.test.tsx` VW-UI-15..20; `FU/business-server.test.tsx` VW-SSR-06..07 | ✅ |
 | §2, §8 only their own | 401 / 404 / 403 on every business route; foreign ids refused inside one's own business; staff read-only and without money; CSRF; not cached | `S/business.test.ts` BIZ-SH-14; `BI/business.test.ts` BUS-01a..d, 07f; `FE/vendor.spec.ts` VW-E2E-04 | ✅ |
 | §2 test account | One ordinary vendor account from the environment, repeatable, never an administrator, never in production | `BI/seed-vendor-account.test.ts` (7); `BU/seed-config.test.ts` | ✅ |
-| §3 dashboard | Active listings, bookings, upcoming, waiting; next bookings; activity; booked value per month as chart and table; honest when empty | `BI/business.test.ts` BUS-08a..b; `FU/vendor-shell.test.tsx` VW-UI-21, 24, 25; `FE/vendor.spec.ts` VW-E2E-03 | ✅ |
+| §3 dashboard | Active listings, bookings, upcoming, waiting; next bookings; activity; booked value per month as chart and table; honest when empty | `BI/business.test.ts` BUS-08a..c; `FU/vendor-shell.test.tsx` VW-UI-21, 24, 25; `FE/vendor.spec.ts` VW-E2E-03 | ✅ |
 | §4 listings | Create, publish, edit, unpublish, delete; ten categories with their own fields; complete before publishing; customers see exactly what was written | `S/business.test.ts` BIZ-SH-04..06, 08..10; `BI/business.test.ts` BUS-03a..l; `FU/vendor-lib.test.ts`; `FU/vendor-editor.test.tsx` VW-ED-01..15, 20..22; `FE/vendor.spec.ts` VW-E2E-01, 05 | ✅ |
 | §4 photos | Real photos only, checked by content; own uploads only; order, cover, descriptions; storage limit | `S/business.test.ts` BIZ-SH-12; `BI/business.test.ts` BUS-04a..d; `FU/vendor-editor.test.tsx` VW-ED-16..19; `FU/photo-route.test.ts` VW-PH-01..03; `FE/vendor.spec.ts` VW-E2E-01 | ✅ |
 | §5 prices and packages | Own prices, packages, additional services, inclusions; pause an option; an amount that can be read two ways is refused | `S/business.test.ts` BIZ-SH-01..03, 11; `BI/business.test.ts` BUS-05c..d; `FU/vendor-lib.test.ts`; `FU/vendor-option-editor.test.tsx` VW-OP-01..11 | ✅ |
@@ -239,6 +245,39 @@ Numbers follow the brief "Build the Luxury Vendor Website and Dashboard". Supers
 | §8 one system | Same tables and accounts; additive migration; a new seed never undoes work done on the vendor website; strict CSP on every vendor page | `BI/database.test.ts`; `BI/seed-vendors.test.ts` SEED-VND-05; `BI/seed-vendor-account.test.ts`; `FE/vendor.spec.ts` VW-E2E-06; every earlier suite still passes | ✅ |
 
 **Not covered by a test:** email delivery (messages are only written to the API log), load on the new endpoints (k6 was not rerun), and browsers other than Chromium.
+
+## 5g. Vendor website and marketplace as one platform (2026-12-28)
+
+Numbers follow the brief "Vendor Platform — Final Integration, Verification & Performance Phase".
+
+| ID | Requirement | Tests | Status |
+|---|---|---|---|
+| §2 no email confirmation for vendors | Sign up, signed in, name the business, publish; no mail sent; no approval step | `BI/organizations.test.ts` VP-01; `FU/RegisterForm.test.tsx` VP-02; `FE/vendor.spec.ts` VW-E2E-05; `FE/marketplace.spec.ts` MKT-E2E-01 | ✅ |
+| §3 published is visible at once | Every category and venues: private draft → live → edited → unpublished → live → deleted; right category only; own photo, words, packages, exact price | `BI/marketplace-sync.test.ts` SYNC-01..03; `FE/marketplace.spec.ts` MKT-E2E-01, 02 | ✅ |
+| §3 without reloading | A page left open is brought up to date on coming back to it (tab, window, Back button); what was typed or chosen stays | `FU/navigation.test.tsx` LIVE-01..04; `FU/my-planning.test.tsx` MYP-05; `FU/vendor-calendar.test.tsx` SUP-UI-07b; `FE/marketplace.spec.ts` MKT-E2E-01, 02 | ✅ |
+| §3 private stays private | Drafts and unpublished listings answer 404; an open page of one cannot book it | `BI/marketplace-sync.test.ts` SYNC-01, 04; `FE/vendor.spec.ts` VW-E2E-01, 04; `FE/marketplace.spec.ts` MKT-E2E-01 | ✅ |
+| §5 prices | New price at once; a price changed while booking is refused and the new one shown; confirmed bookings keep theirs | `BI/marketplace-sync.test.ts` SYNC-02, 05; `FU/planning.test.tsx` VND-UI-05b; `FU/vendor-options.test.tsx`; `FE/marketplace.spec.ts` MKT-E2E-01 | ✅ |
+| §5 availability | Bookings against closing a date, unpublishing or repricing at the same moment end in one order or the other; 20 customers for one car: one booking; a double press: one booking; the date filter leaves out what is booked | `BI/marketplace-sync.test.ts` SYNC-05a..e, 06, 07, 08, 08b; `backend/tests/load/vendor.k6.js` (40 at once) | ✅ |
+| §6 complete journey | Vendor signs up to customer books, both sides agree; a request declined with a reason | `FE/marketplace.spec.ts` MKT-E2E-01, 03; `FE/vendor.spec.ts` VW-E2E-02, 03 | ✅ |
+| §7 speed | Fewer and joined queries, two indexes, database connections that stay open, parallel page loading, no vendor loaded before it is opened, a line at the top while a page is on its way | `backend/tests/load/vendor.k6.js`; `FU/navigation.test.tsx` NAVP-01..04; `FU/business-server.test.tsx` VW-SSR-01..03; `FE/marketplace.spec.ts` MKT-E2E-04; `BI/database-pool.test.ts`; measurements in `performance.md` §10.2 | ✅ |
+| §8 rate limiting | Each visitor has a limit of their own, also behind the web server; forged addresses and keys change nothing | `BI/rate-limit.test.ts` RATE-01..09; `BU/env.test.ts` RATE-10; `FU/visitor.test.ts` RATE-WEB-01..05; `FU/server-api.test.ts` RATE-WEB-06; crowd run in `performance.md` §10.2 | ✅ |
+| §9 every visible control | Buttons, choices, fields and links on vendor and customer pages, desktop and phone, without console errors or failed requests | `FE/visible-controls.spec.ts` CTRL-E2E-01..03; `FU/workspace-ui.test.tsx` WS-UI-12, 12b | ✅ |
+
+**Not covered by a test:** real email delivery, browsers other than Chromium, more than one API instance (the limits are counted in memory).
+
+## 5h. Event checklist (2026-12-29)
+
+| ID | Requirement | Tests | Status |
+|---|---|---|---|
+| Recommended for the kind of event | Ten kinds, each with its own short list in order of importance; none for a venue when the place is known; graduation and engagement are kinds of their own; every recommendation leads to where it is arranged | `S/checklist.test.ts` CHK-REC-01..04; `BI/checklist.test.ts` CHK-API-01, 02; `FU/checklist.test.tsx` CHK-UI-01, 14; `FE/checklist.spec.ts` CHK-E2E-01, 02 | ✅ |
+| Keep, remove, add | Removed with Undo, stays away, can be put back as it was; own items with a word and Enter | `BI/checklist.test.ts` CHK-API-03, 03b, 04; `FU/checklist.test.tsx` CHK-UI-05, 06; `FE/checklist.spec.ts` CHK-E2E-01 | ✅ |
+| Ticks itself off | Booking, choosing, arranging elsewhere, guests, budget, schedule; only the right kind of supplier; opens again on Maybe, removal or a listing that is gone; a cancelled booking reads "not booked yet" | `S/checklist.test.ts` CHK-AUTO-01..05; `BI/checklist.test.ts` CHK-API-06..09, 07c, 07d, 17; `BI/workspace-plan.test.ts` WS-PRICE-06; `FU/checklist.test.tsx` CHK-UI-04; `FE/checklist.spec.ts` CHK-E2E-01..03 | ✅ |
+| Ticked by hand | Shown at once, undone if it could not be saved; the customer's decision stays until something new is chosen, or what was chosen is booked | `S/checklist.test.ts` CHK-AUTO-06, 07; `BI/checklist.test.ts` CHK-API-07b, 10; `FU/checklist.test.tsx` CHK-UI-02, 03, 08; `FE/checklist.spec.ts` CHK-E2E-01 | ✅ |
+| Summary: completed and left | At the end of the list; one line on Overview and My Planning | `S/checklist.test.ts` CHK-SUM-01, 02; `FU/checklist.test.tsx` CHK-UI-07, 13; `FE/checklist.spec.ts` CHK-E2E-01 | ✅ |
+| Each event has its own | Nothing done in one event shows in, or is reachable through, another; copies start fresh, without what was removed | `BI/checklist.test.ts` CHK-API-05, 14, 14b; `FE/checklist.spec.ts` CHK-E2E-02 | ✅ |
+| Fits what was there | Another kind of event (nothing a person put there is ever taken away), events and suggested tasks from before, archived events, roles, progress, "Coming up" and reminders | `BI/checklist.test.ts` CHK-API-11, 11b, 12, 13, 15, 16; `BI/database.test.ts` DB-MIG-01; `FU/checklist.test.tsx` CHK-UI-09..12; `FE/checklist.spec.ts` CHK-E2E-04 | ✅ |
+| Several people, several tabs | Details saved while something else changed: only what was edited is sent, a tick or booking meanwhile stays, the same field changed by a teammate is said first, typed text is never lost; an event deleted while My Events loads | `FU/checklist.test.tsx` CHK-UI-15..19; `BI/workspace-paths.test.ts` WS-CRUD-15 | ✅ |
+| Phone | No sideways scrolling at 320, 390 and 768 px, controls at least 40 px high, a list left open catches up | `FE/checklist.spec.ts` CHK-E2E-03 | ✅ |
 
 ## 6. Planned business modules (🕓 — feature-specific specs exist as `it.todo`)
 

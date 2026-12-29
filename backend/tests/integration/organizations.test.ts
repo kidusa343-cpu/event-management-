@@ -20,7 +20,7 @@ describe('ORG-01 create organization', () => {
     expect(audit).toMatchObject({ actorUserId: user.id, organizationId: res.body.data.id });
   });
 
-  it('requires authentication (401), CSRF (403) and a verified email (403)', async () => {
+  it('requires authentication (401) and CSRF (403)', async () => {
     const { app, prisma } = createTestApp();
     const body = { name: 'Acme', kind: 'VENDOR' };
     expect((await request(app).post('/api/v1/organizations').send(body)).status).toBe(401);
@@ -31,12 +31,20 @@ describe('ORG-01 create organization', () => {
     expect(noCsrf.status).toBe(403);
     expect(noCsrf.body.error.code).toBe('CSRF_FAILED');
 
-    const unverified = await createUser(prisma, { verified: false });
-    const u = await loginAs(app, unverified.email);
-    const res = await u.agent.post('/api/v1/organizations').set(withCsrf(u)).send(body);
-    expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe('EMAIL_NOT_VERIFIED');
     expect(await prisma.organization.count()).toBe(0);
+  });
+
+  it('VP-01 a vendor starts right after registering: no mail, no confirmation, no approval', async () => {
+    const { app, prisma, mailer } = createTestApp();
+    const account = { email: 'new.vendor@example.com', password: 'a very strong passphrase', displayName: 'Selam Vendor', forBusiness: true };
+    await request(app).post('/api/v1/auth/register').send(account).expect(202);
+    expect(mailer.messages).toEqual([]);
+    const s = await loginAs(app, account.email, account.password);
+    const org = (await s.agent.post('/api/v1/organizations').set(withCsrf(s)).send({ name: 'Selam Cars', kind: 'VENDOR' }).expect(201)).body.data as { id: string };
+    const listing = { category: 'TRANSPORTATION', name: 'Selam Cars', city: 'Addis Ababa', country: 'Ethiopia', timezone: 'Africa/Addis_Ababa', currency: 'ETB' };
+    await s.agent.post(`/api/v1/organizations/${org.id}/listings`).set(withCsrf(s)).send(listing).expect(201);
+    // Nothing claims that the address was confirmed: it was not.
+    expect((await prisma.user.findUniqueOrThrow({ where: { email: account.email } })).emailVerifiedAt).toBeNull();
   });
 
   it.each([

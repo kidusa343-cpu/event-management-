@@ -329,6 +329,9 @@ model Venue {
   @@index([status, category])
   @@index([status, city])
   @@index([organizationId])
+  /// Text search on names. Partial indexes (listing order, places) are hand-written in the migrations:
+  /// Prisma cannot describe those and leaves them alone, but drops any other index not mentioned here.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "venues_name_trgm_idx")
   @@map("venues")
 }
 
@@ -656,6 +659,9 @@ model Vendor {
 
   @@index([status, category, featured])
   @@index([organizationId])
+  @@index([tags], type: Gin)
+  @@index([city(ops: raw("gin_trgm_ops"))], type: Gin, map: "vendors_city_trgm_idx")
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "vendors_name_trgm_idx")
   @@map("vendors")
 }
 
@@ -858,6 +864,9 @@ model VendorBooking {
   @@index([customerId, startDate])
   @@index([serviceId, startDate])
   @@index([vendorId, startDate])
+  /// The business's own pages: counts per bucket, and the latest bookings with their value per month.
+  @@index([vendorId, status, endDate, startDate])
+  @@index([vendorId, confirmedAt])
   @@map("vendor_bookings")
 }
 
@@ -885,7 +894,9 @@ model VendorBookingSlot {
 
 enum WorkspaceEventType {
   WEDDING
+  ENGAGEMENT
   BIRTHDAY
+  GRADUATION
   TRIP
   CORPORATE
   FESTIVAL
@@ -1059,25 +1070,27 @@ enum NotificationKind {
 }
 
 model Workspace {
-  id              String                @id @default(uuid()) @db.Uuid
-  ownerId         String                @map("owner_id") @db.Uuid
-  name            String                @db.VarChar(120)
-  eventType       WorkspaceEventType    @map("event_type")
-  customTypeLabel String?               @map("custom_type_label") @db.VarChar(60)
-  locationKind    WorkspaceLocationKind @default(UNDECIDED) @map("location_kind")
-  locationNote    String?               @map("location_note") @db.VarChar(200)
-  startDate       DateTime?             @map("start_date") @db.Date
-  endDate         DateTime?             @map("end_date") @db.Date
-  guestEstimate   Int?                  @map("guest_estimate")
-  budgetMinor     Int?                  @map("budget_minor")
-  currency        String                @default("ETB") @db.Char(3)
-  description     String?
-  coverImage      String?               @map("cover_image") @db.VarChar(300)
-  status          WorkspaceStatus       @default(ACTIVE)
-  archivedAt      DateTime?             @map("archived_at") @db.Timestamptz(3)
-  version         Int                   @default(1)
-  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                 String                @id @default(uuid()) @db.Uuid
+  ownerId            String                @map("owner_id") @db.Uuid
+  name               String                @db.VarChar(120)
+  eventType          WorkspaceEventType    @map("event_type")
+  customTypeLabel    String?               @map("custom_type_label") @db.VarChar(60)
+  locationKind       WorkspaceLocationKind @default(UNDECIDED) @map("location_kind")
+  locationNote       String?               @map("location_note") @db.VarChar(200)
+  startDate          DateTime?             @map("start_date") @db.Date
+  endDate            DateTime?             @map("end_date") @db.Date
+  guestEstimate      Int?                  @map("guest_estimate")
+  budgetMinor        Int?                  @map("budget_minor")
+  currency           String                @default("ETB") @db.Char(3)
+  description        String?
+  coverImage         String?               @map("cover_image") @db.VarChar(300)
+  status             WorkspaceStatus       @default(ACTIVE)
+  archivedAt         DateTime?             @map("archived_at") @db.Timestamptz(3)
+  /// When the recommendations for this kind of event were put on its checklist; null until then.
+  checklistStartedAt DateTime?             @map("checklist_started_at") @db.Timestamptz(3)
+  version            Int                   @default(1)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   owner          User                  @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   members        WorkspaceMember[]
@@ -1236,7 +1249,10 @@ model WorkspaceTask {
   remindAt     DateTime?     @map("remind_at") @db.Timestamptz(3)
   assigneeId   String?       @map("assignee_id") @db.Uuid
   category     PlanCategory?
+  /// A recommendation (shared RECOMMENDATIONS) rather than something the customer added.
   suggestedKey String?       @map("suggested_key") @db.VarChar(60)
+  /// Plan items (or `guests`, `budget`) the customer unticked a recommendation for.
+  reopenedFor  String[]      @default([]) @map("reopened_for")
   completedAt  DateTime?     @map("completed_at") @db.Timestamptz(3)
   createdById  String?       @map("created_by_id") @db.Uuid
   version      Int           @default(1)

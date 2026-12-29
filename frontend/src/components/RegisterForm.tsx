@@ -1,16 +1,38 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { PASSWORD_POLICY, registerRequestSchema } from '@event-platform/shared';
 import { ApiError, api, userMessageFor } from '@/lib/api-client';
 import { validateForm, type FieldErrors } from '@/lib/form';
 import { PasswordField } from './PasswordField';
 
-/** `signIn`: where to go next once the account exists (shown as a link when given). */
-export function RegisterForm({ signIn }: { signIn?: string }) {
+/**
+ * Registering answers the same whether or not the address already had an account, so a wrong password here
+ * most likely means that it did. Returns what to tell the person, or null when they are signed in.
+ */
+async function signInNow(signIn: string, { email, password }: { email: string; password: string }): Promise<ReactNode> {
+  const link = <Link prefetch={false} href={signIn}>Sign in</Link>;
+  try {
+    await api.login({ email, password });
+    return null;
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'INVALID_CREDENTIALS') {
+      return <>We could not sign you in. If this email already has an account, use the password you chose for it. {link} or <Link prefetch={false} href="/forgot-password">reset your password</Link>.</>;
+    }
+    return <>Your account is ready, but we could not sign you in just now. {link}</>;
+  }
+}
+
+/**
+ * `business`: someone who signs up to list a business. They have nothing to confirm: they are signed in at
+ * once and go on to `next`; `signIn` is offered when that did not work.
+ */
+export function RegisterForm({ business }: { business?: { signIn: string; next: string } }) {
+  const router = useRouter();
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<ReactNode>(null);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -31,8 +53,16 @@ export function RegisterForm({ signIn }: { signIn?: string }) {
     setErrors({});
     setSubmitting(true);
     try {
-      await api.register(result.data);
-      setDone(true);
+      await api.register(business ? { ...result.data, forBusiness: true } : result.data);
+      if (business) {
+        const failed = await signInNow(business.signIn, result.data);
+        if (failed) setFormError(failed);
+        else {
+          router.replace(business.next);
+          router.refresh();
+          return; // stays busy until the next page is there
+        }
+      } else setDone(true);
     } catch (error) {
       if (error instanceof ApiError && error.details) {
         const fromServer: FieldErrors = {};
@@ -40,9 +70,8 @@ export function RegisterForm({ signIn }: { signIn?: string }) {
         setErrors(fromServer);
       }
       setFormError(userMessageFor(error));
-    } finally {
-      setSubmitting(false);
     }
+    setSubmitting(false);
   }
 
   if (done) {
@@ -50,7 +79,6 @@ export function RegisterForm({ signIn }: { signIn?: string }) {
       <p role="status" className="notice notice--success">
         Thanks! If the details are valid you will receive an email with a link to verify your address.
         You can sign in now.
-        {signIn && <> <Link prefetch={false} href={signIn}>Sign in</Link></>}
       </p>
     );
   }

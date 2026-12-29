@@ -775,4 +775,20 @@ describe('BUS-08 dashboard', () => {
     expect(d.performance).toMatchObject({ currency: 'ETB', otherCurrencyBookings: 1 });
     expect(d.performance!.months.at(-1)).toEqual({ month: '2026-12', bookings: 1, valueMinor: 1_800_000 });
   });
+
+  it('BUS-08c what was done to a listing that is gone stays on record, but leads nowhere', async () => {
+    const b = await business();
+    const kept = await draft(b, 'VENUES', 'Kept Hall');
+    const gone = await publishedFleet(b);
+    await post(b, `/listings/${gone.id}/unpublish`).expect(200);
+    await del(b, `/listings/${gone.id}`).expect(204);
+    const { activity } = businessDashboardSchema.parse((await get(b, '/dashboard')).body.data);
+    expect(activity.map((a) => [a.title, a.detail, a.href]).sort()).toEqual([
+      ['Draft started', gone.name, null],
+      ['Draft started', 'Kept Hall', `/vendor/listings/${kept}`],
+      ['Listing deleted', gone.name, null],
+      ['Listing published', gone.name, null],
+      ['Listing unpublished', gone.name, null],
+    ].sort());
+  });
 });

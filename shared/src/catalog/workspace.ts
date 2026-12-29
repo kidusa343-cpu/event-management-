@@ -6,12 +6,14 @@ import { VENDOR_CATEGORIES, VENDOR_CATEGORY_INFO, type VendorCategory } from './
  * solely to hide controls a member cannot use.
  */
 
-export const WORKSPACE_EVENT_TYPES = ['WEDDING', 'BIRTHDAY', 'TRIP', 'CORPORATE', 'FESTIVAL', 'FAMILY', 'PRIVATE_PARTY', 'CUSTOM'] as const;
+export const WORKSPACE_EVENT_TYPES = ['WEDDING', 'ENGAGEMENT', 'BIRTHDAY', 'GRADUATION', 'TRIP', 'CORPORATE', 'FESTIVAL', 'FAMILY', 'PRIVATE_PARTY', 'CUSTOM'] as const;
 export type WorkspaceEventType = (typeof WORKSPACE_EVENT_TYPES)[number];
 
 export const WORKSPACE_EVENT_TYPE_LABELS: Readonly<Record<WorkspaceEventType, string>> = {
   WEDDING: 'Wedding',
+  ENGAGEMENT: 'Engagement',
   BIRTHDAY: 'Birthday',
+  GRADUATION: 'Graduation',
   TRIP: 'Vacation or trip',
   CORPORATE: 'Corporate event',
   FESTIVAL: 'Concert or festival',
@@ -244,75 +246,3 @@ export type InvitationChannel = (typeof INVITATION_CHANNELS)[number];
 export const ATTACHMENT_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
 export type AttachmentMimeType = (typeof ATTACHMENT_MIME_TYPES)[number];
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
-
-// ── Optional suggested tasks per event type ────────────────────────────────────────────────
-
-export interface TaskSuggestion {
-  key: string;
-  title: string;
-  /** Suggested due date: this many days before the event (when it has a date). */
-  daysBefore: number;
-  category?: PlanCategory;
-}
-
-const common = {
-  guests: { key: 'guest-list', title: 'Draft the guest list', daysBefore: 60 },
-  budget: { key: 'set-budget', title: 'Agree an overall budget', daysBefore: 90 },
-  confirm: { key: 'confirm-vendors', title: 'Confirm times with everyone involved', daysBefore: 7 },
-} satisfies Record<string, TaskSuggestion>;
-
-export const TASK_SUGGESTIONS: Readonly<Record<WorkspaceEventType, readonly TaskSuggestion[]>> = {
-  WEDDING: [
-    common.budget,
-    common.guests,
-    { key: 'book-venue', title: 'Choose the ceremony and reception places', daysBefore: 180, category: 'VENUES' },
-    { key: 'catering-tasting', title: 'Arrange a catering tasting', daysBefore: 120, category: 'FOOD_CATERING' },
-    { key: 'photographer', title: 'Choose a photographer', daysBefore: 150, category: 'PHOTOGRAPHY_MEDIA' },
-    { key: 'wedding-car', title: 'Arrange the wedding car', daysBefore: 60, category: 'TRANSPORTATION' },
-    { key: 'invitations', title: 'Send invitations', daysBefore: 70, category: 'OTHER_SERVICES' },
-    { key: 'decor', title: 'Agree flowers and decoration', daysBefore: 90, category: 'DECORATION_SETUP' },
-    common.confirm,
-  ],
-  BIRTHDAY: [
-    common.guests,
-    { key: 'choose-place', title: 'Decide where to celebrate', daysBefore: 30, category: 'VENUES' },
-    { key: 'cake', title: 'Order the cake', daysBefore: 14, category: 'FOOD_CATERING' },
-    { key: 'music', title: 'Sort out music or entertainment', daysBefore: 21, category: 'ENTERTAINMENT' },
-    { key: 'decorations', title: 'Plan the decorations', daysBefore: 10, category: 'DECORATION_SETUP' },
-  ],
-  TRIP: [
-    common.budget,
-    { key: 'stay', title: 'Book somewhere to stay', daysBefore: 60, category: 'ACCOMMODATION' },
-    { key: 'transport', title: 'Arrange transport', daysBefore: 30, category: 'TRANSPORTATION' },
-    { key: 'activities', title: 'Pick activities', daysBefore: 21, category: 'ACTIVITIES_EXPERIENCES' },
-    { key: 'documents', title: 'Check travel documents', daysBefore: 45 },
-  ],
-  CORPORATE: [
-    common.budget,
-    { key: 'venue', title: 'Choose the venue', daysBefore: 90, category: 'VENUES' },
-    { key: 'av', title: 'Book sound, screens and lighting', daysBefore: 45, category: 'RENTALS_EQUIPMENT' },
-    { key: 'catering', title: 'Choose catering', daysBefore: 45, category: 'FOOD_CATERING' },
-    { key: 'agenda', title: 'Publish the agenda', daysBefore: 21 },
-    common.confirm,
-  ],
-  FESTIVAL: [
-    common.budget,
-    { key: 'site', title: 'Secure the site', daysBefore: 120, category: 'VENUES' },
-    { key: 'stage', title: 'Hire stage, sound and lighting', daysBefore: 60, category: 'RENTALS_EQUIPMENT' },
-    { key: 'lineup', title: 'Confirm the line-up', daysBefore: 60, category: 'ENTERTAINMENT' },
-    { key: 'shuttles', title: 'Organise shuttles', daysBefore: 30, category: 'TRANSPORTATION' },
-  ],
-  FAMILY: [
-    common.guests,
-    { key: 'place', title: 'Decide where to gather', daysBefore: 30, category: 'VENUES' },
-    { key: 'food', title: 'Plan the food', daysBefore: 14, category: 'FOOD_CATERING' },
-    { key: 'stay', title: 'Find rooms for relatives travelling in', daysBefore: 30, category: 'ACCOMMODATION' },
-  ],
-  PRIVATE_PARTY: [
-    common.guests,
-    { key: 'place', title: 'Decide where to host it', daysBefore: 30, category: 'VENUES' },
-    { key: 'drinks-food', title: 'Plan food and drinks', daysBefore: 14, category: 'FOOD_CATERING' },
-    { key: 'music', title: 'Book music', daysBefore: 21, category: 'ENTERTAINMENT' },
-  ],
-  CUSTOM: [common.budget, { key: 'first-steps', title: 'Write down the first three things to arrange', daysBefore: 30 }],
-};

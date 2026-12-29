@@ -9,7 +9,6 @@ import { BookingCard, CardPhoto, Empty, PageHead } from '@/components/vendor/Bit
 import { BookedValue } from '@/components/vendor/BookedValue';
 import { useBusiness } from '@/components/vendor/BusinessContext';
 import { CancelBooking } from '@/components/vendor/CancelBooking';
-import { ConfirmEmail } from '@/components/vendor/ConfirmEmail';
 import { Menu } from '@/components/vendor/Menu';
 import { NewListingForm } from '@/components/vendor/NewListingForm';
 import { ProfileForm } from '@/components/vendor/ProfileForm';
@@ -25,7 +24,7 @@ import { bookingRequestDto, requestInit, requestUrl, stubFetch } from '../helper
 import { BOOKING, LISTING, ORG, STAFF, bookingFixture, inBusiness, stubDialogs } from '../vendor-fixtures';
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), pathname: '/vendor/dashboard' }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, refresh: nav.refresh }), usePathname: () => nav.pathname }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, refresh: nav.refresh }), usePathname: () => nav.pathname, useSearchParams: () => new URLSearchParams() }));
 const preparePhoto = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/photo', async (load) => ({ ...(await load<typeof PhotoModule>()), preparePhoto }));
 
@@ -257,25 +256,13 @@ describe('VW-UI becoming a vendor', () => {
 
   it('VW-UI-12 says what went wrong when the business could not be created', async () => {
     const user = userEvent.setup();
-    stubFetch(refused('EMAIL_NOT_VERIFIED', 'x', 403));
+    stubFetch(refused('RATE_LIMITED', 'x', 429));
     render(<SetupForm />);
     await user.type(screen.getByLabelText('Business name'), 'Saba Kitchen');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Please confirm your email address first.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wait a minute, then try again.');
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
     expect(nav.push).not.toHaveBeenCalled();
-  });
-
-  it('VW-UI-13 sends the confirmation link again and checks once it was opened', async () => {
-    const user = userEvent.setup();
-    stubFetch(ok({ message: 'sent' }, 202), refused('RATE_LIMITED', 'x', 429));
-    render(<ConfirmEmail email="new@example.com" />);
-    await user.click(screen.getByRole('button', { name: 'Send the link again' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('We sent the link again.');
-    await user.click(screen.getByRole('button', { name: 'Send the link again' }));
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'I have confirmed it' }));
-    expect(nav.refresh).toHaveBeenCalledOnce();
   });
 
   it('VW-UI-14 the sign-in pages show one photograph beside one form', () => {
