@@ -18,7 +18,7 @@ process.env['SEED_VENDOR_EMAIL'] ||= 'e2e-vendor@event-platform.local';
 process.env['SEED_VENDOR_PASSWORD'] ||= `e2e-${randomUUID()}`;
 // What the web server proves itself to the API with (security.md §4), so that every visitor has their own limit.
 process.env['WEB_API_KEY'] = `e2e-${randomUUID()}`;
-// Mail is only logged outside production; the e2e API copies it here so that a test can open a confirmation link.
+// The platform sends no email. Should the API ever write one, it is copied here, and a test notices.
 if (!process.env['E2E_MAIL_FILE']) {
   const dir = mkdtempSync(join(tmpdir(), 'event-platform-e2e-'));
   process.env['E2E_MAIL_FILE'] = join(dir, 'mail.jsonl');
@@ -71,7 +71,7 @@ export default defineConfig({
       timeout: 300_000,
       reuseExistingServer: false,
       // The tests stand in for the one proxy in front of the web server: they say which visitor each request is from.
-      env: { API_INTERNAL_URL: `http://127.0.0.1:${API_PORT}`, WEB_TRUSTED_PROXIES: '1' },
+      env: { API_INTERNAL_URL: `http://127.0.0.1:${API_PORT}`, WEB_TRUSTED_PROXIES: '1', EMAIL_DELIVERY: 'off' },
     },
   ],
 });

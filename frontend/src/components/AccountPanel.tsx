@@ -12,7 +12,8 @@ type State =
   | { kind: 'error'; message: string }
   | { kind: 'ready'; user: PublicUser };
 
-export function AccountPanel() {
+/** `emailOff`: the platform sends no email, so there is nothing to say about confirming the address. */
+export function AccountPanel({ emailOff = false }: { emailOff?: boolean }) {
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [notice, setNotice] = useState<string | null>(null);
@@ -77,10 +78,14 @@ export function AccountPanel() {
           <dl>
             <dt>Email</dt>
             <dd>{user.email}</dd>
-            <dt>Email verified</dt>
-            <dd>{user.emailVerified ? 'Yes' : 'No'}</dd>
+            {!emailOff && (
+              <>
+                <dt>Email verified</dt>
+                <dd>{user.emailVerified ? 'Yes' : 'No'}</dd>
+              </>
+            )}
           </dl>
-          {!user.emailVerified && (
+          {!emailOff && !user.emailVerified && (
             <button type="button" className="button button--secondary button--small" onClick={resend} disabled={busy}>Resend verification email</button>
           )}
           <button type="button" className="button button--secondary button--small" onClick={logout} disabled={busy}>Sign out</button>

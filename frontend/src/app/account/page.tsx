@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AccountPanel } from '@/components/AccountPanel';
+import { emailIsOff } from '@/lib/email';
 
 export const metadata: Metadata = { title: 'Account' };
 
@@ -8,7 +9,7 @@ export default function AccountPage() {
     <div className="container section section--narrow">
       <p className="eyebrow">Account</p>
       <h1 className="display display--dark">Account</h1>
-      <AccountPanel />
+      <AccountPanel emailOff={emailIsOff()} />
     </div>
   );
 }

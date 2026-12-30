@@ -19,7 +19,7 @@ Deployment: [`deployment.md`](deployment.md) · Architecture: [`design.md`](desi
 | My Events — one connected experience | Ten category cards when the event opens, the marketplace rendered inside the event (`/my-events/<id>/explore/…`), a small sticky back arrow returning to the exact previous view, one My Planning in the main navigation (`/planning/<id>`) with an event switcher and automatic totals, availability calendars with real day statuses, period cards and day-range hire, customer cancellation, My Choices / Maybe, booking periods, immediate venue and vendor booking with database-level double-booking prevention | ✅ implemented and verified (2026-12-27) |
 | Vendor website and dashboard | `/vendor`: sign-up and sign-in (nothing to confirm, no approval), business profile, dashboard, listings in ten categories with photos, packages and prices, a calendar per listing and per vehicle or room, bookings with confirm, decline and cancel. Published listings are the ones customers see and book, at once | ✅ implemented and verified (2026-12-28) |
 | Event checklist | Every event starts with what its kind commonly needs, on one list of its own; items tick themselves off when they are chosen or booked, or by hand; a summary of what is completed and what is left | ✅ implemented and verified (2026-12-29) |
-| Later | Real email delivery, payments and refunds, quotes, messaging, inviting staff, platform moderation, floor plans, a media pipeline with virus scan | 🕓 specified as `it.todo` in `backend/tests/specs/` |
+| Later | Email (confirming addresses, resetting passwords), payments and refunds, quotes, messaging, inviting staff, platform moderation, floor plans, a media pipeline with virus scan | 🕓 specified as `it.todo` in `backend/tests/specs/` |
 
 The booking-linked page of a single event lists its later modules as **"Not available yet"**. They are not implemented, and nothing pretends otherwise.
 
@@ -100,7 +100,7 @@ npx next start --port 3200        # in frontend/, after `npx next build`
 
 The frontend calls the API same-origin through a Next.js rewrite to `API_INTERNAL_URL` (default `http://127.0.0.1:4000`). The rewrite is resolved at **build** time.
 
-Email delivery is not connected yet. In development, verification and password-reset links are written to the API log (`devLink`). A new customer has to open that link before they can book. Vendors have nothing to confirm: after signing up at `/vendor/register` they are signed in and can create, publish and manage listings at once.
+People sign up and sign in with their email address and a password. **The platform sends no email** (`EMAIL_DELIVERY=off`, the default): nobody has to confirm the address, so a new customer or vendor is signed in at once and can book or publish. Whoever forgets the password gets a link made by hand: `npm run reset-link -- person@example.com`. To work on email itself, set `EMAIL_DELIVERY=log`: addresses then have to be confirmed again, and the links are written to the API's log (`devLink`).
 
 ### Try the full flow
 
@@ -160,9 +160,9 @@ npm run load:env -w @event-platform/backend   # isolated *_load DB + load users 
 | Lint | ✅ clean |
 | Typecheck | ✅ clean (all workspaces) |
 | Shared unit tests | ✅ 291 passed — coverage 99.44 % statements / 95.01 % branches / 99.24 % functions / 99.89 % lines |
-| Backend unit + integration | ✅ 451 passed, 0 failed; after that 6 unit tests were added (OPS-EXIT, RATE-11) and only the unit tests (93 passed) and `rate-limit.test.ts` (11 passed) run again; 109 pending (`it.todo` for later phases) — coverage (measured with 448) 93.63 % / 85.02 % / 96.16 % / 97.07 % |
-| Frontend unit | ✅ 454 passed — coverage 91.16 % / 84.97 % / 87.57 % / 93.68 % |
-| Playwright e2e (Chromium) | ✅ 66 of 66 have passed on 2026-12-30, run in parts, not in one go. The 60 journeys and four of the six audits that press every control ran on the final code; the two vendor audits ran just before the last style fix, which does not touch vendor pages. Reseed the e2e database after the audits: they hide and copy options. Firefox and Safari's engine: `tdd.md` §17 |
+| Backend unit + integration | ✅ 464 passed, 0 failed, 109 pending (`it.todo` for later phases) — coverage (measured with 448) 93.63 % / 85.02 % / 96.16 % / 97.07 % |
+| Frontend unit | ✅ 460 passed — coverage (measured with 454) 91.16 % / 84.97 % / 87.57 % / 93.68 % |
+| Playwright e2e (Chromium) | ✅ 66 of 66 have passed on 2026-12-30, run in parts, not in one go. The 60 journeys and four of the six audits that press every control ran on the final code; the two vendor audits ran just before the last style fix, which does not touch vendor pages. Reseed the e2e database after the audits: they hide and copy options. Firefox and Safari's engine: `tdd.md` §17 After sign-up stopped asking for a confirmed address, the 28 tests that this touches ran again on the final code, a new one among them (AUTH-E2E-02): all passed |
 | Production builds | ✅ shared, backend, frontend |
 | Development database | ✅ migration `20261228120000_vendor_booking_indexes`, `20261228230000_event_checklist`, `20261229100000_venue_place_index` `20261229101000_venue_name_search_index` and `20261230120000_venue_open_days` applied; a checksum of every table shows no data changed |
 | k6 load tests | ✅ every script, every target, 0 failed requests; the targets missed before (100,000 venues, 50 confirmations of one slot, event overview) are met. ⚠ Saving a note missed its 300 ms by 7 ms in the first run after a start (this disk needs 11–45 ms per safe write). The two-hour soak passed: 213,295 requests, 0 failed, memory steady. The event overview script, repeated three times on 2026-12-30 (about 12,800 requests, 0 failed), met every target in the second and third run; the first, right after a start, missed three (overview 375 of 300 ms, note 314 of 300, budget 219 of 200). See `performance.md` §10.3 |

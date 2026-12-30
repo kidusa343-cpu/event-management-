@@ -33,6 +33,15 @@ describe('AUTH-04 AccountPanel', () => {
     expect(screen.queryByRole('button', { name: 'Resend verification email' })).not.toBeInTheDocument();
   });
 
+  it('EMAIL-OFF-07 without email the account page does not speak of confirming an address', async () => {
+    stubFetch({ status: 200, body: { data: sampleUser } });
+    render(<AccountPanel emailOff />);
+    expect(await screen.findByText('alice@example.com')).toBeInTheDocument();
+    expect(screen.queryByText('Email verified')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resend verification email' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+  });
+
   it('resends verification email', async () => {
     const fetchMock = stubFetch(
       { status: 200, body: { data: sampleUser } },

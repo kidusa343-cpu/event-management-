@@ -27,6 +27,8 @@ Paths: `S` = `shared/tests/`, `BU` = `backend/tests/unit/`, `BI` = `backend/test
 | ID | Requirement | Tests | Status |
 |---|---|---|---|
 | AUTH-01 | Register: validates input, hashes password, sends verification email, identical 202 for existing email, concurrent duplicate registrations create one user | `BI/auth.test.ts`, `FU/RegisterForm.test.tsx` | ✅ |
+| EMAIL-OFF | Without email: a new customer is signed in and books at once, no page promises a mail, invitations work by link only, no address counts as confirmed, production refuses the log | `BI/email-off.test.ts` 01–04, `BU/env.test.ts` 05, `FU/RegisterForm.test.tsx` 06, `FU/AccountPanel.test.tsx` 07, `FU/forgot-password-page.test.tsx` 08, `FE/auth.spec.ts` AUTH-E2E, AUTH-E2E-02 | ✅ |
+| RESET-LINK | A reset link made by the operator works once, for a day, signs out every device and is audited | `BI/email-off.test.ts` RESET-LINK-01, 02 | ✅ |
 | AUTH-02 | Login: session + CSRF cookies, generic failure, lockout, suspended users rejected | `BI/auth.test.ts`, `FU/LoginForm.test.tsx` | ✅ |
 | AUTH-03 | Logout revokes session and clears cookies (CSRF required) | `BI/auth.test.ts` | ✅ |
 | AUTH-04 | `GET /auth/me` returns current user; 401 without valid session; expired/idle/revoked rejected | `BI/auth.test.ts`, `BI/session.test.ts`, `FU/AccountPanel.test.tsx` | ✅ |

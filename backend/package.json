@@ -22,7 +22,8 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "test:load": "k6 run tests/load/health.k6.js && k6 run tests/load/auth.k6.js",
-    "db:seed": "tsx scripts/seed.ts"
+    "db:seed": "tsx scripts/seed.ts",
+    "reset-link": "tsx scripts/reset-link.ts"
   },
   "dependencies": {
     "@event-platform/shared": "0.1.0",

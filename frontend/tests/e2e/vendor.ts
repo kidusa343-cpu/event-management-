@@ -55,20 +55,6 @@ export async function vendorDay(page: Page, date: string): Promise<Locator> {
 /** The message shown after saving, publishing, cancelling… */
 export const message = (page: Page) => page.locator('.vd-note');
 
-/** The link in the last mail sent to `to`. The e2e API writes every mail to this file instead of sending it. */
-export async function mailedLink(to: string): Promise<string> {
-  const file = process.env.E2E_MAIL_FILE;
-  if (!file) throw new Error('E2E_MAIL_FILE is not set (see playwright.config.ts)');
-  let link = '';
-  await expect
-    .poll(() => {
-      const mails = readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as { to: string; devLink?: string });
-      return (link = mails.findLast((m) => m.to === to)?.devLink ?? '');
-    })
-    .not.toBe('');
-  return link;
-}
-
 let people = 0;
 
 /** Fills in a sign-up form, in a browser of its own. */
@@ -84,12 +70,14 @@ async function signUp(browser: Browser, name: string, from: string, options: Bro
   return { context, page, email, password: PASSWORD };
 }
 
-/** A customer with a new account whose address is confirmed. */
+/**
+ * A customer with a new account, signed out again, as on a later visit. The platform sends no email: signing up
+ * leads straight to the venues, with nothing to confirm.
+ */
 export async function newMember(browser: Browser, name: string, options: BrowserContextOptions = {}) {
   const member = await signUp(browser, name, '/register', options);
-  await expect(member.page.getByRole('status')).toContainText('If the details are valid');
-  await member.page.goto(await mailedLink(member.email));
-  await expect(member.page.getByRole('status')).toHaveText('Your email address is verified.');
+  await expect(member.page).toHaveURL(/\/venues$/);
+  await member.context.clearCookies();
   return member;
 }
 

@@ -35,6 +35,7 @@ const child = spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], {
   env: {
     ...process.env,
     NODE_ENV: 'development',
+    EMAIL_DELIVERY: 'off', // as the platform runs
     DATABASE_URL: url,
     API_PORT: port,
     CORS_ORIGINS: origin,
@@ -45,7 +46,7 @@ const child = spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], {
 
 /**
  * Outside production mail is only logged. With E2E_MAIL_FILE set, each logged mail is added to that file (one
- * JSON object per line), so a browser test can open the link a new member receives. The rest of the log
+ * JSON object per line), so a browser test can tell that nobody was mailed. The rest of the log
  * keeps its `warn` threshold.
  */
 if (mailFile && child.stdout) {

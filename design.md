@@ -271,7 +271,7 @@ CREATE TABLE reservations (
 | GET | `/api/v1/auth/me` | session | Current user |
 | POST | `/api/v1/auth/email/verify` | – | Consumes verification token |
 | POST | `/api/v1/auth/email/resend` | session + CSRF | Issues a new verification token |
-| POST | `/api/v1/auth/password/forgot` | – | Always `202` |
+| POST | `/api/v1/auth/password/forgot` | – | Always `202`. Only where email is sent (`EMAIL_DELIVERY`), like `/auth/email/resend`; otherwise `404` |
 | POST | `/api/v1/auth/password/reset` | – | Consumes reset token, revokes all sessions |
 | POST | `/api/v1/organizations` | session + CSRF | Creator becomes `OWNER` |
 | GET | `/api/v1/organizations` | session | Caller's organizations (cursor paginated) |
@@ -288,7 +288,7 @@ CREATE TABLE reservations (
 | GET | `/api/v1/venues/:venueId/availability?date=YYYY-MM-DD` | – | Opening windows + anonymous busy blocks for one local day (`no-store`) |
 | POST | `/api/v1/venues/:venueId/quote` | – | Server-computed availability issues + price breakdown; creates nothing |
 | GET / PUT / DELETE | `/api/v1/me/selections[/:venueId]` | session (+ CSRF) | Maybe / My Choices |
-| POST | `/api/v1/booking-requests` | session + CSRF + verified email + `Idempotency-Key` | Re-validates availability and price; `expectedTotalMinor` only for drift detection |
+| POST | `/api/v1/booking-requests` | session + CSRF + `Idempotency-Key` (+ verified email where email is sent) | Re-validates availability and price; `expectedTotalMinor` only for drift detection |
 | GET | `/api/v1/booking-requests`, `/api/v1/booking-requests/:id` | session | Own requests only |
 | POST | `/api/v1/booking-requests/:id/withdraw` | session + CSRF | Own PENDING only |
 | GET | `/api/v1/organizations/:orgId/booking-requests` | `bookings:read` | Venue inbox (customer name/email included) |
@@ -391,7 +391,7 @@ Category order is `PLAN_CATEGORIES`: Venues, Food & Catering, Transportation, De
 
 **Booking periods** (`shared/src/catalog/booking.ts`): Venues Morning / Lunch / Dinner / Full Day (local windows per venue, `venues.period_windows`, defaults 08–12, 12–16, 18–23, 08–23, clipped to opening hours); Food Morning / Lunch / Dinner / Full Package; Photography, Entertainment, Activities Morning / Afternoon / Evening / Full Day; Transportation, Rentals and Accommodation by whole days (1–30, vehicles never by the hour — hourly packages and extras are not offered, refused by the API and never used as a "from" price); Decoration and Other Services by date. No start/end times or 30-minute slots in the customer flow; older time-based plan schedules and bookings are still read.
 
-**Immediate booking.** `POST /api/v1/bookings/venue` and `POST /api/v1/bookings/vendor` (auth, verified email, CSRF, `Idempotency-Key`) re-check availability and re-price from the listing on the server, refuse a changed price (409 `PRICE_CHANGED`), then confirm in one transaction: a venue booking is a CONFIRMED `bookings` row whose blocked range is exactly the period window (gist exclusion `bookings_no_overlap` → 409 `SLOT_UNAVAILABLE`), plus an ACCEPTED request, the Event, and — when the owner books from an event — a My Choices item (BOOKED, with the label). A vendor booking writes `vendor_bookings` and one `vendor_booking_slots` row per day and period with a unique `(service_id, date, slot)`; a whole-day period occupies every part of the day, so overlaps fail at the database. Availability is per option, so booking one vehicle never blocks another. Public reads: `GET /venues/:id/periods?date&guests`, `GET /vendors/:slug/options/:option/availability`.
+**Immediate booking.** `POST /api/v1/bookings/venue` and `POST /api/v1/bookings/vendor` (auth, CSRF, `Idempotency-Key`; a verified email where email is sent) re-check availability and re-price from the listing on the server, refuse a changed price (409 `PRICE_CHANGED`), then confirm in one transaction: a venue booking is a CONFIRMED `bookings` row whose blocked range is exactly the period window (gist exclusion `bookings_no_overlap` → 409 `SLOT_UNAVAILABLE`), plus an ACCEPTED request, the Event, and — when the owner books from an event — a My Choices item (BOOKED, with the label). A vendor booking writes `vendor_bookings` and one `vendor_booking_slots` row per day and period with a unique `(service_id, date, slot)`; a whole-day period occupies every part of the day, so overlaps fail at the database. Availability is per option, so booking one vehicle never blocks another. Public reads: `GET /venues/:id/periods?date&guests`, `GET /vendors/:slug/options/:option/availability`.
 
 **Suppliers** manage their own availability on the vendor website (§6.1g; `/manage` redirects there): offered periods (and venue hours), blocked dates (refused when a booking exists) and booked dates. The endpoints from this phase still work — `GET /organizations/:orgId/availability`, `PUT …/venues/:venueId/periods`, `POST/DELETE …/venues/:venueId/blocked-dates[/:date]`, `PUT …/options/:optionId/periods`, `POST/DELETE …/options/:optionId/blocked-dates[/:date]` (org-scoped, `venues:read` / `venues:write`, audited). The legacy request inbox stays for older requests.
 
@@ -511,7 +511,7 @@ Object-level rule: a resource is fetched **with** its tenant/owner predicate (`W
 | Integration | Pattern |
 |---|---|
 | Payments | `PaymentProvider` interface (`createIntent`, `verifyWebhook`, `refund`). Webhooks: raw-body signature verification, provider event id uniqueness, idempotent state transitions, ledger entries in same transaction. Amounts always taken from server-side records. |
-| Email | `Mailer` interface (implemented). Production adapter sends via provider API; sending happens from outbox worker. |
+| Email | Off (`EMAIL_DELIVERY=off`, decided 2026-12-30): no mail is sent, nothing waits for one, and an address nobody confirmed is never stored as confirmed. `Mailer` is the interface a provider would implement; sending would move to an outbox worker. |
 | Object storage | Presigned PUT to quarantine bucket → scan job (ClamAV + magic-byte MIME check + re-encode images) → promote to private bucket → derivatives served via CDN with signed URLs where private. |
 | Maps/geocoding | Server-side calls only, allowlisted hosts (SSRF control), cached. |
 

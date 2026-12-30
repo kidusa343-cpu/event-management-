@@ -36,7 +36,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
               <Link prefetch={false} href={`/login?next=${encodeURIComponent(here)}`} className="button button--primary">Sign in to accept</Link>
               <Link prefetch={false} href="/register" className="button button--ghost">Create an account</Link>
             </div>
-            <p className="ws-muted">New here? After creating and verifying your account, open this invitation link again.</p>
+            <p className="ws-muted">New here? Create your account, then open this invitation link again.</p>
             </>
           )}
         </div>

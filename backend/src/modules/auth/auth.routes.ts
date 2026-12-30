@@ -16,6 +16,8 @@ import { toPublicUser } from './user.serializer.js';
 
 const ACCEPTED_MESSAGE =
   'If the details are valid you will receive an email with next steps shortly.';
+/** Where no email is sent. Like the other one, it does not tell whether the address already had an account. */
+const REGISTERED_MESSAGE = 'If the details are valid you can sign in now.';
 
 export function requestMeta(req: Request): RequestMeta {
   return { ipAddress: req.clientAddress, userAgent: req.get('user-agent'), requestId: req.requestId };
@@ -26,15 +28,16 @@ const path = (full: string) => full.replace(/^\/auth/, '');
 
 export function authRouter(
   auth: AuthService,
-  config: Pick<AppConfig, 'cookieSecure'>,
+  config: Pick<AppConfig, 'cookieSecure' | 'emailDelivery'>,
   authLimiter: RequestHandler,
 ): Router {
   const router = Router();
+  const sendsEmail = config.emailDelivery !== 'off';
 
   router.post(path(ROUTES.auth.register), authLimiter, async (req, res) => {
     const input = parseInput(registerRequestSchema, req.body);
     await auth.register(input, requestMeta(req));
-    sendData(res, 202, { message: ACCEPTED_MESSAGE });
+    sendData(res, 202, { message: sendsEmail ? ACCEPTED_MESSAGE : REGISTERED_MESSAGE });
   });
 
   router.post(path(ROUTES.auth.login), authLimiter, async (req, res) => {
@@ -63,16 +66,19 @@ export function authRouter(
     sendData(res, 200, { message: 'Email verified' });
   });
 
-  router.post(path(ROUTES.auth.resendVerification), authLimiter, requireAuth, async (req, res) => {
-    await auth.resendVerification(req.auth!.user);
-    sendData(res, 202, { message: ACCEPTED_MESSAGE });
-  });
+  // Both only send a mail: without email there is nothing to ask for.
+  if (sendsEmail) {
+    router.post(path(ROUTES.auth.resendVerification), authLimiter, requireAuth, async (req, res) => {
+      await auth.resendVerification(req.auth!.user);
+      sendData(res, 202, { message: ACCEPTED_MESSAGE });
+    });
 
-  router.post(path(ROUTES.auth.forgotPassword), authLimiter, async (req, res) => {
-    const input = parseInput(forgotPasswordRequestSchema, req.body);
-    await auth.forgotPassword(input, requestMeta(req));
-    sendData(res, 202, { message: ACCEPTED_MESSAGE });
-  });
+    router.post(path(ROUTES.auth.forgotPassword), authLimiter, async (req, res) => {
+      const input = parseInput(forgotPasswordRequestSchema, req.body);
+      await auth.forgotPassword(input, requestMeta(req));
+      sendData(res, 202, { message: ACCEPTED_MESSAGE });
+    });
+  }
 
   router.post(path(ROUTES.auth.resetPassword), authLimiter, async (req, res) => {
     const input = parseInput(resetPasswordRequestSchema, req.body);

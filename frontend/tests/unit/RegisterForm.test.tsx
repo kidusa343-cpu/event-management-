@@ -79,6 +79,25 @@ describe('AUTH-01 RegisterForm', () => {
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/vendor/login');
   });
 
+  it('EMAIL-OFF-06 without email a new customer is signed in and taken on; no mail is promised', async () => {
+    const fetchMock = stubFetch({ status: 202, body: { data: { message: 'ok' } } }, { status: 200, body: { data: { user: sampleUser, csrfToken: 'c' } } });
+    render(<RegisterForm customer={{ signIn: '/login', next: '/venues' }} />);
+    await submit({ name: 'Alice', email: 'alice@example.com', password: 'x'.repeat(12) });
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/venues'));
+    expect(JSON.parse(String(requestInit(fetchMock, 0).body))).toEqual({ displayName: 'Alice', email: 'alice@example.com', password: 'x'.repeat(12) });
+    expect(requestUrl(fetchMock, 1)).toBe('/api/v1/auth/login');
+    expect(screen.queryByText(/email with a link/)).toBeNull();
+  });
+
+  it('EMAIL-OFF-06 without email a customer whose address is taken is told so in words', async () => {
+    stubFetch({ status: 202, body: { data: { message: 'ok' } } }, { status: 401, body: { error: { code: 'INVALID_CREDENTIALS', message: 'x', requestId: 'r' } } });
+    render(<RegisterForm customer={{ signIn: '/login', next: '/venues' }} />);
+    await submit({ name: 'Alice', email: 'alice@example.com', password: 'x'.repeat(12) });
+    expect(await screen.findByRole('alert')).toHaveTextContent('If this email already has an account, use the password you chose for it.');
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
   it('maps server validation details onto fields', async () => {
     stubFetch({
       status: 400,

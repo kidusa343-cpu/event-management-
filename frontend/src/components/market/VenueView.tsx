@@ -16,6 +16,7 @@ import {
   formatMoney,
   formatRating,
 } from '@/lib/format';
+import { emailIsOff } from '@/lib/email';
 import { marketLinks } from '@/lib/market-links';
 import { getCurrentUser, getSelections } from '@/lib/server-api';
 
@@ -28,7 +29,7 @@ export async function VenueView({ venue, base = '' }: { venue: VenueDetail; base
   const user = await getCurrentUser().catch(() => null);
   let selection: SelectionList | null = null;
   if (user && !links.inWorkspace) selection = (await getSelections().catch(() => [])).find((s) => s.venue.id === venue.id)?.list ?? null;
-  const viewer: Viewer = !user ? 'anonymous' : user.emailVerified ? 'verified' : 'unverified';
+  const viewer: Viewer = !user ? 'anonymous' : user.emailVerified || emailIsOff() ? 'verified' : 'unverified';
   const { pricing, policy } = venue;
 
   return (

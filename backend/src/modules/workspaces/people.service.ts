@@ -6,6 +6,7 @@ import {
 } from '@event-platform/shared';
 import type { z } from 'zod';
 import type { createdInvitationSchema, invitationPreviewSchema, invitationSchema, memberSchema, myInvitationSchema } from '@event-platform/shared';
+import type { AppConfig } from '../../config/env.js';
 import type { Clock } from '../../lib/clock.js';
 import { generateToken, hashToken } from '../../lib/crypto.js';
 import { Errors } from '../../lib/errors.js';
@@ -29,7 +30,7 @@ export class PeopleService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly clock: Clock,
-    private readonly appBaseUrl: string,
+    private readonly options: Pick<AppConfig, 'appBaseUrl' | 'emailDelivery'>,
   ) {}
 
   private status(i: Pick<InvitationRow, 'acceptedAt' | 'revokedAt' | 'expiresAt'>): Invitation['status'] {
@@ -138,7 +139,7 @@ export class PeopleService {
       }
       return created;
     });
-    return { ...this.toInvitation(row), link: `${this.appBaseUrl}/invite/${token}` };
+    return { ...this.toInvitation(row), link: `${this.options.appBaseUrl}/invite/${token}` };
   }
 
   async revoke(access: WorkspaceAccess, invitationId: string): Promise<void> {
@@ -195,11 +196,13 @@ export class PeopleService {
    * Accepts once: the invitation is claimed atomically, so a link used twice (or by two people at the
    * same moment) admits exactly one person. An invitation addressed to an email can only be used by
    * the account with that email, after it has confirmed the address: anybody can sign up with any address.
+   * Where no email is sent, nobody can confirm one; there the link itself, which the organiser hands over, is the proof.
    */
   async accept(user: { id: string; email: string; emailVerifiedAt: Date | null }, ref: { token: string } | { invitationId: string }): Promise<{ workspaceId: string }> {
     const inv = await this.findOpen('token' in ref ? { tokenHash: hashToken(ref.token) } : { id: ref.invitationId, inviteeId: user.id });
     if (inv.channel === 'ACCOUNT' && inv.email !== user.email.toLowerCase()) throw Errors.invalidToken();
-    if (inv.channel === 'ACCOUNT' && !user.emailVerifiedAt) throw Errors.emailNotVerified();
+    const proven = user.emailVerifiedAt !== null || (this.options.emailDelivery === 'off' && 'token' in ref);
+    if (inv.channel === 'ACCOUNT' && !proven) throw Errors.emailNotVerified();
     const existing = await this.prisma.workspaceMember.findUnique({ where: { workspaceId_userId: { workspaceId: inv.workspaceId, userId: user.id } } });
     if (existing) return { workspaceId: inv.workspaceId };
     await this.prisma.$transaction(async (tx) => {

@@ -1,4 +1,4 @@
-import { Router, type Request } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
 import {
   HEADERS,
   IDEMPOTENCY_KEY_RE,
@@ -13,7 +13,7 @@ import {
 } from '@event-platform/shared';
 import { Errors } from '../../lib/errors.js';
 import { parseInput, sendData } from '../../lib/http.js';
-import { requireAuth, requireVerifiedEmail } from '../../middleware/authorize.js';
+import { requireAuth } from '../../middleware/authorize.js';
 import { requestMeta } from '../auth/auth.routes.js';
 import type { InstantBookingService } from './instant-booking.service.js';
 
@@ -56,17 +56,17 @@ export function optionAvailabilityRouter(instant: InstantBookingService): Router
 }
 
 /** Immediate bookings: confirmed at once, no request waiting for the supplier. */
-export function instantBookingRouter(instant: InstantBookingService): Router {
+export function instantBookingRouter(instant: InstantBookingService, mayBook: RequestHandler): Router {
   const router = Router();
   router.use(requireAuth);
 
-  router.post('/venue', requireVerifiedEmail, async (req, res) => {
+  router.post('/venue', mayBook, async (req, res) => {
     const key = idempotencyKey(req);
     const input = parseInput(createVenueBookingSchema, req.body);
     sendData(res, 201, await instant.bookVenue(req.auth!.user.id, input, key, requestMeta(req)));
   });
 
-  router.post('/vendor', requireVerifiedEmail, async (req, res) => {
+  router.post('/vendor', mayBook, async (req, res) => {
     const key = idempotencyKey(req);
     const input = parseInput(createVendorBookingSchema, req.body);
     sendData(res, 201, await instant.bookVendor(req.auth!.user.id, input, key, requestMeta(req)));

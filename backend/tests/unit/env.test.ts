@@ -74,6 +74,14 @@ describe('FND-ENV-01 environment validation', () => {
     expect(loadConfig({ ...base, ADDRESS_RATE_LIMIT_MAX: '700' }).rateLimit.addressMax).toBe(700);
   });
 
+  it('EMAIL-OFF-05 sends no email unless told otherwise, and never pretends to in production', () => {
+    expect(loadConfig(base).emailDelivery).toBe('off');
+    expect(loadConfig({ ...base, EMAIL_DELIVERY: 'log' }).emailDelivery).toBe('log');
+    const live = { ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.test', APP_BASE_URL: 'https://app.test', WEB_API_KEY: 'k'.repeat(32) };
+    expect(loadConfig(live).emailDelivery).toBe('off');
+    expect(() => loadConfig({ ...live, EMAIL_DELIVERY: 'log' })).toThrow(/EMAIL_DELIVERY/);
+  });
+
   describe('production hardening', () => {
     const prod = { ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.test', APP_BASE_URL: 'https://app.test', WEB_API_KEY: 'k'.repeat(32) };
 

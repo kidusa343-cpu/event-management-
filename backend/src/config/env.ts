@@ -51,6 +51,11 @@ const envSchema = z.object({
     .string()
     .refine((v) => v === '' || (v.length >= 32 && v.length <= 256), 'must be 32–256 characters')
     .default(''),
+  /**
+   * off: the platform sends no email, so nothing waits for one: customers book without confirming their address and
+   * the operator makes reset links by hand (scripts/reset-link.ts). log: for working on email; mails go to the log.
+   */
+  EMAIL_DELIVERY: z.enum(['off', 'log']).default('off'),
   REQUEST_BODY_LIMIT: z
     .string()
     .regex(/^\d{1,4}(kb|mb)$/, 'must look like 100kb or 1mb')
@@ -77,6 +82,7 @@ export interface AppConfig {
   readonly rateLimit: { readonly windowMs: number; readonly max: number; readonly addressMax: number; readonly authMax: number; readonly uploadMax: number };
   /** null: no web server is trusted to name its visitors. */
   readonly webApiKey: string | null;
+  readonly emailDelivery: 'off' | 'log';
   readonly bodyLimit: string;
   readonly logLevel: string;
 }
@@ -112,6 +118,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (e.WEB_API_KEY === '') {
       problems.push('WEB_API_KEY: is required in production (without it all visitors share the web server’s rate limit)');
     }
+    if (e.EMAIL_DELIVERY === 'log') {
+      problems.push('EMAIL_DELIVERY: must be off in production (mails written to a log reach nobody, and customers would wait for them)');
+    }
     if (problems.length > 0) throw new EnvValidationError(problems);
   }
 
@@ -139,6 +148,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       uploadMax: e.UPLOAD_RATE_LIMIT_MAX,
     }),
     webApiKey: e.WEB_API_KEY || null,
+    emailDelivery: e.EMAIL_DELIVERY,
     bodyLimit: e.REQUEST_BODY_LIMIT,
     logLevel: e.LOG_LEVEL,
   });

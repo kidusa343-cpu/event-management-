@@ -9,7 +9,7 @@ import type { Logger } from './lib/logger.js';
 import type { PrismaClient } from './lib/prisma.js';
 import { authenticate } from './middleware/authenticate.js';
 import { clientAddress } from './middleware/client-address.js';
-import { requireOrgPermission } from './middleware/authorize.js';
+import { requireOrgPermission, requireVerifiedEmail } from './middleware/authorize.js';
 import { requireJsonContentType } from './middleware/content-type.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
@@ -90,7 +90,7 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
     workspaces: new WorkspaceService(prisma, plan, clock),
     plan,
     organize,
-    people: new PeopleService(prisma, clock, config.appBaseUrl),
+    people: new PeopleService(prisma, clock, config),
     suggestions: new SuggestionService(prisma, plan, organize, clock),
     notifications: new NotificationService(prisma, clock),
   };
@@ -183,8 +183,9 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
   api.use('/vendors', optionAvailabilityRouter(instant));
   api.use('/vendors', vendorRouter(vendors));
   api.use('/me/selections', selectionRouter(prisma));
-  api.use('/booking-requests', bookingRequestRouter(bookings));
-  api.use('/bookings', instantBookingRouter(instant));
+  const mayBook = requireVerifiedEmail(config);
+  api.use('/booking-requests', bookingRequestRouter(bookings, mayBook));
+  api.use('/bookings', instantBookingRouter(instant, mayBook));
   api.use('/bookings', bookingRouter(bookings));
   api.use('/events', eventRouter(bookings));
   api.use('/admin', adminRouter(prisma));

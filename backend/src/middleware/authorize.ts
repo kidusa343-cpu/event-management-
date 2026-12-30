@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import { hasPermission, orgIdParamsSchema, type Permission, type PlatformRole } from '@event-platform/shared';
+import type { AppConfig } from '../config/env.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { Errors } from '../lib/errors.js';
 import { parseInput } from '../lib/http.js';
@@ -8,10 +9,13 @@ export const requireAuth: RequestHandler = (req, _res, next) => {
   next(req.auth ? undefined : Errors.unauthenticated());
 };
 
-export const requireVerifiedEmail: RequestHandler = (req, _res, next) => {
-  if (!req.auth) return next(Errors.unauthenticated());
-  next(req.auth.user.emailVerifiedAt ? undefined : Errors.emailNotVerified());
-};
+/** Booking takes a confirmed address, as long as the platform can send the mail that confirms one. */
+export function requireVerifiedEmail({ emailDelivery }: Pick<AppConfig, 'emailDelivery'>): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.auth) return next(Errors.unauthenticated());
+    next(emailDelivery === 'off' || req.auth.user.emailVerifiedAt ? undefined : Errors.emailNotVerified());
+  };
+}
 
 export function requirePlatformRole(role: PlatformRole): RequestHandler {
   return (req, _res, next) => {

@@ -8,22 +8,20 @@ visitor ──https──▶ proxy (Caddy, nginx, load balancer) ──▶ web s
 
 Only the proxy is reachable from the internet. Web server, API and database are not.
 
-## 1. Before the public may use it
+## 1. What the platform does not do
 
-These are not built. The site starts without them, but it is not ready for the public.
+**It sends no email** (decided 2026-12-30). People sign in with their email address and a password as usual, but nobody confirms the address, so a new customer can book at once. What follows from that:
 
-| Missing | What happens without it |
-|---|---|
-| **Sending email** | A new customer never gets the link that confirms their address, and **cannot book without it**. A forgotten password cannot be reset. Pages still say that an email is on its way |
-| **Payments** | Bookings are made without any payment |
+* **Forgotten passwords are your job.** The page "Forgot password" shows `SUPPORT_CONTACT`. When somebody writes, make sure that the account is theirs, for example by asking about their bookings. Then make a link on the server and send it to them alone; it works once, for 24 hours, and signs out every device:
 
-For email, write a class with the `Mailer` interface (`backend/src/modules/auth/mailer.ts`) for your provider and use it in `backend/src/server.ts` instead of `LogMailer`. Then remove the development note from `frontend/src/app/forgot-password/page.tsx`. Vendors have nothing to confirm and can work without email.
+  ```bash
+  npm run reset-link -- person@example.com
+  ```
 
-For a private trial you can confirm a person you know by hand, in the database:
+* **An address may be wrong or somebody else's.** Vendors see it on a booking and should not rely on it alone. Made-up accounts can book, too; vendors can cancel such bookings.
+* **Invitations to an event** go out as a link that the organiser sends.
 
-```sql
-UPDATE users SET email_verified_at = now() WHERE email = 'person@example.com' AND email_verified_at IS NULL;
-```
+**It takes no payments.** Bookings are made without any payment.
 
 ## 2. What you need
 
@@ -65,6 +63,7 @@ The API, the web server and the migrations all read this file. Variables set by 
 | `DATABASE_URL` | host and password of `event_app` |
 | `CORS_ORIGINS`, `APP_BASE_URL` | your domain, with `https://` |
 | `WEB_API_KEY` | `openssl rand -hex 32` |
+| `SUPPORT_CONTACT` | how people reach you when they forgot their password |
 | `WEB_TRUSTED_PROXIES` | the number of proxies in front of the web server. Too low: visitors share one request limit. Too high: a visitor can pretend to have another address |
 
 There is no administrator to create: the seeded one is for development only, and the site has no administrator's page.
@@ -161,11 +160,11 @@ curl -m 5 http://your-domain.example:3000/                    # must fail: neith
 Then read the API's log (`journalctl -u event-api`):
 
 * `API listening` must say `"env":"production"`.
-* `LogMailer in use` stays until email is built.
+* `Email is off` is as it should be.
 * `A request came without the web server's key`: `WEB_API_KEY` is missing or different on the web server.
 * `The web server does not say which visitor…`: `WEB_TRUSTED_PROXIES` is missing.
 
-Last, by hand: sign up as a vendor, publish a listing with a photo, open it in a private window, then delete it.
+Last, by hand: sign up as a vendor and publish a listing with a photo. In a private window, sign up as a customer and book it. Cancel the booking and delete the listing.
 
 ## 8. Updates and going back
 
@@ -201,7 +200,7 @@ On 2026-12-30, with server time in UTC, the two database roles above and nothing
 | Database connection | `verify-full` works, with `sslrootcert` for a certificate of one's own; `require` works for the migrations only |
 | Missing or unsafe settings | the API stops and names each one |
 | 15 addresses on an empty database | all as expected |
-| A vendor signs up, publishes with a photo; a customer signs up, confirms and books; the vendor withdraws the listing | the existing browser tests VW-E2E-05 and MKT-E2E-01, passed. The confirmation link was put in place by hand, because no email is sent |
+| A vendor signs up, publishes with a photo; a customer signs up, confirms and books; the vendor withdraws the listing | the existing browser tests VW-E2E-05 and MKT-E2E-01, passed. (That day a customer still had to confirm the address; the link was put in place by hand. Since then nobody has to, and both tests passed again on the test setup.) |
 | Database gone for a moment | `503`, a clear message to visitors, back without a restart |
 | Stopping and crashing | stopping ends in 0; a crash ended in 0 as well, which "restart on failure" ignores: fixed, now 1 (OPS-EXIT) |
 | Backup, and restore into a new database | same data, triggers, indexes and rights |

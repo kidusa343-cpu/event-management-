@@ -26,7 +26,7 @@ try {
 const logger = createLogger({ level: config.logLevel });
 const prisma = createPrismaClient(config);
 const mailer = new LogMailer(logger, !config.isProduction);
-if (config.isProduction) logger.warn('LogMailer in use: configure a real email transport before launch');
+if (config.emailDelivery === 'off') logger.info('Email is off: addresses are not confirmed, and forgotten passwords need a link made by hand (deployment.md)');
 
 const app = createApp({ config, prisma, logger, mailer });
 const server = createHttpServer(app);

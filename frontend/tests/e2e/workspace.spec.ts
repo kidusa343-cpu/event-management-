@@ -67,7 +67,8 @@ async function newPerson(browser: Browser, name: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('status')).toContainText('If the details are valid');
+  await expect(page).toHaveURL(/\/venues$/);
+  await context.clearCookies(); // they come back later, by the link
   return { context, page, email, password };
 }
 

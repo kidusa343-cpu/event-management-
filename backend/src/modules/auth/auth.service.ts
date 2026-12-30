@@ -22,6 +22,8 @@ import type { IssuedSession, SessionService } from './session.service.js';
 
 export const EMAIL_VERIFICATION_TTL_MS = 24 * 3_600_000;
 export const PASSWORD_RESET_TTL_MS = 30 * 60_000;
+/** A link the operator hands over: the person may only read the message hours later. */
+export const OPERATOR_RESET_TTL_MS = 24 * 3_600_000;
 
 export interface RequestMeta {
   ipAddress?: string | undefined;
@@ -33,6 +35,8 @@ export interface AuthServiceOptions {
   appBaseUrl: string;
   loginMaxFailedAttempts: number;
   loginLockoutMs: number;
+  /** off: nothing is sent, and no link is made that nobody would receive. */
+  emailDelivery: 'off' | 'log';
 }
 
 type TokenType = 'EMAIL_VERIFICATION' | 'PASSWORD_RESET';
@@ -91,7 +95,7 @@ export class AuthService {
       ipAddress: meta.ipAddress ?? null,
       requestId: meta.requestId,
     });
-    if (!input.forBusiness) await this.sendVerificationEmail(userId, input.email);
+    if (!input.forBusiness && this.options.emailDelivery !== 'off') await this.sendVerificationEmail(userId, input.email);
   }
 
   private async handleDuplicateRegistration(userId: string, email: string, meta: RequestMeta) {
@@ -102,6 +106,7 @@ export class AuthService {
       ipAddress: meta.ipAddress ?? null,
       requestId: meta.requestId,
     });
+    if (this.options.emailDelivery === 'off') return;
     await this.mailer.send({
       kind: 'REGISTRATION_ATTEMPT',
       to: email,
@@ -231,7 +236,7 @@ export class AuthService {
       ipAddress: meta.ipAddress ?? null,
       requestId: meta.requestId,
     });
-    const link = `${this.options.appBaseUrl}/reset-password#token=${token}`;
+    const link = this.resetLink(token);
     await this.mailer.send({
       kind: 'PASSWORD_RESET',
       to: user.email,
@@ -239,6 +244,23 @@ export class AuthService {
       text: `Use this link within 30 minutes to reset your password: ${link}`,
       link,
     });
+  }
+
+  /**
+   * For the operator (scripts/reset-link.ts), while the platform sends no email: a link with which one person can
+   * choose a new password, once, within a day. Null when there is no active account with that address.
+   */
+  async createResetLink(address: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({ where: { email: address.trim().toLowerCase() }, select: { id: true, status: true } });
+    if (user?.status !== 'ACTIVE') return null;
+    const token = await this.issueToken(user.id, 'PASSWORD_RESET', OPERATOR_RESET_TTL_MS);
+    await recordAudit(this.prisma, { action: 'auth.password.reset_requested', targetType: 'user', targetId: user.id, metadata: { by: 'operator' } });
+    return this.resetLink(token);
+  }
+
+  /** The token travels in the URL fragment, so it never reaches the logs of servers and proxies. */
+  private resetLink(token: string): string {
+    return `${this.options.appBaseUrl}/reset-password#token=${token}`;
   }
 
   async resetPassword(input: ResetPasswordRequest, meta: RequestMeta): Promise<void> {

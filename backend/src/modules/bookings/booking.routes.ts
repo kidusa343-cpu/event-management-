@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import {
   HEADERS,
   IDEMPOTENCY_KEY_RE,
@@ -10,15 +10,15 @@ import {
 import { Errors } from '../../lib/errors.js';
 import { parseInput, sendData } from '../../lib/http.js';
 import type { PrismaClient } from '../../lib/prisma.js';
-import { requireAuth, requireOrgPermission, requireVerifiedEmail } from '../../middleware/authorize.js';
+import { requireAuth, requireOrgPermission } from '../../middleware/authorize.js';
 import { requestMeta } from '../auth/auth.routes.js';
 import type { BookingService } from './booking.service.js';
 
-export function bookingRequestRouter(bookings: BookingService): Router {
+export function bookingRequestRouter(bookings: BookingService, mayBook: RequestHandler): Router {
   const router = Router();
   router.use(requireAuth);
 
-  router.post('/', requireVerifiedEmail, async (req, res) => {
+  router.post('/', mayBook, async (req, res) => {
     const key = req.get(HEADERS.idempotencyKey);
     if (!key || !IDEMPOTENCY_KEY_RE.test(key)) {
       throw Errors.validation([{ path: 'Idempotency-Key', message: 'Header must be 16–128 URL-safe characters' }]);

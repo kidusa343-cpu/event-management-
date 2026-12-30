@@ -25,11 +25,15 @@ async function signInNow(signIn: string, { email, password }: { email: string; p
   }
 }
 
+type Onward = { signIn: string; next: string };
+
 /**
- * `business`: someone who signs up to list a business. They have nothing to confirm: they are signed in at
- * once and go on to `next`; `signIn` is offered when that did not work.
+ * `business`: someone who signs up to list a business; `customer`: anybody else, while the platform sends no email.
+ * They have nothing to confirm: they are signed in at once and go on to `next`; `signIn` is offered when that did
+ * not work. With neither, the new customer is told to expect a mail.
  */
-export function RegisterForm({ business }: { business?: { signIn: string; next: string } }) {
+export function RegisterForm({ business, customer }: { business?: Onward; customer?: Onward }) {
+  const onward = business ?? customer;
   const router = useRouter();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<ReactNode>(null);
@@ -54,11 +58,11 @@ export function RegisterForm({ business }: { business?: { signIn: string; next: 
     setSubmitting(true);
     try {
       await api.register(business ? { ...result.data, forBusiness: true } : result.data);
-      if (business) {
-        const failed = await signInNow(business.signIn, result.data);
+      if (onward) {
+        const failed = await signInNow(onward.signIn, result.data);
         if (failed) setFormError(failed);
         else {
-          router.replace(business.next);
+          router.replace(onward.next);
           router.refresh();
           return; // stays busy until the next page is there
         }

@@ -67,7 +67,7 @@ function InviteForm() {
         </div>
         <ul className="ws-list ws-muted">{roles.map((r) => <li key={r}><strong>{WORKSPACE_ROLE_LABELS[r]}:</strong> {ROLE_DESCRIPTIONS[r]}</li>)}</ul>
         <p className="ws-muted">
-          {channel === 'ACCOUNT' && 'If they have an account with that email, the invitation appears in their notifications. You also get a link to send them.'}
+          {channel === 'ACCOUNT' && 'You get a link to send them. Only an account with that email can use it.'}
           {channel === 'PHONE' && 'We don’t send text messages: you get a link to send them yourself, by SMS or chat.'}
           {channel === 'LINK' && 'Anyone with the link can join with this role until it expires (14 days) or you revoke it.'}
         </p>
