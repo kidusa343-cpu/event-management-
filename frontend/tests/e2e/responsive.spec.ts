@@ -280,7 +280,7 @@ test.describe('NAV-E2E navigation bar', () => {
       const nav = page.getByRole('navigation', { name: 'Main' });
       await expect(nav).toBeHidden();
       await menu.click();
-      for (const item of [...['Explore', 'Venues', 'My Planning', 'Manage', 'Account'].map((name) => nav.getByRole('link', { name })),
+      for (const item of [...['Explore', 'My Planning', 'Manage', 'Account'].map((name) => nav.getByRole('link', { name })),
         nav.getByRole('button', { name: 'Sign out' }), page.getByRole('radiogroup', { name: 'Appearance' }).getByText('Dark')]) {
         await item.click({ trial: true }); // scrolls it into view and proves nothing covers it
         await expect(item).toBeInViewport({ ratio: 0.95 }); // allow sub-pixel rounding
@@ -302,11 +302,16 @@ test.describe('NAV-E2E navigation bar', () => {
   test('desktop bar: links work and the current page is marked', async ({ page }) => {
     await signIn(page);
     const nav = page.getByRole('navigation', { name: 'Main' });
-    for (const [name, path] of [['My Planning', '/planning'], ['Account', '/account'], ['Explore', '/explore'], ['Venues', '/venues']] as const) {
+    for (const [name, path] of [['My Planning', '/planning'], ['Account', '/account'], ['Explore', '/explore']] as const) {
       await nav.getByRole('link', { name }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(nav.locator('[aria-current="page"]')).toHaveText(name);
     }
+    // Venues are browsed inside Explore: no item of their own, and Explore stays marked on their pages.
+    await expect(nav.getByRole('link', { name: 'Venues' })).toHaveCount(0);
+    await page.getByTestId('explore-categories').getByRole('link', { name: /^Venues/ }).click();
+    await expect(page).toHaveURL(/\/venues$/);
+    await expect(nav.locator('[aria-current="page"]')).toHaveText('Explore');
     // Manage opens the vendor website, which has its own bar and a way back.
     await nav.getByRole('link', { name: 'Manage' }).click();
     await expect(page).toHaveURL(/\/vendor\/dashboard$/);

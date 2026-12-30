@@ -14,7 +14,7 @@ import {
 } from '@event-platform/shared';
 import type { FieldErrors } from '@/lib/form';
 import { EVENT_TYPE_LABELS } from '@/lib/format';
-import { newSpace, vendorDetails, venueDetails, withCountry, type PlaceDraft, type SpaceDraft, type VendorDetailsDraft, type VenueDetailsDraft } from '@/lib/listing-draft';
+import { citiesOf, newSpace, vendorDetails, venueDetails, withCountry, type PlaceDraft, type SpaceDraft, type VendorDetailsDraft, type VenueDetailsDraft } from '@/lib/listing-draft';
 import { Icon } from './Icon';
 import { Panel, SectionForm, useSectionForm, type EditorHandle } from './editor-form';
 import { ChipsField, PillGroup, SelectField, Switch, TextArea, TextField } from './fields';
@@ -51,14 +51,14 @@ function Words<D extends { name: string; tagline: string; description: string }>
   );
 }
 
-/** City, area and country; the time zone follows the country, and both can still be changed. */
+/** Country, city and area; the time zone follows the country, and both can still be changed. */
 function Place<D extends PlaceDraft>({ d, change, errors, priced }: { d: D; change: (next: D) => void; errors: FieldErrors; priced: boolean }) {
   return (
     <>
       <div className="vd-fields vd-fields--3">
-        <TextField label="City" value={d.city} maxLength={100} error={errors['city']} onChange={(city) => change({ ...d, city })} />
-        <TextField label="Area or region" placeholder="Optional" value={d.region} maxLength={100} error={errors['region']} onChange={(region) => change({ ...d, region })} />
         <SelectField label="Country" value={d.country} options={countries(d.country)} error={errors['country']} onChange={(c) => change(withCountry(d, c, priced))} />
+        <TextField label="City" suggestions={citiesOf(d.country)} value={d.city} maxLength={100} error={errors['city']} onChange={(city) => change({ ...d, city })} />
+        <TextField label="Area or region" placeholder="Optional" value={d.region} maxLength={100} error={errors['region']} onChange={(region) => change({ ...d, region })} />
       </div>
       <details className="vd-more" open={errors['currency'] || errors['timezone'] ? true : undefined}>
         <summary>Currency {d.currency}, {d.timezone.replace(/^.*\//, '').replace(/_/g, ' ')} time</summary>

@@ -21,7 +21,8 @@ describe('MKT-03 VenueCard', () => {
     const link = screen.getByRole('link');
     expect(link).toHaveAttribute('href', '/venues/venue-1');
     expect(screen.getByRole('heading', { name: 'Venue 1' })).toBeInTheDocument();
-    expect(link).toHaveTextContent('Ballrooms · Vienna, Austria');
+    expect(link.querySelector('.venue-card__media .venue-card__country')).toHaveTextContent(/^Austria$/); // the country opens the card
+    expect(link.querySelector('.eyebrow')).toHaveTextContent(/^Ballrooms · Vienna$/);
     expect(link).toHaveTextContent('Up to 101 guests');
     expect(link).toHaveTextContent('From $400.00 / h');
     expect(link).toHaveTextContent('4.5 · 2 reviews');
@@ -119,12 +120,14 @@ describe('AUTH-UI LogoutButton and header', () => {
   it('shows signed-in navigation with the theme switcher', () => {
     render(<SiteHeader user={{ ...sampleUser, emailVerified: true }} theme="dark" />);
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    for (const name of ['Explore', 'Venues', 'My Planning', 'Manage', 'Account']) expect(nav).toContainElement(screen.getByRole('link', { name }));
+    for (const name of ['Explore', 'My Planning', 'Manage', 'Account']) expect(nav).toContainElement(screen.getByRole('link', { name }));
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked();
     // Only the current section is marked as the current page.
     expect(screen.getByRole('link', { name: 'My Planning' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Venues' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Explore' })).not.toHaveAttribute('aria-current');
+    // Venues are browsed inside Explore, not from an item of their own.
+    expect(screen.queryByRole('link', { name: 'Venues' })).toBeNull();
   });
 
   it('shows sign-in and registration links when signed out', () => {

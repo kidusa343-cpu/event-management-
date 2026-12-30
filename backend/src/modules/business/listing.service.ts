@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   LISTING_FORMS,
+  canonicalCity,
   MAX_TOTAL_MINOR,
   VENDOR_CATEGORY_INFO,
   isKnownFacetTag,
@@ -117,6 +118,7 @@ export class ListingService {
 
   /** Starts a private draft with sensible defaults; the editor fills in the rest. */
   async create(a: BusinessActor, input: CreateListing): Promise<{ id: string }> {
+    const city = canonicalCity(input.country, input.city);
     const [vendors, venues] = await Promise.all([
       this.prisma.vendor.count({ where: { organizationId: a.organizationId } }),
       this.prisma.venue.count({ where: { organizationId: a.organizationId } }),
@@ -127,7 +129,7 @@ export class ListingService {
       const slug = attempt === 0 && base ? base : `${base || 'listing'}-${randomBytes(3).toString('hex')}`;
       try {
         return await this.prisma.$transaction(async (tx) => {
-          const common = { organizationId: a.organizationId, slug, name: input.name, tagline: '', description: '', city: input.city, region: input.city, country: input.country, timezone: input.timezone, currency: input.currency, status: 'DRAFT' as const };
+          const common = { organizationId: a.organizationId, slug, name: input.name, tagline: '', description: '', city, region: city, country: input.country, timezone: input.timezone, currency: input.currency, status: 'DRAFT' as const };
           const row =
             input.category === 'VENUES'
               ? await tx.venue.create({
@@ -143,7 +145,7 @@ export class ListingService {
                   },
                   select: { id: true },
                 })
-              : await tx.vendor.create({ data: { ...common, category: input.category, serviceAreas: [input.city], workingDays: [0, 1, 2, 3, 4, 5, 6], leadTimeDays: 3 }, select: { id: true } });
+              : await tx.vendor.create({ data: { ...common, category: input.category, serviceAreas: [city], workingDays: [0, 1, 2, 3, 4, 5, 6], leadTimeDays: 3 }, select: { id: true } });
           await auditBusiness(tx, a, 'listing.created', 'listing', row.id, { name: input.name, category: input.category });
           return row;
         }, TX);
@@ -175,9 +177,15 @@ export class ListingService {
     this.checkCurrency(v.currency, input.currency, v.services.length > 0);
     const wrong = (input.tags ?? []).filter((t) => !isKnownFacetTag(t, v.category));
     if (wrong.length) throw Errors.validation([{ path: 'tags', message: 'Choose from the options shown for this category.' }]);
+    const country = input.country ?? v.country;
     const data: Prisma.VendorUpdateInput = defined(input);
-    // Businesses that do not travel are found by where they are.
-    if (input.city && !LISTING_FORMS[v.category].travels) data.serviceAreas = [input.city];
+    if (input.serviceAreas) data.serviceAreas = [...new Set(input.serviceAreas.map((area) => canonicalCity(country, area)))];
+    if (input.city) {
+      const city = canonicalCity(country, input.city);
+      data.city = city;
+      // Businesses that do not travel are found by where they are.
+      if (!LISTING_FORMS[v.category].travels) data.serviceAreas = [city];
+    }
     if (input.tags) data.tags = [...new Set(input.tags)];
     await tx.vendor.update({ where: { id: v.id }, data });
   }
@@ -195,7 +203,7 @@ export class ListingService {
     const where = { venueId: v.id };
     await tx.venue.update({
       where: { id: v.id },
-      data: { ...defined(plain), ...(venueCategory ? { category: venueCategory } : {}), ...(leadTimeDays !== undefined ? { leadTimeMinutes: leadTimeDays * LEAD_DAY } : {}) },
+      data: { ...defined(plain), ...(input.city ? { city: canonicalCity(input.country ?? v.country, input.city) } : {}), ...(venueCategory ? { category: venueCategory } : {}), ...(leadTimeDays !== undefined ? { leadTimeMinutes: leadTimeDays * LEAD_DAY } : {}) },
     });
     if (openingHours) {
       await tx.venueOpeningHour.deleteMany({ where });

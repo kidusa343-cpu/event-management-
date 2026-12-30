@@ -166,8 +166,9 @@ export function VenueCarousel({ venues, label = 'Featured venues', base = '' }: 
                 {v.coverImage && (
                   <Picture src={v.coverImage.url} alt="" draggable={false} sizes="(max-width: 768px) 86vw, 620px" className="carousel__image" />
                 )}
+                <span className="carousel__country">{v.country}</span>
                 <div className="carousel__caption">
-                  <p className="eyebrow eyebrow--light">{CATEGORY_LABELS[v.category]} · {v.city}, {v.country}</p>
+                  <p className="eyebrow eyebrow--light">{CATEGORY_LABELS[v.category]} · {v.city}</p>
                   <h3 className="carousel__title">{v.name}</h3>
                   <p className="carousel__tagline">{v.tagline}</p>
                   <p className="carousel__meta">Up to {v.maxCapacity} guests · from {formatMoney(v.hourlyRateMinor, v.currency)} / hour</p>

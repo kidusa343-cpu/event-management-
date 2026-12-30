@@ -5,6 +5,7 @@ import { LISTING_COUNTRIES, LISTING_PHOTO_MIME_TYPES, updateBusinessProfileSchem
 import { AboutBusiness } from '@/components/AboutBusiness';
 import { Picture } from '@/components/Picture';
 import { businessApi, issuesByPath } from '@/lib/business-api';
+import { citiesOf } from '@/lib/listing-draft';
 import { PhotoError, preparePhoto } from '@/lib/photo';
 import { useBusiness, useSave } from './BusinessContext';
 import { Icon } from './Icon';
@@ -88,7 +89,7 @@ export function ProfileForm({ profile }: { profile: BusinessProfile }) {
             <TextField label="Business name" value={d.name} maxLength={120} autoComplete="organization" error={errors['name']} onChange={(v) => set('name', v)} />
             <TextArea label="About your business" placeholder="How you started, what you care about, and what working with you is like." rows={6} value={d.about} maxLength={2000} error={errors['about']} onChange={(v) => set('about', v)} />
             <div className="vd-fields vd-fields--2">
-              <TextField label="City" value={d.city} maxLength={100} autoComplete="address-level2" error={errors['city']} onChange={(v) => set('city', v)} />
+              <TextField label="City" suggestions={citiesOf(d.country)} value={d.city} maxLength={100} autoComplete="address-level2" error={errors['city']} onChange={(v) => set('city', v)} />
               <SelectField label="Country" value={d.country} error={errors['country']} onChange={(v) => set('country', v)}
                 options={[...(d.country && COUNTRIES.includes(d.country) ? [] : [{ value: d.country, label: d.country || 'Choose a country' }]), ...COUNTRIES.map((c) => ({ value: c, label: c }))]} />
             </div>

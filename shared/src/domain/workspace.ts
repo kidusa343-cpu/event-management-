@@ -5,7 +5,7 @@ import type { ListingState, PlanItemStatus, PriceStatus } from '../catalog/works
  * adds up, how far planning has come, and guest-list import/export.
  */
 
-export type PriceLineKind = 'BASE' | 'EXTRA' | 'FEE' | 'TAX' | 'CUSTOM' | 'BOOKED';
+export type PriceLineKind = 'BASE' | 'EXTRA' | 'FEE' | 'DISCOUNT' | 'TAX' | 'CUSTOM' | 'BOOKED';
 
 export interface PriceLine {
   kind: PriceLineKind;

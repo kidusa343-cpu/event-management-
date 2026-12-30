@@ -201,6 +201,14 @@ Two event types (`ENGAGEMENT`, `GRADUATION`), `workspaces.checklist_started_at` 
 
 `venues_place_order_idx` holds each place's published venues in listing order, with the columns the usual filters read; the location search reads the distinct places and the first venues of each from it (performance.md §5). `venues_name_trgm_idx` finds venues by name; it had been lost in `20261221072049_vendor_marketplace`. Both kinds of text index are declared in `schema.prisma` now, so that a generated migration keeps them.
 
+### 5.1g Destinations and flights (migrations `vendor_place_index`, `flight_plan_items`, `flight_bookings`, additive)
+
+| Table | Change | Why |
+|---|---|---|
+| `vendors` | index by country, city and category of the published ones | the destination filter |
+| `plan_items` | source `FLIGHT`, `flight_booking_id` | a saved or booked flight is an item of the plan like any other |
+| `flight_bookings` (new) | trip, passengers, fare, discount, taxes, total, the airline's reference, `is_sample` | CHECKs: the total is fare − discount + taxes; a sample has a reference that starts with `TEST-`, and nothing else has. UNIQUE (`customer_id`, `idempotency_key`) |
+
 ### 5.2 Planned tables and relationships
 
 ```
@@ -482,6 +490,29 @@ The row says why it is done, and says it honestly: "Booked: …", "Arranged by y
 
 **Who may do what** follows the roles of §6.1e: owner and admins change the list, an editor ticks what is given to them and suggests the rest, a viewer looks.
 
+### 6.1j Planning abroad: destinations and flights (2026-12-30)
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/v1/destinations` | – | Countries and cities that have something published |
+| GET | `/api/v1/venues`, `/api/v1/vendors`, `/api/v1/vendors/categories` | – | take `country` and, with it, `city`; both optional |
+| GET | `/api/v1/flights/service` | session | Whether flights can be searched, and whether they are samples |
+| GET | `/api/v1/flights/offers?from&to&departOn&returnOn&passengers` | session | Ticket options with fare, discount, taxes and total |
+| POST | `/api/v1/bookings/flight` | session + CSRF + `Idempotency-Key`, planner of the event | Asks the airline for the price again; `expectedTotalMinor` only for drift detection |
+| POST | `/api/v1/bookings/flight/:id/cancel` | session + CSRF | Own booking, before departure |
+
+**Destination.** One strip with Country and City stands above venues, Explore and every category (`DestinationFilter`), also inside an event. Without a choice every page asks and shows exactly what it did before. A country covers all its cities; a city also finds vendors who list it among the places they serve. The choice stays in the address, so it can be linked to, survives the change of category and works without JavaScript. Next to it all other filters keep working.
+
+**One name per place** (`shared/src/catalog/places.ts`). Vendors choose the country and type or pick the city. A known city is stored under its one spelling however it was typed ("milano" becomes "Milan"), otherwise the filter would miss it. The country stands at the top of every venue and vendor card and of both 3D carousels.
+
+**Prices of several countries.** "Price: low to high" sorts within each currency and says so; amounts in different currencies are never compared. There is no exchange rate on the platform.
+
+**Navigation.** "Venues" left the main navigation; Explore leads to them and stays marked there. The address `/venues` is unchanged.
+
+**Flights** live inside an event (`/my-events/<id>/explore/flights`), because a flight is planned for one. The only airline is Ethiopian Airlines, behind the interface `FlightProvider`; today only made-up sample flights exist, labelled everywhere and refused in production. Offers are named by id and priced by the server. Booking places the order outside any transaction, then keeps it in a short one under a lock per event and offer; an order that could not be kept is cancelled with the airline. A flight counts under Transportation but ticks nothing off the checklist: it is not the wedding car. Editors cannot suggest flights. What a real connection takes: [`ethiopian-airlines.md`](ethiopian-airlines.md).
+
+**Sample listings abroad** (development seed only): nine vendors each in Italy, France, Norway and Iceland and eight venues (Milan, Como, Paris, Nice, Oslo, Bergen, Reykjavik, Selfoss). They are fictional, use photos the project already had, and are not featured, so the usual recommendations stay as they were.
+
 ### 6.2 Planned endpoint groups
 
 `/venues`, `/venues/:id/spaces`, `/spaces/:id/availability?start&end`, `/spaces/:id/quotes`, `/selections`, `/booking-requests`, `/bookings`, `/events`, `/events/:id/checklist`, `/events/:id/guests`, `/events/:id/floor-plans`, `/vendors`, `/quote-requests`, `/payments`, `/webhooks/payments/:provider`, `/conversations`, `/notifications`, `/organizations/:orgId/employees`, `/uploads`.
@@ -510,6 +541,7 @@ Object-level rule: a resource is fetched **with** its tenant/owner predicate (`W
 
 | Integration | Pattern |
 |---|---|
+| Flights | `FlightProvider` (`search`, `price`, `book`, `cancel`) exists with sample flights; Ethiopian Airlines' own service is not connected ([`ethiopian-airlines.md`](ethiopian-airlines.md)). |
 | Payments | `PaymentProvider` interface (`createIntent`, `verifyWebhook`, `refund`). Webhooks: raw-body signature verification, provider event id uniqueness, idempotent state transitions, ledger entries in same transaction. Amounts always taken from server-side records. |
 | Email | Off (`EMAIL_DELIVERY=off`, decided 2026-12-30): no mail is sent, nothing waits for one, and an address nobody confirmed is never stored as confirmed. `Mailer` is the interface a provider would implement; sending would move to an outbox worker. |
 | Object storage | Presigned PUT to quarantine bucket → scan job (ClamAV + magic-byte MIME check + re-encode images) → promote to private bucket → derivatives served via CDN with signed URLs where private. |

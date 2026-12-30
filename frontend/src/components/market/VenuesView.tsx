@@ -4,11 +4,13 @@ import { VenueCard } from '@/components/VenueCard';
 import { HeroSlideshow } from '@/components/HeroSlideshow';
 import { Picture } from '@/components/Picture';
 import { Reveal } from '@/components/Reveal';
+import { DestinationFilter } from '@/components/DestinationFilter';
 import { VenueCarousel } from '@/components/VenueCarousel';
 import { VenueSearchForm } from '@/components/VenueSearchForm';
 import { CATEGORY_LABELS, EVENT_TYPE_LABELS } from '@/lib/format';
+import { destinationLabel, readDestination, withDestination } from '@/lib/destination';
 import { marketLinks } from '@/lib/market-links';
-import { searchVenues, type VenueQuery } from '@/lib/server-api';
+import { getDestinations, searchVenues, type VenueQuery } from '@/lib/server-api';
 
 export type Params = Record<string, string | string[] | undefined>;
 const FILTER_KEYS = ['location', 'date', 'eventType', 'guests', 'category'] as const;
@@ -23,18 +25,28 @@ function readFilters(params: Params): { filters: VenueQuery; invalid: boolean } 
   return parsed.success ? { filters: raw, invalid: false } : { filters: {}, invalid: true };
 }
 
-/** The venue collection with search, the 3D carousel and settings; inside an event when `base` is set. */
+/**
+ * The venue collection with search, the 3D carousel and settings; inside an event when `base` is set.
+ * With a destination the whole page is about it; without one it is the full collection.
+ */
 export async function VenuesView({ params, base = '' }: { params: Params; base?: string }) {
   const links = marketLinks(base);
-  const { filters, invalid } = readFilters(params);
+  const { filters: own, invalid } = readFilters(params);
+  const destinations = await getDestinations();
+  const destination = readDestination(params, destinations);
+  const place = destinationLabel(destination);
+  const filters: VenueQuery = { ...own, ...destination };
   const searching = Object.keys(filters).length > 0;
-  const [featured, all, results] = await Promise.all([
-    searchVenues({ featured: 'true', limit: '12' }),
-    searchVenues({ limit: '50' }),
+  const [featuredHere, all, results] = await Promise.all([
+    searchVenues({ ...destination, featured: 'true', limit: '12' }),
+    searchVenues({ ...destination, limit: '50' }),
     searching ? searchVenues({ ...filters, limit: '50' }) : Promise.resolve(null),
   ]);
-  const hero = featured.data[0] ?? all.data[0];
-  const heroSlides = (featured.data.length ? featured.data : all.data)
+  // A destination without featured venues shows the ones it has; an empty one, the platform's own.
+  const here = featuredHere.data.length ? featuredHere.data : place ? all.data.slice(0, 12) : [];
+  const featured = here.length || !place ? here : (await searchVenues({ featured: 'true', limit: '12' })).data;
+  const hero = featured[0] ?? all.data[0];
+  const heroSlides = (featured.length ? featured : all.data)
     .filter((v) => v.coverImage)
     .slice(0, 5)
     .map((v) => ({ src: v.coverImage!.url, caption: `${v.name} · ${v.city}` }));
@@ -63,14 +75,18 @@ export async function VenuesView({ params, base = '' }: { params: Params; base?:
 
       <nav className="category-rail" aria-label="Browse by category">
         <ul className="container">
-          <li><Link href={links.venues} aria-current={!filters.category ? 'page' : undefined} className="chip">All venues</Link></li>
+          <li><Link href={withDestination(links.venues, destination)} aria-current={!filters.category ? 'page' : undefined} className="chip">All venues</Link></li>
           {VENUE_CATEGORIES.map((c) => (
             <li key={c}>
-              <Link href={`${links.venues}?category=${c}`} className="chip" aria-current={filters.category === c ? 'page' : undefined}>{CATEGORY_LABELS[c]}</Link>
+              <Link href={withDestination(`${links.venues}?category=${c}`, destination)} className="chip" aria-current={filters.category === c ? 'page' : undefined}>{CATEGORY_LABELS[c]}</Link>
             </li>
           ))}
         </ul>
       </nav>
+
+      <div className="container destination-band">
+        <DestinationFilter key={place} destinations={destinations} value={destination} action={links.venues} keep={Object.entries(own) as [string, string][]} />
+      </div>
 
       {invalid && <p role="alert" className="container notice notice--error">Some search filters were not valid and were ignored.</p>}
 
@@ -82,24 +98,25 @@ export async function VenuesView({ params, base = '' }: { params: Params; base?:
               {results.data.length} {results.data.length === 1 ? 'venue' : 'venues'}
               {filters.eventType ? ` for a ${EVENT_TYPE_LABELS[filters.eventType as keyof typeof EVENT_TYPE_LABELS].toLowerCase()}` : ''}
               {filters.location ? ` in “${filters.location}”` : ''}
+              {place ? ` in ${place}` : ''}
             </h2>
             {filters.date && <p className="field-hint">Showing venues open on {filters.date}. Exact hours are checked when you schedule.</p>}
           </header>
           {results.data.length === 0 ? (
-            <p className="empty">No venues match these filters yet. <Link href={links.venues}>Clear filters</Link></p>
+            <p className="empty">{place ? `No venues in ${place} match yet.` : 'No venues match these filters yet.'} <Link href={links.venues}>Clear filters</Link></p>
           ) : (
             <div className="venue-grid stagger">{results.data.map((v, i) => <VenueCard key={v.id} venue={v} priority={i < 3} base={base} />)}</div>
           )}
         </section>
       )}
 
-      {featured.data.length > 0 && (
+      {featured.length > 0 && (
         <section className="section section--stage" aria-labelledby="featured-heading">
           <div className="container section__header section__header--center">
             <p className="eyebrow eyebrow--light">Featured</p>
             <h2 id="featured-heading" className="section__title">Spaces worth the journey</h2>
           </div>
-          <VenueCarousel venues={featured.data} base={base} />
+          <VenueCarousel venues={featured} base={base} />
         </section>
       )}
 
@@ -137,7 +154,7 @@ export async function VenuesView({ params, base = '' }: { params: Params; base?:
         </Reveal>
       )}
 
-      {all.data.length === 0 && (
+      {!place && all.data.length === 0 && (
         <p className="container empty">No venues are published yet.</p>
       )}
     </>

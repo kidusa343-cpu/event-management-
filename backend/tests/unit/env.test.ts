@@ -82,6 +82,17 @@ describe('FND-ENV-01 environment validation', () => {
     expect(() => loadConfig({ ...live, EMAIL_DELIVERY: 'log' })).toThrow(/EMAIL_DELIVERY/);
   });
 
+  it('FLT-ENV-01 sample flights are for development only: production shows none and refuses to', () => {
+    expect(loadConfig(base).flights).toEqual({ provider: 'mock', discountPercent: 10 });
+    expect(loadConfig({ ...base, FLIGHT_PROVIDER: 'off' }).flights).toEqual({ provider: 'off', discountPercent: 0 });
+    expect(loadConfig({ ...base, FLIGHT_DISCOUNT_PERCENT: '15' }).flights.discountPercent).toBe(15);
+    expect(loadConfig({ ...base, FLIGHT_DISCOUNT_PERCENT: '' }).flights.discountPercent).toBe(10);
+    for (const wrong of ['-1', '51', '7.5', 'ten']) expect(() => loadConfig({ ...base, FLIGHT_DISCOUNT_PERCENT: wrong })).toThrow(/FLIGHT_DISCOUNT_PERCENT/);
+    const live = { ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.test', APP_BASE_URL: 'https://app.test', WEB_API_KEY: 'k'.repeat(32) };
+    expect(loadConfig(live).flights).toEqual({ provider: 'off', discountPercent: 0 });
+    expect(() => loadConfig({ ...live, FLIGHT_PROVIDER: 'mock' })).toThrow(/FLIGHT_PROVIDER/);
+  });
+
   describe('production hardening', () => {
     const prod = { ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.test', APP_BASE_URL: 'https://app.test', WEB_API_KEY: 'k'.repeat(32) };
 

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { vendorSearchQuerySchema, vendorSlugParamsSchema } from '@event-platform/shared';
+import { vendorCategoriesQuerySchema, vendorSearchQuerySchema, vendorSlugParamsSchema } from '@event-platform/shared';
 import { FRESH, parseInput, sendData, sendPage } from '../../lib/http.js';
 import type { VendorDiscoveryService } from './vendor.service.js';
 
@@ -14,9 +14,10 @@ export function vendorRouter(vendors: VendorDiscoveryService): Router {
     sendPage(res, items, { nextCursor, limit: q.limit });
   });
 
-  router.get('/categories', async (_req, res) => {
+  router.get('/categories', async (req, res) => {
+    const destination = parseInput(vendorCategoriesQuerySchema, req.query);
     res.setHeader('Cache-Control', FRESH);
-    sendData(res, 200, await vendors.categories());
+    sendData(res, 200, await vendors.categories(destination));
   });
 
   router.get('/:slug', async (req, res) => {

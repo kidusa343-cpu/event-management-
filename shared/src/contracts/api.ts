@@ -41,6 +41,9 @@ export const ROUTES = {
   admin: {
     auditLogs: '/admin/audit-logs',
   },
+  /** Countries and cities with published listings, for the destination filter. */
+  destinations: '/destinations',
+  flights: { service: '/flights', offers: '/flights/offers' },
   venues: {
     collection: '/venues',
     bySlug: (slug: string) => `/venues/${encodeURIComponent(slug)}`,
@@ -62,6 +65,8 @@ export const ROUTES = {
     vendorMine: '/bookings/vendor',
     cancelVenue: (id: string) => `/bookings/venue/${encodeURIComponent(id)}/cancel`,
     cancelVendor: (id: string) => `/bookings/vendor/${encodeURIComponent(id)}/cancel`,
+    flight: '/bookings/flight',
+    cancelFlight: (id: string) => `/bookings/flight/${encodeURIComponent(id)}/cancel`,
   },
   supplier: {
     availability: (orgId: string) => `/organizations/${encodeURIComponent(orgId)}/availability`,

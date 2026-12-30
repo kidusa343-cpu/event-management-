@@ -1,4 +1,5 @@
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { HEADERS, IDEMPOTENCY_KEY_RE } from '@event-platform/shared';
 import type { z } from 'zod';
 import { Errors, zodIssuesToDetails } from './errors.js';
 
@@ -7,6 +8,15 @@ export function parseInput<S extends z.ZodType>(schema: S, value: unknown): z.ou
   const result = schema.safeParse(value);
   if (!result.success) throw Errors.validation(zodIssuesToDetails(result.error));
   return result.data;
+}
+
+/** The key that makes a repeated booking request the same booking. */
+export function idempotencyKey(req: Request): string {
+  const key = req.get(HEADERS.idempotencyKey);
+  if (!key || !IDEMPOTENCY_KEY_RE.test(key)) {
+    throw Errors.validation([{ path: 'Idempotency-Key', message: 'Header must be 16–128 URL-safe characters' }]);
+  }
+  return key;
 }
 
 export function sendData(res: Response, status: number, data: unknown): void {

@@ -20,7 +20,9 @@ import {
   venueCalendarSchema,
   venuePeriodsSchema,
   cancelBookingResultSchema,
+  flightBookingSchema,
   type BookingPeriod,
+  type CreateFlightBooking,
   type CreateVendorBooking,
   type CreateVenueBooking,
   type ErrorCode,
@@ -156,12 +158,15 @@ export const api = {
   venueCalendar: (venueId: string, from?: string) =>
     apiRequest('GET', `${ROUTES.venues.calendar(venueId)}${from ? `?from=${encodeURIComponent(from)}` : ''}`, { schema: venueCalendarSchema }),
   /** Cancels one of the customer's own upcoming bookings; its date and period are free again at once. */
-  cancelBooking: (kind: 'VENUE' | 'VENDOR', bookingId: string) =>
-    apiRequest('POST', kind === 'VENUE' ? ROUTES.instantBookings.cancelVenue(bookingId) : ROUTES.instantBookings.cancelVendor(bookingId), { body: {}, schema: cancelBookingResultSchema }),
+  cancelBooking: (kind: 'VENUE' | 'VENDOR' | 'FLIGHT', bookingId: string) =>
+    apiRequest('POST', { VENUE: ROUTES.instantBookings.cancelVenue, VENDOR: ROUTES.instantBookings.cancelVendor, FLIGHT: ROUTES.instantBookings.cancelFlight }[kind](bookingId), { body: {}, schema: cancelBookingResultSchema }),
   optionAvailability: (vendorSlug: string, optionSlug: string, from?: string) =>
     apiRequest('GET', `${ROUTES.vendors.optionAvailability(vendorSlug, optionSlug)}${from ? `?from=${encodeURIComponent(from)}` : ''}`, { schema: optionAvailabilitySchema }),
   bookVendor: (body: CreateVendorBooking, idempotencyKey: string) =>
     apiRequest('POST', ROUTES.instantBookings.vendor, { body, schema: vendorBookingSchema, headers: { [HEADERS.idempotencyKey]: idempotencyKey } }),
+
+  bookFlight: (body: CreateFlightBooking, idempotencyKey: string) =>
+    apiRequest('POST', ROUTES.instantBookings.flight, { body, schema: flightBookingSchema, headers: { [HEADERS.idempotencyKey]: idempotencyKey } }),
 
   setVenuePeriods: (orgId: string, venueId: string, windows: Record<'MORNING' | 'LUNCH' | 'DINNER' | 'FULL_DAY', [number, number] | null>) =>
     apiRequest('PUT', ROUTES.supplier.venuePeriods(orgId, venueId), { body: windows, schema: z.undefined() }),

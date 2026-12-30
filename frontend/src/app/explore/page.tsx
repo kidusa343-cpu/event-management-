@@ -6,6 +6,6 @@ export const metadata: Metadata = {
   description: 'Venues, caterers, transport, decor, photography, rentals, stays, entertainment and experiences for your event.',
 };
 
-export default function ExplorePage() {
-  return <ExploreHome />;
+export default async function ExplorePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return <ExploreHome params={await searchParams} />;
 }

@@ -59,7 +59,7 @@ export class SuggestionService {
             title: d.title,
             subtitle: d.providerName ?? d.subtitle ?? null,
             image: d.imageUrl ? { url: d.imageUrl, alt: d.imageAlt ?? d.title, credit: null } : null,
-            href: itemHref({ source: d.source, listingSlug: d.listingSlug ?? null, optionSlug: d.optionSlug ?? null, listingState: 'AVAILABLE', vendorId: d.vendorId ?? null, venueId: d.venueId ?? null }),
+            href: itemHref({ source: d.source, listingSlug: d.listingSlug ?? null, optionSlug: d.optionSlug ?? null, listingState: 'AVAILABLE', vendorId: d.vendorId ?? null, venueId: d.venueId ?? null, configuration: null }),
             category: d.category,
           },
           price: { status: d.priceStatus, currency: d.priceCurrency ?? null, lines, totalMinor: d.priceTotalMinor ?? null, note: d.priceNote ?? null, pricedAt: d.priceStatus === 'AWAITING' ? null : now },

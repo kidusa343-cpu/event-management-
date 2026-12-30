@@ -10,6 +10,7 @@ export function vendorShowcaseItem(v: VendorSummary, base = ''): ShowcaseItem {
     href: marketLinks(base).vendor(v.slug),
     name: v.name,
     image: v.coverImage,
+    country: v.country,
     eyebrow: `${VENDOR_CATEGORY_INFO[v.category].label} · ${v.city}`,
     tagline: v.tagline,
     meta: `${formatStartingPrice(v.startingPrice, v.currency)}`,

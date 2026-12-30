@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { PLAN_CATEGORY_LABELS, SCHEDULE_KIND_LABELS, SUGGESTION_KIND_LABELS, type PlanCategory } from '@event-platform/shared';
 import { CategoryCards } from '@/components/workspace/CategoryCards';
 import { ChecklistCard } from '@/components/workspace/ChecklistCard';
-import { Amount, SelectedTotals, WsImage } from '@/components/workspace/PlanBits';
-import { getWorkspaceOverview } from '@/lib/server-api';
+import { Amount, SampleNote, SelectedTotals, WsImage } from '@/components/workspace/PlanBits';
+import { workspaceMarketBase, marketLinks } from '@/lib/market-links';
+import { getFlightService, getWorkspaceOverview } from '@/lib/server-api';
 import { formatPrice } from '@/lib/vendor-format';
 import { relativeTime, shortDate, timeOf } from '@/lib/workspace-format';
 import { loadSection } from '@/lib/workspace-server';
@@ -12,7 +13,7 @@ const STEP_LABELS = { date: 'Date', place: 'Place', services: 'Services', budget
 
 export default async function OverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const o = await loadSection(id, () => getWorkspaceOverview(id));
+  const [o, flights] = await Promise.all([loadSection(id, () => getWorkspaceOverview(id)), getFlightService()]);
   const base = `/my-events/${id}`;
   const now = new Date();
   const b = o.budget;
@@ -58,7 +59,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
                 <span className="ws-thumb">{item.image && <WsImage url={item.image.url} alt="" sizes="72px" />}</span>
                 <span className="ws-stack">
                   <strong>{item.title}</strong>
-                  <span className="ws-muted">{PLAN_CATEGORY_LABELS[item.category]}{item.providerName ? ` · ${item.providerName}` : ''}{item.price.status === 'BOOKED' ? ' · Booked' : ''}</span>
+                  <span className="ws-muted">{PLAN_CATEGORY_LABELS[item.category]}{item.providerName ? ` · ${item.providerName}` : ''}{item.price.status === 'BOOKED' ? (item.flight?.sample ? ' · Test booking' : ' · Booked') : ''}</span>
                 </span>
                 <span className="ws-row ws-row--between"><Amount price={item.price} /></span>
               </li>
@@ -71,6 +72,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
         <h2 id="total-title" className="ws-card__title">Current total</h2>
         <div className="ws-total">
           <SelectedTotals budget={b} />
+          <SampleNote items={o.selected} />
           {b.awaitingCount > 0 && <p className="ws-amount--awaiting">+ {b.awaitingCount} awaiting confirmation (not counted)</p>}
           {b.budget && (
             <p className="ws-muted">
@@ -130,6 +132,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
         <h2 id="quick-title" className="visually-hidden">Quick actions</h2>
         <div className="ws-row">
           <Link prefetch={false} href={`${base}/explore`} className="button button--primary button--small">Find places & services</Link>
+          {flights?.available && <Link prefetch={false} href={marketLinks(workspaceMarketBase(id)).flights} className="button button--ghost button--small">Find flights</Link>}
           <Link prefetch={false} href={`${base}/schedule`} className="button button--ghost button--small">Add to the schedule</Link>
           <Link prefetch={false} href={`${base}/ideas`} className="button button--ghost button--small">Save an idea</Link>
           <Link prefetch={false} href={`${base}/guests`} className="button button--ghost button--small">Guest list</Link>

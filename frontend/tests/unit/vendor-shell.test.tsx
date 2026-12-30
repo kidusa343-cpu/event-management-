@@ -300,6 +300,28 @@ describe('VW-UI a new listing', () => {
     expect(screen.getByLabelText('Listing name')).toHaveFocus();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('VW-UI-16b assumes no country: without one in the profile it has to be chosen, and it comes before the city', async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch(ok({ id: LISTING }, 201));
+    render(inBusiness(<NewListingForm category="PHOTOGRAPHY_MEDIA" city="" country="" suggestedName="Studio Nord" />));
+    const country = screen.getByLabelText('Country');
+    const city = screen.getByLabelText('City');
+    expect(country).toHaveValue('');
+    expect(country.compareDocumentPosition(city) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Create my draft' }));
+    expect(screen.getByText('Choose the country from the list.')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.selectOptions(country, 'Norway');
+    expect(screen.queryByRole('option', { name: 'Choose the country' })).toBeNull();
+    const offered = [...document.getElementById(city.getAttribute('list')!)!.children].map((o) => (o as HTMLOptionElement).value);
+    expect(offered).toContain('Oslo');
+    await user.type(city, 'Oslo');
+    await user.click(screen.getByRole('button', { name: 'Create my draft' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(body(fetchMock)).toEqual({ category: 'PHOTOGRAPHY_MEDIA', name: 'Studio Nord', city: 'Oslo', country: 'Norway', timezone: 'Europe/Oslo', currency: 'NOK' });
+  });
 });
 
 describe('VW-UI the business profile', () => {

@@ -21,6 +21,7 @@ import {
 } from '@event-platform/shared';
 import { z } from 'zod';
 import type { Prisma } from '../../lib/prisma.js';
+import { flightHref, storedFlightSchema } from '../flights/flight-offers.js';
 import { pendingPriceSchema, priceLinesSchema, storedVendorConfigSchema, storedVenueConfigSchema } from './pricing.js';
 
 export const PERSON = { select: { id: true, displayName: true } } as const;
@@ -117,6 +118,8 @@ export const ITEM_SELECT = {
   booking: { select: { id: true, status: true, totalMinor: true, currency: true, period: true, startsAt: true, venue: { select: { timezone: true } } } },
   vendorBookingId: true,
   vendorBooking: { select: { id: true, status: true, totalMinor: true, currency: true, period: true, startDate: true, endDate: true } },
+  flightBookingId: true,
+  flightBooking: { select: { id: true, status: true, totalMinor: true, currency: true, departOn: true, returnOn: true } },
   details: true,
   location: true,
   addedBy: PERSON,
@@ -127,9 +130,10 @@ export const ITEM_SELECT = {
 } satisfies Prisma.PlanItemSelect;
 export type ItemRow = Prisma.PlanItemGetPayload<{ select: typeof ITEM_SELECT }>;
 
-export function itemHref(i: Pick<ItemRow, 'source' | 'listingSlug' | 'optionSlug' | 'listingState' | 'vendorId' | 'venueId'>): string | null {
+export function itemHref(i: Pick<ItemRow, 'source' | 'listingSlug' | 'optionSlug' | 'listingState' | 'vendorId' | 'venueId' | 'configuration'>): string | null {
   if (i.source === 'VENUE' && i.venueId && i.listingSlug) return `/venues/${i.listingSlug}`;
   if (i.source === 'VENDOR_OPTION' && i.vendorId && i.listingSlug) return `/vendors/${i.listingSlug}${i.optionSlug ? `/${i.optionSlug}` : ''}`;
+  if (i.source === 'FLIGHT') return flightHref(storedFlightSchema.parse(i.configuration).offer);
   return null;
 }
 
@@ -144,6 +148,10 @@ function toItemBooking(i: ItemRow): PlanItem['booking'] {
     const label = bookingWhenLabel(dateOnly(b.startDate)!, dateOnly(b.endDate), b.period);
     return { id: b.id, kind: 'VENDOR', status: b.status, totalMinor: b.totalMinor, currency: b.currency, period: b.period, label };
   }
+  if (i.flightBooking) {
+    const { departOn, returnOn, ...b } = i.flightBooking;
+    return { ...b, kind: 'FLIGHT', period: null, label: bookingWhenLabel(dateOnly(departOn)!, dateOnly(returnOn), null) };
+  }
   return null;
 }
 
@@ -151,6 +159,7 @@ export function toPlanItem(i: ItemRow): PlanItem {
   const pending = i.pendingPrice ? pendingPriceSchema.parse(i.pendingPrice) : null;
   const vendor = i.source === 'VENDOR_OPTION' ? storedVendorConfigSchema.parse(i.configuration) : null;
   const venue = i.source === 'VENUE' ? storedVenueConfigSchema.parse(i.configuration) : null;
+  const flight = i.source === 'FLIGHT' ? storedFlightSchema.parse(i.configuration).offer : null;
   return {
     id: i.id,
     category: i.category,
@@ -169,6 +178,7 @@ export function toPlanItem(i: ItemRow): PlanItem {
         }
       : null,
     venue: venue ? { schedule: venue.schedule } : null,
+    ...(flight ? { flight: { offerId: flight.id, sample: flight.sample } } : {}),
     price: {
       status: i.priceStatus,
       currency: i.priceCurrency,

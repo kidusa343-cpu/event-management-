@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AVAILABILITY_ISSUES } from '../domain/availability.js';
 import { isoDateTimeSchema, uuidSchema } from './common.js';
+import { destinationFields, inOnePlace } from './destination.js';
 
 export const VENUE_CATEGORIES = ['BALLROOM', 'ROOFTOP', 'TERRACE', 'GARDEN', 'VILLA', 'HOTEL', 'RESTAURANT', 'LOFT', 'WATERFRONT'] as const;
 export const venueCategorySchema = z.enum(VENUE_CATEGORIES);
@@ -24,6 +25,7 @@ const booleanQuery = z.enum(['true', 'false']).transform((v) => v === 'true');
 
 export const venueSearchQuerySchema = z
   .object({
+    ...destinationFields,
     location: z.string().trim().max(100).optional(),
     date: localDateSchema.optional(),
     eventType: eventTypeSchema.optional(),
@@ -33,7 +35,8 @@ export const venueSearchQuerySchema = z
     cursor: uuidSchema.optional(),
     limit: z.coerce.number().int().min(1).max(50).default(12),
   })
-  .strict();
+  .strict()
+  .transform(inOnePlace);
 
 export const venueImageSchema = z.object({ url: z.string(), alt: z.string(), credit: z.string().nullable() });
 

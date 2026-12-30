@@ -29,7 +29,13 @@ import { SupplierService } from './modules/suppliers/supplier.service.js';
 import { supplierRouter } from './modules/suppliers/supplier.routes.js';
 import { InstantBookingService } from './modules/bookings/instant-booking.service.js';
 import { instantBookingRouter, optionAvailabilityRouter, venuePeriodRouter } from './modules/bookings/instant-booking.routes.js';
+import { FlightBookingService } from './modules/flights/flight-booking.service.js';
+import { FlightDesk } from './modules/flights/flight-offers.js';
+import { flightBookingRouter, flightRouter } from './modules/flights/flight.routes.js';
+import type { FlightProvider } from './modules/flights/provider.js';
+import { SampleFlightProvider } from './modules/flights/sample-provider.js';
 import { selectionRouter } from './modules/selections/selection.routes.js';
+import { destinationRouter } from './modules/destinations/destination.routes.js';
 import { VenueService } from './modules/venues/venue.service.js';
 import { venueRouter } from './modules/venues/venue.routes.js';
 import { VendorDiscoveryService } from './modules/vendors/vendor.service.js';
@@ -58,10 +64,12 @@ export interface AppDeps {
   logger: Logger;
   mailer: Mailer;
   clock?: Clock;
+  /** Used instead of the configured flight provider. */
+  flights?: FlightProvider;
 }
 
 /** Pure composition root: builds the Express app without binding a port (testable). */
-export function createApp({ config, prisma, logger, mailer, clock = systemClock }: AppDeps): Express {
+export function createApp({ config, prisma, logger, mailer, clock = systemClock, flights }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
@@ -73,7 +81,9 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
   const venues = new VenueService(prisma, clock);
   const vendors = new VendorDiscoveryService(prisma, clock);
   const bookings = new BookingService(prisma, clock);
-  const plan = new PlanService(prisma, clock);
+  const flightDesk = new FlightDesk(flights ?? (config.flights.provider === 'mock' ? new SampleFlightProvider(clock) : null), config.flights.discountPercent, clock, logger);
+  const plan = new PlanService(prisma, clock, flightDesk);
+  const flightBookings = new FlightBookingService(prisma, clock, flightDesk, plan, logger);
   const instant = new InstantBookingService(prisma, clock, plan);
   const suppliers = new SupplierService(prisma, clock);
   const organize = new OrganizeService(prisma, clock);
@@ -178,6 +188,7 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
   api.use('/organizations', manageBookingRouter(bookings, prisma));
   api.use('/organizations', supplierRouter(suppliers, prisma));
   api.use('/organizations', businessRouter(business, prisma));
+  api.use('/destinations', destinationRouter(prisma));
   api.use('/venues', venuePeriodRouter(instant));
   api.use('/venues', venueRouter(venues));
   api.use('/vendors', optionAvailabilityRouter(instant));
@@ -185,6 +196,8 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock 
   api.use('/me/selections', selectionRouter(prisma));
   const mayBook = requireVerifiedEmail(config);
   api.use('/booking-requests', bookingRequestRouter(bookings, mayBook));
+  api.use('/flights', flightRouter(flightDesk));
+  api.use('/bookings/flight', flightBookingRouter(flightBookings, mayBook));
   api.use('/bookings', instantBookingRouter(instant, mayBook));
   api.use('/bookings', bookingRouter(bookings));
   api.use('/events', eventRouter(bookings));

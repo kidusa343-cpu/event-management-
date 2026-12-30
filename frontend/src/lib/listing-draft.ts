@@ -4,10 +4,12 @@
  * is not a number becomes NaN, which the shared schemas refuse with a message for that field.
  */
 import {
+  COUNTRY_CITIES,
   LISTING_COUNTRIES,
   LISTING_FORMS,
   amountToInput,
   type ExtraUnit,
+  type ListingCountry,
   type ListingOption,
   type ListingOptionInput,
   type PriceUnit,
@@ -37,7 +39,10 @@ export interface PlaceDraft {
 }
 const placeOf = (l: PlaceDraft): PlaceDraft => ({ city: l.city, region: l.region === l.city ? '' : l.region, country: l.country, timezone: l.timezone, currency: l.currency });
 /** Search looks at the region too, so it is never left pointing at the previous city. */
-const placeBody = (d: PlaceDraft) => ({ city: d.city, region: d.region.trim() || d.city, country: d.country, timezone: d.timezone, currency: d.currency as UpdateVenueListing['currency'] & string });
+const placeBody = (d: PlaceDraft) => ({ city: d.city, region: d.region.trim() || d.city, country: d.country as UpdateVenueListing['country'] & string, timezone: d.timezone, currency: d.currency as UpdateVenueListing['currency'] & string });
+
+/** Cities offered while typing, so everyone writes a place the same way. */
+export const citiesOf = (country: string): readonly string[] => COUNTRY_CITIES[country as ListingCountry] ?? [];
 
 /** The country with its own time zone; the currency follows only while nothing is priced. */
 export function withCountry<T extends PlaceDraft>(d: T, name: string, priced: boolean): T {

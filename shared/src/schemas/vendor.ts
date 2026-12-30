@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { VENDOR_CATEGORIES, isKnownFacetTag } from '../catalog/vendor-categories.js';
 import { EXTRA_UNITS, PRICE_UNITS } from '../domain/vendor-pricing.js';
 import { isoDateTimeSchema, uuidSchema } from './common.js';
+import { destinationFields, inOnePlace } from './destination.js';
 import { eventTypeSchema, localDateSchema, venueImageSchema } from './venue.js';
 
 export const vendorCategorySchema = z.enum(VENDOR_CATEGORIES);
@@ -25,6 +26,7 @@ const MAX_TAGS = 10;
 export const vendorSearchQuerySchema = z
   .object({
     category: vendorCategorySchema.optional(),
+    ...destinationFields,
     location: z.string().trim().max(100).optional(),
     date: localDateSchema.optional(),
     /** Guests or passengers, depending on the category. */
@@ -48,7 +50,8 @@ export const vendorSearchQuerySchema = z
         ctx.addIssue({ code: 'custom', path: ['tags'], message: `Unknown filter "${tag}"${q.category ? ' for this category' : ''}` });
       }
     }
-  });
+  })
+  .transform(inOnePlace);
 
 /** Over-long slugs are answered 404 by the service, like any other unknown vendor. */
 export const vendorSlugParamsSchema = z.object({ slug: z.string().min(1) }).strict();

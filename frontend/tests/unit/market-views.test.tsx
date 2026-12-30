@@ -5,10 +5,12 @@ import { vendorSummary, venueSummary } from '../helpers';
 /** The marketplace views are server components: render what they resolve to, with the API stubbed. */
 const api = vi.hoisted(() => ({
   getVendorCategories: vi.fn(),
+  getDestinations: vi.fn(),
   searchVendors: vi.fn(),
   searchVenues: vi.fn(),
   getCurrentUser: vi.fn(),
   getSelections: vi.fn(),
+  getFlightService: vi.fn(),
 }));
 vi.mock('@/lib/server-api', () => api);
 vi.mock('next/navigation', () => ({
@@ -30,6 +32,8 @@ beforeEach(() => {
     { category: 'FOOD_CATERING', vendorCount: 3, coverImage: { url: '/vendors/a/1.jpg', alt: '', credit: null } },
     { category: 'TRANSPORTATION', vendorCount: 1, coverImage: null },
   ]);
+  api.getDestinations.mockResolvedValue([{ country: 'Austria', cities: ['Vienna'] }, { country: 'Ethiopia', cities: ['Addis Ababa'] }]);
+  api.getFlightService.mockResolvedValue({ available: true, airline: 'Ethiopian Airlines', sample: true, discountPercent: 10 });
   api.searchVendors.mockResolvedValue(page([vendorSummary(1), vendorSummary(2, { featured: false })]));
   api.searchVenues.mockResolvedValue(page([venueSummary(1), { ...venueSummary(2), category: 'GARDEN' }]));
 });
@@ -93,6 +97,23 @@ describe('MKT-UI market views', () => {
     unmount();
     render(await VenuesView({ params: { guests: 'lots' } }));
     expect(screen.getByRole('alert')).toHaveTextContent('Some search filters were not valid');
+  });
+
+  it('MKT-UI-08 flights are found from Explore and the cars, inside an event only', async () => {
+    const link = () => screen.queryByRole('link', { name: 'Search flights' });
+    const pages = [
+      [() => ExploreHome({ base: BASE, eventName: 'Our wedding' }), true],
+      [() => VendorCategoryView({ category: 'TRANSPORTATION', params: {}, base: BASE }), true],
+      [() => VendorCategoryView({ category: 'FOOD_CATERING', params: {}, base: BASE }), false],
+      [() => VendorCategoryView({ category: 'TRANSPORTATION', params: {} }), false],
+      [() => ExploreHome({}), false],
+    ] as const;
+    for (const [view, shown] of pages) {
+      const { unmount } = render(await view());
+      if (shown) expect(link()).toHaveAttribute('href', `${BASE}/flights`);
+      else expect(link()).toBeNull();
+      unmount();
+    }
   });
 
   it('MKT-UI-07 empty collections say so', async () => {

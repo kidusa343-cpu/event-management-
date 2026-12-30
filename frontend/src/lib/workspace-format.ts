@@ -123,10 +123,13 @@ export const PRICE_STATUS_LABELS: Readonly<Record<ItemPrice['status'], string>> 
   BOOKED: 'Agreed booking price',
 };
 
+/** What a price is; one made up for testing is never called listed or agreed. */
+export const priceLabel = (item: Pick<PlanItem, 'price' | 'flight'>): string => (item.flight?.sample ? 'Sample price' : PRICE_STATUS_LABELS[item.price.status]);
+
 /** Short status line for an item: chosen/saved, how it is priced, and any listing problem. */
-export function itemBadges(item: Pick<PlanItem, 'status' | 'source' | 'price' | 'listingState'>): { label: string; tone: 'confirmed' | 'pending' | 'neutral' | 'declined' }[] {
+export function itemBadges(item: Pick<PlanItem, 'status' | 'source' | 'price' | 'listingState' | 'flight'>): { label: string; tone: 'confirmed' | 'pending' | 'neutral' | 'declined' }[] {
   const out: { label: string; tone: 'confirmed' | 'pending' | 'neutral' | 'declined' }[] = [];
-  if (item.price.status === 'BOOKED') out.push({ label: 'Booked', tone: 'confirmed' });
+  if (item.price.status === 'BOOKED') out.push({ label: item.flight?.sample ? 'Test booking' : 'Booked', tone: 'confirmed' });
   else out.push(item.status === 'SELECTED' ? { label: 'My Choices · not booked', tone: 'confirmed' } : { label: 'Maybe', tone: 'neutral' });
   if (item.source === 'CUSTOM') out.push({ label: 'Arranged by you', tone: 'neutral' });
   if (item.listingState === 'CHANGED') out.push({ label: 'New price to review', tone: 'pending' });

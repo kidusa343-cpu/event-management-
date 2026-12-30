@@ -210,31 +210,6 @@ export const VENUE_SUGGESTIONS = {
   conditions: ['No confetti indoors', 'Music ends at 23:00', 'Outside catering by agreement', 'Decorations need approval'],
 } as const;
 
-/** Countries offered when listing, each with its time zone and usual currency (both can be changed). */
-export const LISTING_COUNTRIES = [
-  { name: 'Ethiopia', timezone: 'Africa/Addis_Ababa', currency: 'ETB' },
-  { name: 'Kenya', timezone: 'Africa/Nairobi', currency: 'KES' },
-  { name: 'Tanzania', timezone: 'Africa/Dar_es_Salaam', currency: 'USD' },
-  { name: 'Uganda', timezone: 'Africa/Kampala', currency: 'USD' },
-  { name: 'Rwanda', timezone: 'Africa/Kigali', currency: 'USD' },
-  { name: 'Djibouti', timezone: 'Africa/Djibouti', currency: 'USD' },
-  { name: 'Egypt', timezone: 'Africa/Cairo', currency: 'EGP' },
-  { name: 'South Africa', timezone: 'Africa/Johannesburg', currency: 'ZAR' },
-  { name: 'Nigeria', timezone: 'Africa/Lagos', currency: 'NGN' },
-  { name: 'Ghana', timezone: 'Africa/Accra', currency: 'GHS' },
-  { name: 'United Arab Emirates', timezone: 'Asia/Dubai', currency: 'AED' },
-  { name: 'United Kingdom', timezone: 'Europe/London', currency: 'GBP' },
-  { name: 'Austria', timezone: 'Europe/Vienna', currency: 'EUR' },
-  { name: 'France', timezone: 'Europe/Paris', currency: 'EUR' },
-  { name: 'Germany', timezone: 'Europe/Berlin', currency: 'EUR' },
-  { name: 'Italy', timezone: 'Europe/Rome', currency: 'EUR' },
-  { name: 'Spain', timezone: 'Europe/Madrid', currency: 'EUR' },
-  { name: 'United States', timezone: 'America/New_York', currency: 'USD' },
-] as const;
-
-/** Currencies a listing can be priced in (all with two decimals, like every amount we store). */
-export const LISTING_CURRENCIES = ['ETB', 'USD', 'EUR', 'GBP', 'KES', 'EGP', 'ZAR', 'NGN', 'GHS', 'AED'] as const;
-
 /** The price units a listing category can use for its packages. */
 export function unitsFor(category: PlanCategory): readonly PriceUnit[] {
   return category === 'VENUES' ? [] : LISTING_FORMS[category].units;

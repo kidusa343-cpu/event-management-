@@ -21,6 +21,17 @@ type SearchQuery = z.output<typeof venueSearchQuerySchema>;
 /** Escapes LIKE wildcards so user input is matched literally. */
 const escapeLike = (v: string) => v.replace(/[\\%_]/g, (c) => `\\${c}`);
 
+/** Every place with published venues (optionally of one country), each found by one step along `venues_place_order_idx`. */
+export const placesIn = (condition: Prisma.Sql) => Prisma.sql`WITH RECURSIVE places AS (
+          (SELECT v.country, v.region, v.city FROM venues v WHERE v.status = 'PUBLISHED' ${condition} ORDER BY v.country, v.region, v.city LIMIT 1)
+          UNION ALL
+          SELECT n.country, n.region, n.city FROM places p CROSS JOIN LATERAL (
+            SELECT v.country, v.region, v.city FROM venues v
+            WHERE v.status = 'PUBLISHED' ${condition} AND (v.country, v.region, v.city) > (p.country, p.region, p.city)
+            ORDER BY v.country, v.region, v.city LIMIT 1
+          ) n
+        )`;
+
 export class VenueService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -46,7 +57,9 @@ export class VenueService {
    *    `venues_place_order_idx`, and each matching place gives its first venues in listing order from the same
    *    index: a page costs a few rows per place, not every venue there. Venues named like the term come from
    *    the trigram index; that part is MATERIALIZED, so it never walks the whole ordered index instead;
-   *  - without a term, `venues_listing_order_idx` serves ORDER BY featured DESC, name, id directly (as for
+   *  - a destination (country, city) narrows those places down first; with a term as well, the places that are
+   *    left are searched for it;
+   *  - without either, `venues_listing_order_idx` serves ORDER BY featured DESC, name, id directly (as for
    *    terms under 3 characters, which have no trigrams and match so much that a walk soon fills the page);
    *  - pagination is keyset on that same order (cursor = last id of the previous page).
    * Every value is bound as a parameter; no user input is concatenated into SQL.
@@ -72,21 +85,26 @@ export class VenueService {
     const first = Prisma.sql`ORDER BY featured DESC, name ASC, id ASC LIMIT ${q.limit + 1}`;
     const like = q.location ? `%${escapeLike(q.location)}%` : '';
     let query: Prisma.Sql;
-    if (!q.location) {
+    if (q.country || q.city) {
+      // Only that country's part of the index is walked, one step per city.
+      const inCountry = q.country ? Prisma.sql`AND v.country = ${q.country}` : Prisma.empty;
+      const inCity = q.city ? Prisma.sql`WHERE lower(p.city) = lower(${q.city})` : Prisma.empty;
+      const matching = q.location
+        ? Prisma.sql`AND (v.city ILIKE ${like} OR v.region ILIKE ${like} OR v.country ILIKE ${like} OR v.name ILIKE ${like})`
+        : Prisma.empty;
+      query = Prisma.sql`${placesIn(inCountry)}, found AS (
+          SELECT there.id, there.featured, there.name FROM places p CROSS JOIN LATERAL (
+            SELECT v.id, v.featured, v.name FROM venues v
+            WHERE ${where} AND v.country = p.country AND v.region = p.region AND v.city = p.city ${matching} ${first}
+          ) there ${inCity}
+        ) SELECT id FROM found ${first}`;
+    } else if (!q.location) {
       query = Prisma.sql`SELECT v.id, v.featured, v.name FROM venues v WHERE ${where} ${first}`;
     } else if (q.location.length < 3) {
       query = Prisma.sql`SELECT v.id, v.featured, v.name FROM venues v
         WHERE ${where} AND (v.city ILIKE ${like} OR v.region ILIKE ${like} OR v.country ILIKE ${like} OR v.name ILIKE ${like}) ${first}`;
     } else {
-      query = Prisma.sql`WITH RECURSIVE places AS (
-          (SELECT country, region, city FROM venues WHERE status = 'PUBLISHED' ORDER BY country, region, city LIMIT 1)
-          UNION ALL
-          SELECT n.country, n.region, n.city FROM places p CROSS JOIN LATERAL (
-            SELECT v.country, v.region, v.city FROM venues v
-            WHERE v.status = 'PUBLISHED' AND (v.country, v.region, v.city) > (p.country, p.region, p.city)
-            ORDER BY v.country, v.region, v.city LIMIT 1
-          ) n
-        ), named AS MATERIALIZED (
+      query = Prisma.sql`${placesIn(Prisma.empty)}, named AS MATERIALIZED (
           SELECT v.id, v.featured, v.name FROM venues v WHERE ${where} AND v.name ILIKE ${like}
         ), found AS (
           SELECT there.id, there.featured, there.name FROM places p CROSS JOIN LATERAL (

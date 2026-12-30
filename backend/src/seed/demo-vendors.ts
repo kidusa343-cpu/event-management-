@@ -77,6 +77,10 @@ export interface DemoVendor {
   description: string;
   category: Category;
   featured: boolean;
+  /** Ethiopia, Africa/Addis_Ababa and ETB when left out. */
+  country?: string;
+  timezone?: string;
+  currency?: string;
   city: string;
   region: string;
   serviceAreas: string[];
@@ -87,6 +91,9 @@ export interface DemoVendor {
   maxCapacity: number | null;
   workingDays: number[];
   leadTimeDays: number;
+  /** Whose photos it shows, and which of them in what order; its own, in order, when left out. */
+  photosFrom?: string;
+  photoNumbers?: number[];
   /** Alt text for /vendors/<slug>/1.jpg, 2.jpg, … in order. */
   images: string[];
   services: DemoService[];
@@ -100,6 +107,11 @@ export const optionSlug = (s: Pick<DemoService, 'slug' | 'name'>): string =>
     .normalize('NFKD')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
+
+/** The n-th photo of a listing (1-based). */
+export const vendorPhoto = (v: DemoVendor, n: number): string => `/vendors/${v.photosFrom ?? v.slug}/${v.photoNumbers?.[n - 1] ?? n}.jpg`;
+/** The n-th photo of an option with a gallery of its own. */
+export const optionPhoto = (v: DemoVendor, s: Pick<DemoService, 'slug' | 'name'>, n: number): string => `/vendors/${v.photosFrom ?? v.slug}/options/${optionSlug(s)}/${n}.jpg`;
 
 const commons = (author: string, licence: string) => `Photo: ${author}, ${licence}, via Wikimedia Commons`;
 

@@ -8,6 +8,9 @@ export interface VendorFilterValues {
   guests?: string | undefined;
   tags?: readonly string[] | undefined;
   sort?: string | undefined;
+  /** The chosen destination stays when the other filters change. */
+  country?: string | undefined;
+  city?: string | undefined;
 }
 
 /**
@@ -20,6 +23,8 @@ export function VendorFilters({ category, values, base = '' }: { category: Vendo
   const checked = new Set(values.tags ?? []);
   return (
     <form role="search" aria-label={`Filter ${info.label}`} method="get" action={href} className="vendor-filters">
+      {values.country && <input type="hidden" name="country" value={values.country} />}
+      {values.city && <input type="hidden" name="city" value={values.city} />}
       <div className="vendor-filters__fields">
         <div className="field">
           <label htmlFor="vf-location">Location</label>

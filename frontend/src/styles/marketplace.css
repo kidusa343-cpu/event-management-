@@ -1436,3 +1436,222 @@
   color: var(--on-photo);
   backdrop-filter: blur(6px);
 }
+
+/* ── Flights: the search strip of the destinations, and one panel per ticket ─ */
+.flight-search {
+  grid-template-columns: repeat(2, minmax(0, 1.5fr)) repeat(2, minmax(0, 1.1fr)) minmax(0, 0.8fr) auto;
+}
+
+.flight-search .destination__lead {
+  grid-column: 1 / -1;
+}
+
+.flight-search__optional {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.flight-search .field {
+  align-self: start;
+}
+
+.flight-search select,
+.flight-search input {
+  height: 3.1rem;
+}
+
+.flight-search .destination__actions {
+  align-self: start;
+  padding-top: 1.55rem;
+}
+
+.flights__sample,
+.flights > .field-hint {
+  margin: 0 0 1.25rem;
+}
+
+.flights > .field-hint {
+  margin-top: 1rem;
+}
+
+.flights-entry {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-top: 1.5rem;
+}
+
+.flights-entry .field-hint {
+  margin: 0.35rem 0 0;
+}
+
+.flights__found {
+  margin-top: clamp(2rem, 1.5rem + 2vw, 3rem);
+}
+
+.flights__list {
+  display: grid;
+  gap: 1.25rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15.5rem 20rem;
+  gap: 1.5rem clamp(1.5rem, 1rem + 2vw, 3rem);
+  padding: clamp(1.25rem, 0.9rem + 1.4vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.flight__trip {
+  display: grid;
+  align-content: start;
+  gap: 1.4rem;
+}
+
+.flight__cabin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.flight__cabin .status-pill {
+  margin: 0;
+  font-family: var(--font-sans);
+}
+
+.flight__direction,
+.flight__facts,
+.flight__times {
+  margin: 0;
+}
+
+.flight__direction,
+.flight__facts {
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.flight__times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin: 0.3rem 0;
+}
+
+.flight__times strong {
+  margin-right: 0.25rem;
+  font-family: var(--font-serif);
+  font-size: 1.6rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.flight__line {
+  flex: 0 1 2rem;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.flight__cost {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
+
+.flight__cost .field-hint,
+.flight__actions .field-hint,
+.flight__actions .ws-add {
+  margin: 0;
+}
+
+.flight__price {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.flight__price > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.flight__price dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.flight__total {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.flight__total dd {
+  font-family: var(--font-serif);
+  font-size: 1.6rem;
+}
+
+.flight__actions,
+.flight__done {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
+
+.flight__done p {
+  margin: 0;
+}
+
+/* Narrower: what it costs and what to do about it under each other, beside the trip. */
+@media (max-width: 1280px) {
+  .flight {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 21.5rem);
+  }
+
+  .flight__trip {
+    grid-row: span 2;
+  }
+}
+
+@media (max-width: 1024px) {
+  .flight-search {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .flight-search .destination__actions {
+    padding-top: 0;
+  }
+
+  .flight {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .flight__trip {
+    grid-row: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .flight-search,
+  .flights-entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .flight__line {
+    display: none;
+  }
+}

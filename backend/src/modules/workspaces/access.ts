@@ -21,6 +21,15 @@ export async function loadAccess(prisma: PrismaClient, workspaceId: string, user
   return row ? { workspaceId, userId, ...row } : null;
 }
 
+/** The event a booking is put into: only its owner may do that, and only while it is not archived. */
+export async function loadOwnEvent(prisma: PrismaClient, workspaceId: string, customerId: string): Promise<WorkspaceAccess> {
+  const access = await loadAccess(prisma, workspaceId, customerId);
+  if (!access) throw Errors.notFound('Workspace');
+  if (access.archived) throw Errors.invalidTransition('This workspace is archived. Restore it to keep planning.');
+  if (access.role !== 'OWNER') throw Errors.forbidden();
+  return access;
+}
+
 /**
  * Object-level authorization for `/workspaces/:workspaceId/**`. Non-members get 404 (no existence
  * oracle); members without the action get 403; changes to an archived workspace get 409.

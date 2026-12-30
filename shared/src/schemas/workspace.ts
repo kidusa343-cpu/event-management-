@@ -29,6 +29,7 @@ import { isoDateTimeSchema, uuidSchema } from './common.js';
 import { localDateSchema, scheduleInputSchema, venueImageSchema } from './venue.js';
 import { vendorOptionSlugSchema } from './vendor.js';
 import { bookingPeriodSchema, periodScheduleSchema } from './booking-periods.js';
+import { flightOfferIdSchema } from './flight.js';
 
 // ── Primitives ─────────────────────────────────────────────────────────────────────────────
 
@@ -200,6 +201,8 @@ export const addPlanItemSchema = z.discriminatedUnion('source', [
       ...itemCommon,
     })
     .strict(),
+  /** One of the airline's offers; flights are listed with the event's transport. */
+  z.object({ source: z.literal('FLIGHT'), offerId: flightOfferIdSchema, ...itemCommon }).strict(),
   z
     .object({
       source: z.literal('CUSTOM'),
@@ -351,7 +354,12 @@ export const updateMemberSchema = z.object({ role: invitableRoleSchema }).strict
 
 /** What approving would change. Nothing here books or pays for anything. */
 export const suggestionProposalSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('ADD_ITEM'), item: addPlanItemSchema }).strict(),
+  z
+    .object({
+      type: z.literal('ADD_ITEM'),
+      item: addPlanItemSchema.refine((i) => i.source !== 'FLIGHT', { message: 'Flights are saved or booked from the event itself.' }),
+    })
+    .strict(),
   /** Choose an item already saved in the plan (e.g. an admin's saved alternative). */
   z.object({ type: z.literal('SELECT_ITEM'), itemId: uuidSchema }).strict(),
   z.object({ type: z.literal('REMOVE_ITEM'), itemId: uuidSchema }).strict(),
@@ -419,7 +427,7 @@ export const notificationListQuerySchema = z
 export const personSchema = z.object({ id: uuidSchema, displayName: z.string() });
 
 export const priceLineSchema = z.object({
-  kind: z.enum(['BASE', 'EXTRA', 'FEE', 'TAX', 'CUSTOM', 'BOOKED']),
+  kind: z.enum(['BASE', 'EXTRA', 'FEE', 'DISCOUNT', 'TAX', 'CUSTOM', 'BOOKED']),
   label: z.string(),
   detail: z.string().nullable(),
   amountMinor: z.number().int(),
@@ -449,6 +457,8 @@ export const planItemSchema = z.object({
   href: z.string().nullable(),
   vendor: vendorConfigurationSchema.nullable(),
   venue: venueConfigurationSchema.nullable(),
+  /** Only on flights: the offer it was saved from, and whether it was made up for testing. */
+  flight: z.object({ offerId: flightOfferIdSchema, sample: z.boolean() }).optional(),
   price: itemPriceSchema,
   listingState: listingStateSchema,
   /** The listing's current price, when it differs from the saved one and awaits the owner's acceptance. */
@@ -457,7 +467,7 @@ export const planItemSchema = z.object({
   booking: z
     .object({
       id: uuidSchema,
-      kind: z.enum(['VENUE', 'VENDOR']),
+      kind: z.enum(['VENUE', 'VENDOR', 'FLIGHT']),
       status: z.string(),
       totalMinor: z.number().int(),
       currency: z.string(),

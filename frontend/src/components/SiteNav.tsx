@@ -67,9 +67,9 @@ export function SiteNav({ children }: { children: ReactNode }) {
  * A main-navigation link that marks the current section with `aria-current="page"`. Not prefetched: these
  * pages are rendered per person, and preloading all of them on every page and after every save multiplied the API calls.
  */
-export function NavLink({ href, children, ...rest }: ComponentProps<typeof Link> & { href: string }) {
+export function NavLink({ href, also = [], children, ...rest }: ComponentProps<typeof Link> & { href: string; /** Other addresses of the same section. */ also?: readonly string[] }) {
   const pathname = usePathname();
-  const current = pathname === href || (href !== '/' && pathname.startsWith(`${href}/`));
+  const current = [href, ...also].some((h) => pathname === h || (h !== '/' && pathname.startsWith(`${h}/`)));
   return (
     <Link prefetch={false} href={href} aria-current={current ? 'page' : undefined} {...rest}>
       {children}

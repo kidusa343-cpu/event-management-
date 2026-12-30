@@ -21,7 +21,7 @@ function Notes({ id, hint, error }: { id: string; hint?: ReactNode; error?: stri
   );
 }
 
-export function TextField({ label, hint, error, value, onChange, placeholder, maxLength, type = 'text', inputMode, autoComplete = 'off', prefix, suffix, disabled }: Common & {
+export function TextField({ label, hint, error, value, onChange, placeholder, maxLength, type = 'text', inputMode, autoComplete = 'off', prefix, suffix, disabled, suggestions }: Common & {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string | undefined;
@@ -33,6 +33,8 @@ export function TextField({ label, hint, error, value, onChange, placeholder, ma
   prefix?: string | undefined;
   suffix?: string | undefined;
   disabled?: boolean;
+  /** Offered while typing; anything else can be typed as well. */
+  suggestions?: readonly string[];
 }) {
   const id = useId();
   const input = (
@@ -45,6 +47,7 @@ export function TextField({ label, hint, error, value, onChange, placeholder, ma
       inputMode={inputMode}
       autoComplete={autoComplete}
       disabled={disabled}
+      list={suggestions?.length ? `${id}-list` : undefined}
       aria-invalid={!!error}
       aria-describedby={describe(id, hint, error)}
       onChange={(e) => onChange(e.target.value)}
@@ -60,6 +63,7 @@ export function TextField({ label, hint, error, value, onChange, placeholder, ma
           {suffix && <span className="vd-affix__text" aria-hidden="true">{suffix}</span>}
         </span>
       ) : input}
+      {suggestions && suggestions.length > 0 && <datalist id={`${id}-list`}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>}
       <Notes id={id} hint={hint} error={error} />
     </div>
   );

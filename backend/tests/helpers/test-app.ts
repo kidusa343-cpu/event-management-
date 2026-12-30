@@ -5,6 +5,7 @@ import { loadConfig, type AppConfig } from '../../src/config/env.js';
 import { systemClock, type Clock } from '../../src/lib/clock.js';
 import { createLogger } from '../../src/lib/logger.js';
 import { createPrismaClient, type PrismaClient } from '../../src/lib/prisma.js';
+import type { FlightProvider } from '../../src/modules/flights/provider.js';
 import { AuthService } from '../../src/modules/auth/auth.service.js';
 import { MemoryMailer } from '../../src/modules/auth/mailer.js';
 import { SessionService } from '../../src/modules/auth/session.service.js';
@@ -63,12 +64,12 @@ export function controllableClock(start = new Date()): Clock & { advance: (ms: n
   return clock;
 }
 
-export function createTestApp(options: { env?: Record<string, string>; clock?: Clock; prisma?: PrismaClient } = {}) {
+export function createTestApp(options: { env?: Record<string, string>; clock?: Clock; prisma?: PrismaClient; flights?: FlightProvider } = {}) {
   const config = testConfig(options.env);
   const prisma = options.prisma ?? getTestPrisma();
   const mailer = new MemoryMailer();
   const logger = createLogger({ level: process.env['TEST_LOG_LEVEL'] ?? 'silent' });
-  const app = createApp({ config, prisma, logger, mailer, ...(options.clock ? { clock: options.clock } : {}) });
+  const app = createApp({ config, prisma, logger, mailer, ...(options.clock ? { clock: options.clock } : {}), ...(options.flights ? { flights: options.flights } : {}) });
   /** What the operator's command uses (scripts/reset-link.ts). */
   const auth = new AuthService(prisma, new SessionService(prisma, config, options.clock ?? systemClock), mailer, logger, config, options.clock ?? systemClock);
   return { app, prisma, mailer, config, auth };

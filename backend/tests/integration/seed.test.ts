@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { DEMO_VENUES } from '../../src/seed/demo-venues.js';
+import { SAMPLE_VENUES } from '../../src/seed/demo-international.js';
+import { DEMO_VENUES, venuePhoto } from '../../src/seed/demo-venues.js';
 import { DEV_ADMIN_DISPLAY_NAME, runSeed } from '../../src/seed/run-seed.js';
 import { createTestApp } from '../helpers/test-app.js';
 
@@ -10,7 +11,7 @@ describe('SEED development seed', () => {
   it('creates a hashed, verified, labelled dev admin who can log in, plus demo venues', async () => {
     const { app, prisma } = createTestApp();
     const result = await runSeed(prisma, config);
-    expect(result).toMatchObject({ adminCreated: true, venues: DEMO_VENUES.length });
+    expect(result).toMatchObject({ adminCreated: true, venues: SAMPLE_VENUES.length });
 
     const admin = await prisma.user.findUniqueOrThrow({ where: { email: config.adminEmail } });
     expect(admin.passwordHash).toMatch(/^\$argon2id\$/);
@@ -22,12 +23,16 @@ describe('SEED development seed', () => {
     expect(login.status).toBe(200);
 
     const venues = await prisma.venue.findMany({ include: { images: true } });
-    expect(venues).toHaveLength(DEMO_VENUES.length);
+    expect(venues).toHaveLength(SAMPLE_VENUES.length);
     expect(venues.every((v) => v.isDemo && v.status === 'PUBLISHED')).toBe(true);
-    expect(venues.every((v) => v.images.length >= 3 && v.images.every((i) => i.url.startsWith(`/venues/${v.slug}/`)))).toBe(true);
+    expect(venues.every((v) => v.images.length >= 3 && v.images.every((i) => i.url.startsWith('/venues/')))).toBe(true);
+    for (const v of venues) {
+      const source = SAMPLE_VENUES.find((d) => d.slug === v.slug)!;
+      expect(v.images.map((i) => i.url).sort(), v.slug).toEqual(source.images.map((_, i) => venuePhoto(source, i + 1)).sort());
+    }
 
     const list = await request(app).get('/api/v1/venues?limit=50');
-    expect(list.body.data).toHaveLength(DEMO_VENUES.length);
+    expect(list.body.data).toHaveLength(SAMPLE_VENUES.length);
     expect(list.body.data.every((v: { isDemo: boolean }) => v.isDemo)).toBe(true);
   });
 

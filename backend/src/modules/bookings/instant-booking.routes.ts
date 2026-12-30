@@ -1,7 +1,5 @@
-import { Router, type Request, type RequestHandler } from 'express';
+import { Router, type RequestHandler } from 'express';
 import {
-  HEADERS,
-  IDEMPOTENCY_KEY_RE,
   createVendorBookingSchema,
   idParamsSchema,
   createVenueBookingSchema,
@@ -11,19 +9,10 @@ import {
   venueCalendarQuerySchema,
   venuePeriodsQuerySchema,
 } from '@event-platform/shared';
-import { Errors } from '../../lib/errors.js';
-import { parseInput, sendData } from '../../lib/http.js';
+import { idempotencyKey, parseInput, sendData } from '../../lib/http.js';
 import { requireAuth } from '../../middleware/authorize.js';
 import { requestMeta } from '../auth/auth.routes.js';
 import type { InstantBookingService } from './instant-booking.service.js';
-
-function idempotencyKey(req: Request): string {
-  const key = req.get(HEADERS.idempotencyKey);
-  if (!key || !IDEMPOTENCY_KEY_RE.test(key)) {
-    throw Errors.validation([{ path: 'Idempotency-Key', message: 'Header must be 16–128 URL-safe characters' }]);
-  }
-  return key;
-}
 
 /** Public: which periods a venue has free on a date, with the venue's own price for each. */
 export function venuePeriodRouter(instant: InstantBookingService): Router {

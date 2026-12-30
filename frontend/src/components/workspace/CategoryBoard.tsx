@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { PLAN_CATEGORY_LABELS, type PlanCategory, type PlanItem } from '@event-platform/shared';
 import { workspaceApi } from '@/lib/workspace-api';
-import { PRICE_STATUS_LABELS, fieldText, parseAmount, suggestionKindFor } from '@/lib/workspace-format';
+import { fieldText, parseAmount, priceLabel, suggestionKindFor } from '@/lib/workspace-format';
 import { Amount } from './PlanBits';
 import { PlanItemCard } from './PlanItemCard';
 import { useWorkspace } from './WorkspaceContext';
@@ -22,7 +22,7 @@ function CompareTable({ items }: { items: readonly PlanItem[] }) {
               <th scope="row">{i.title}</th>
               <td>{i.providerName ?? (i.source === 'CUSTOM' ? 'Arranged by you' : '—')}</td>
               <td><Amount price={i.price} /></td>
-              <td>{i.price.status === 'AWAITING' ? (i.price.note ?? '—') : `${PRICE_STATUS_LABELS[i.price.status]}${i.price.lines.length > 1 ? ` · ${i.price.lines.length} lines` : ''}`}</td>
+              <td>{i.price.status === 'AWAITING' ? (i.price.note ?? '—') : `${priceLabel(i)}${i.price.lines.length > 1 ? ` · ${i.price.lines.length} lines` : ''}`}</td>
               <td>{i.status === 'SELECTED' ? 'My Choices' : 'Maybe'}{i.listingState === 'UNAVAILABLE' ? ' · unavailable' : ''}</td>
               <td>{i.notes ?? ''}</td>
             </tr>

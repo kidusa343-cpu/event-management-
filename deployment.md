@@ -23,6 +23,8 @@ Only the proxy is reachable from the internet. Web server, API and database are 
 
 **It takes no payments.** Bookings are made without any payment.
 
+**It sells no flights yet.** Ethiopian Airlines' booking service is not connected, so flights are off in production and the pages say that they cannot be booked yet. The made-up flights of the development setup are refused there. What is needed: [`ethiopian-airlines.md`](ethiopian-airlines.md).
+
 ## 2. What you need
 
 * A server with Node.js 24 (`.nvmrc`) and npm 10 or later. The API and the web server used about 330 MB of memory each in the rehearsal; building needs more, so plan for 2 GB or more.
@@ -196,7 +198,7 @@ On 2026-12-30, with server time in UTC, the two database roles above and nothing
 | Tried | Result |
 |---|---|
 | Install and build of a fresh copy | works with `--include=dev`; without it the build fails |
-| 14 migrations on an empty database, as an owner without superuser rights | applied; the result matches the code; running it again changes nothing |
+| The 14 migrations of that day on an empty database, as an owner without superuser rights | applied; the result matches the code; running it again changes nothing |
 | Database connection | `verify-full` works, with `sslrootcert` for a certificate of one's own; `require` works for the migrations only |
 | Missing or unsafe settings | the API stops and names each one |
 | 15 addresses on an empty database | all as expected |

@@ -2,8 +2,9 @@ import { hashPassword, verifyPassword } from '../lib/password.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { addDays, localDateOf } from '@event-platform/shared';
 import { refreshVendorStats } from '../modules/vendors/vendor-stats.js';
-import { DEMO_VENDORS, optionSlug, type DemoVendor } from './demo-vendors.js';
-import { DEMO_VENUES, type DemoVenue } from './demo-venues.js';
+import { SAMPLE_VENDORS, SAMPLE_VENUES } from './demo-international.js';
+import { optionPhoto, optionSlug, vendorPhoto, type DemoVendor } from './demo-vendors.js';
+import { venuePhoto, type DemoVenue } from './demo-venues.js';
 import type { SeedConfig } from './seed-config.js';
 import { seedVendorAccount, type VendorAccountResult } from './vendor-account.js';
 
@@ -76,8 +77,8 @@ export async function runSeed(prisma: PrismaClient, config: SeedConfig): Promise
 
   const kept: string[] = [];
   const isVenueWork = await ownersWork(prisma, org.id);
-  for (const v of DEMO_VENUES) if (!(await upsertVenue(prisma, org.id, v, isVenueWork))) kept.push(v.name);
-  const venues = DEMO_VENUES.length - kept.length;
+  for (const v of SAMPLE_VENUES) if (!(await upsertVenue(prisma, org.id, v, isVenueWork))) kept.push(v.name);
+  const venues = SAMPLE_VENUES.length - kept.length;
 
   const vendorOrg = await prisma.organization.upsert({
     where: { slug: DEMO_VENDOR_ORG_SLUG },
@@ -91,11 +92,11 @@ export async function runSeed(prisma: PrismaClient, config: SeedConfig): Promise
   });
   const isVendorWork = await ownersWork(prisma, vendorOrg.id);
   const today = localDateOf(new Date(), 'Africa/Addis_Ababa');
-  for (const [i, v] of DEMO_VENDORS.entries()) {
+  for (const [i, v] of SAMPLE_VENDORS.entries()) {
     const optionBlackouts = v.services.map((_, j) => demoOptionBlackouts(today, i, j, v.services.length));
     if (!(await upsertVendor(prisma, vendorOrg.id, v, demoBlackouts(today, i), optionBlackouts, isVendorWork))) kept.push(v.name);
   }
-  const vendors = DEMO_VENDORS.length - (kept.length - (DEMO_VENUES.length - venues));
+  const vendors = SAMPLE_VENDORS.length - (kept.length - (SAMPLE_VENUES.length - venues));
 
   const vendorAccount = config.vendor ? await seedVendorAccount(prisma, config.vendor) : null;
 
@@ -180,7 +181,7 @@ async function upsertVenue(prisma: PrismaClient, organizationId: string, v: Demo
   };
   const children = {
     images: {
-      create: v.images.map((alt, i) => ({ url: `/venues/${v.slug}/${i + 1}.jpg`, alt, credit: PHOTO_CREDIT, position: i })),
+      create: v.images.map((alt, i) => ({ url: venuePhoto(v, i + 1), alt, credit: PHOTO_CREDIT, position: i })),
     },
     spaces: {
       create: v.spaces.map((s, i) => ({
@@ -279,7 +280,7 @@ async function upsertVendor(prisma: PrismaClient, organizationId: string, v: Dem
     throw new Error(`Refusing to overwrite non-demo vendor with slug "${v.slug}"`);
   }
   if (isOwnersWork(v.slug, current?.id)) return false;
-  const image = (n: number) => ({ url: `/vendors/${v.slug}/${n}.jpg`, alt: v.images[n - 1]! });
+  const image = (n: number) => ({ url: vendorPhoto(v, n), alt: v.images[n - 1]! });
   const scalars = {
     name: v.name,
     tagline: v.tagline,
@@ -292,9 +293,9 @@ async function upsertVendor(prisma: PrismaClient, organizationId: string, v: Dem
     featured: v.featured,
     city: v.city,
     region: v.region,
-    country: 'Ethiopia',
-    timezone: 'Africa/Addis_Ababa',
-    currency: 'ETB',
+    country: v.country ?? 'Ethiopia',
+    timezone: v.timezone ?? 'Africa/Addis_Ababa',
+    currency: v.currency ?? 'ETB',
     serviceAreas: v.serviceAreas,
     tags: v.tags,
     features: v.features,
@@ -317,7 +318,7 @@ async function upsertVendor(prisma: PrismaClient, organizationId: string, v: Dem
         features: s.features ?? [],
         images: {
           create: s.gallery
-            ? s.gallery.map((p, j) => ({ url: `/vendors/${v.slug}/options/${optionSlug(s)}/${j + 1}.jpg`, alt: p.alt, credit: p.credit, position: j }))
+            ? s.gallery.map((p, j) => ({ url: optionPhoto(v, s, j + 1), alt: p.alt, credit: p.credit, position: j }))
             : (s.photos ?? []).map((n, j) => ({ ...image(n), credit: PHOTO_CREDIT, position: j })),
         },
         blackouts: { create: (optionBlackouts[i] ?? []).map((d) => ({ date: new Date(`${d}T00:00:00Z`), reason: SEED_OPTION_BLOCK })) },

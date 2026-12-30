@@ -20,6 +20,8 @@ export function marketLinks(base: MarketBase = '') {
     inWorkspace,
     explore,
     venues,
+    /** Only inside an event: a flight is booked for one. */
+    flights: `${explore}/flights`,
     venue: (slug: string) => `${venues}/${enc(slug)}`,
     category: (c: PlanCategory) => (isVendorCategory(c) ? `${explore}/${VENDOR_CATEGORY_INFO[c].slug}` : venues),
     vendor: (slug: string) => (inWorkspace ? `${base}/vendor/${enc(slug)}` : `/vendors/${enc(slug)}`),
@@ -31,7 +33,7 @@ export function marketLinks(base: MarketBase = '') {
 export type MarketLinks = ReturnType<typeof marketLinks>;
 
 /**
- * A listing link stored with a plan item (`/venues/<slug>`, `/vendors/<slug>[/<option>]`) as the same
+ * A listing link stored with a plan item (`/venues/<slug>`, `/vendors/<slug>[/<option>]`, or a flight search) as the same
  * page inside the workspace. Anything else is returned unchanged.
  */
 export function inWorkspaceHref(href: string, base: MarketBase): string {
@@ -41,5 +43,6 @@ export function inWorkspaceHref(href: string, base: MarketBase): string {
   if (venue) return links.venue(venue[1]!);
   const vendor = /^\/vendors\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?$/i.exec(href);
   if (vendor) return vendor[2] ? links.option(vendor[1]!, vendor[2]) : links.vendor(vendor[1]!);
+  if (href.startsWith('/flights?')) return `${links.flights}${href.slice('/flights'.length)}`;
   return href;
 }

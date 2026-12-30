@@ -34,7 +34,7 @@ export interface DemoVenue {
   region: string;
   country: string;
   timezone: string;
-  currency: 'USD' | 'EUR' | 'GBP';
+  currency: 'USD' | 'EUR' | 'GBP' | 'NOK';
   hourlyRateMinor: number;
   taxBasisPoints: number;
   depositBasisPoints: number;
@@ -53,12 +53,18 @@ export interface DemoVenue {
   bufferAfterMinutes: number;
   /** [dayOfWeek(0=Sun), open "HH:MM", close "HH:MM" (may pass midnight)] */
   hours: { days: number[]; open: string; close: string }[];
+  /** Whose photos it shows, and which of them in what order; its own, in order, when left out. */
+  photosFrom?: string;
+  photoNumbers?: number[];
   images: string[];
   spaces: DemoSpace[];
   rules: { label: string; days: number[]; from: string; to: string; rateBasisPoints: number }[];
   fees: ({ label: string; fixedMinor: number } | { label: string; basisPoints: number })[];
   reviews: { author: string; rating: number; title: string; body: string; eventType?: EventType }[];
 }
+
+/** The n-th photo of a venue (1-based). */
+export const venuePhoto = (v: DemoVenue, n: number): string => `/venues/${v.photosFrom ?? v.slug}/${v.photoNumbers?.[n - 1] ?? n}.jpg`;
 
 const ALL = [0, 1, 2, 3, 4, 5, 6];
 const WEEKEND = [5, 6];

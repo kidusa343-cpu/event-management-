@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { VENDOR_CATEGORIES, isKnownFacetTag, vendorDetailSchema, vendorOptionSlugSchema } from '@event-platform/shared';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { DEMO_VENDORS, optionSlug } from '../../src/seed/demo-vendors.js';
+import { SAMPLE_VENDORS, SAMPLE_VENUES } from '../../src/seed/demo-international.js';
+import { DEMO_VENDORS, optionSlug, vendorPhoto } from '../../src/seed/demo-vendors.js';
 import { DEMO_VENUES } from '../../src/seed/demo-venues.js';
 import { DEMO_ORG_SLUG, DEMO_VENDOR_ORG_SLUG, runSeed } from '../../src/seed/run-seed.js';
 import { ListingService } from '../../src/modules/business/listing.service.js';
@@ -74,7 +75,7 @@ describe('SEED-VND demo vendor catalogue', () => {
   it('SEED-VND-02 seeds every sample vendor as a published, unverified listing flagged isDemo internally', async () => {
     const { app, prisma } = createTestApp();
     const result = await runSeed(prisma, config);
-    expect(result.vendors).toBe(DEMO_VENDORS.length);
+    expect(result.vendors).toBe(SAMPLE_VENDORS.length);
 
     const org = await prisma.organization.findUniqueOrThrow({ where: { slug: DEMO_VENDOR_ORG_SLUG } });
     expect(org.kind).toBe('VENDOR');
@@ -82,17 +83,20 @@ describe('SEED-VND demo vendor catalogue', () => {
     expect(org.name).not.toMatch(/demo/i);
 
     const vendors = await prisma.vendor.findMany({ include: { images: true, reviews: true, blackouts: true } });
-    expect(vendors).toHaveLength(DEMO_VENDORS.length);
+    expect(vendors).toHaveLength(SAMPLE_VENDORS.length);
     for (const v of vendors) {
-      expect(v).toMatchObject({ isDemo: true, status: 'PUBLISHED', verification: 'UNVERIFIED', organizationId: org.id, currency: 'ETB' });
+      const source = SAMPLE_VENDORS.find((d) => d.slug === v.slug)!;
+      const place = { country: source.country ?? 'Ethiopia', timezone: source.timezone ?? 'Africa/Addis_Ababa', currency: source.currency ?? 'ETB' };
+      expect(v).toMatchObject({ isDemo: true, status: 'PUBLISHED', verification: 'UNVERIFIED', organizationId: org.id, ...place });
       expect(v.startingPriceMinor).not.toBeNull();
-      expect(v.images.every((i) => i.url.startsWith(`/vendors/${v.slug}/`) && existsSync(resolve(PUBLIC_DIR, i.url.slice(1))))).toBe(true);
+      expect(v.images.map((i) => i.url)).toEqual(source.images.map((_, i) => vendorPhoto(source, i + 1)));
+      expect(v.images.every((i) => existsSync(resolve(PUBLIC_DIR, i.url.slice(1))))).toBe(true);
       expect(v.reviews.every((r) => r.isDemo)).toBe(true);
       expect(v.blackouts.length).toBeGreaterThan(0);
     }
 
     // Every vendor detail satisfies the public contract.
-    for (const v of DEMO_VENDORS) {
+    for (const v of SAMPLE_VENDORS) {
       const res = await request(app).get(`/api/v1/vendors/${v.slug}`);
       expect(res.status, v.slug).toBe(200);
       const detail = vendorDetailSchema.parse(res.body.data);
@@ -180,7 +184,7 @@ describe('SEED-VND demo vendor catalogue', () => {
   it('SEED-VND-05 a listing its owner changed or deleted on the vendor website is left alone; the others are refreshed', async () => {
     const { prisma } = createTestApp();
     const first = await runSeed(prisma, config);
-    expect(first).toMatchObject({ venues: DEMO_VENUES.length, vendors: DEMO_VENDORS.length, kept: [] });
+    expect(first).toMatchObject({ venues: SAMPLE_VENUES.length, vendors: SAMPLE_VENDORS.length, kept: [] });
     const admin = await prisma.user.findUniqueOrThrow({ where: { email: config.adminEmail } });
     const actor = async (slug: string) => ({ organizationId: (await prisma.organization.findUniqueOrThrow({ where: { slug } })).id, userId: admin.id, meta: { requestId: 'test' } });
     const [asVendor, asVenue] = [await actor(DEMO_VENDOR_ORG_SLUG), await actor(DEMO_ORG_SLUG)];
@@ -208,7 +212,7 @@ describe('SEED-VND demo vendor catalogue', () => {
     expect(await prisma.vendor.findUnique({ where: { slug: DEMO_VENDORS[2]!.slug } })).toBeNull();
     expect((await prisma.venue.findUniqueOrThrow({ where: { id: venue.id } })).tagline).toBe('A venue in its owner’s words');
     expect((await prisma.vendor.findUniqueOrThrow({ where: { id: untouched } })).tagline).toBe(DEMO_VENDORS[3]!.tagline);
-    expect(again).toMatchObject({ venues: DEMO_VENUES.length - 1, vendors: DEMO_VENDORS.length - 3 });
+    expect(again).toMatchObject({ venues: SAMPLE_VENUES.length - 1, vendors: SAMPLE_VENDORS.length - 3 });
     expect(again.kept.sort()).toEqual([DEMO_VENUES[0]!.name, ...DEMO_VENDORS.slice(0, 3).map((v) => v.name)].sort());
   });
 });

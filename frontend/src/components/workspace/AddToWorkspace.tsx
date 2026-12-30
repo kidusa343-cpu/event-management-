@@ -11,9 +11,10 @@ import { workspaceApi, workspaceMessageFor } from '@/lib/workspace-api';
 import { suggestionKindFor } from '@/lib/workspace-format';
 import '@/styles/workspace.css';
 
-/** What is being added: a venue, or a vendor option with the package, quantities and extras shown. */
+/** What is being added: a venue, a flight offer, or a vendor option with the package, quantities and extras shown. */
 export type PlanTarget =
   | { source: 'VENUE'; venueId: string }
+  | { source: 'FLIGHT'; offerId: string }
   | { source: 'VENDOR_OPTION'; vendorSlug: string; optionSlug: string; selection: Required<Pick<VendorConfiguration, 'packageId' | 'quantities' | 'extras'>> | null };
 
 export interface AddToWorkspaceProps {
@@ -27,7 +28,7 @@ export interface AddToWorkspaceProps {
 }
 
 type WithoutStatus<T> = T extends unknown ? Omit<T, 'status'> : never;
-type PlanItemRef = WithoutStatus<Extract<AddPlanItemInput, { source: 'VENUE' | 'VENDOR_OPTION' }>>;
+type PlanItemRef = WithoutStatus<Extract<AddPlanItemInput, { source: 'VENUE' | 'VENDOR_OPTION' | 'FLIGHT' }>>;
 
 type Loaded = { state: 'closed' } | { state: 'loading' } | { state: 'signed-out' } | { state: 'ready'; workspaces: WorkspaceCard[] };
 type Kind = 'SELECTED' | 'SAVED' | 'SUGGEST' | 'IDEA';
@@ -35,6 +36,7 @@ type Kind = 'SELECTED' | 'SAVED' | 'SUGGEST' | 'IDEA';
 /** The plan item to send: only the listing reference and the chosen configuration (the server prices it). */
 function itemFor(target: PlanTarget): PlanItemRef | null {
   if (target.source === 'VENUE') return { source: 'VENUE', venueId: target.venueId };
+  if (target.source === 'FLIGHT') return { source: 'FLIGHT', offerId: target.offerId };
   if (!target.selection) return null;
   return { source: 'VENDOR_OPTION', vendorSlug: target.vendorSlug, optionSlug: target.optionSlug, ...target.selection };
 }
@@ -52,7 +54,7 @@ function AddToPlanningEvent({ target, name, category, href }: AddToWorkspaceProp
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const item = itemFor(target);
-  const planned: PlannedListing | undefined = plan.planned.find((p) => p.href === href);
+  const planned: PlannedListing | undefined = plan.planned.find((p) => (target.source === 'FLIGHT' ? p.offerId === target.offerId : p.href === href));
   const selection = target.source === 'VENDOR_OPTION' ? target.selection : null;
   const otherPackage = !!(planned && selection && planned.packageId && planned.packageId !== selection.packageId);
 
@@ -74,7 +76,7 @@ function AddToPlanningEvent({ target, name, category, href }: AddToWorkspaceProp
   const add = (status: 'SELECTED' | 'SAVED') =>
     item && run(() => workspaceApi.addItem(plan.id, { ...item, status }), `${name} added to ${LIST_NAME[status]}.`);
   const suggest = () =>
-    item && run(() => workspaceApi.suggest(plan.id, { kind: suggestionKindFor(category), title: `Consider ${name}`, proposal: { type: 'ADD_ITEM', item: { ...item, status: 'SAVED' } } }), `${name} suggested to the event owner.`);
+    item && item.source !== 'FLIGHT' && run(() => workspaceApi.suggest(plan.id, { kind: suggestionKindFor(category), title: `Consider ${name}`, proposal: { type: 'ADD_ITEM', item: { ...item, status: 'SAVED' } } }), `${name} suggested to the event owner.`);
 
   return (
     <div className="ws-add plan-add" aria-live="polite" data-testid="planning-add" data-state={planned?.status ?? 'NONE'}>
@@ -82,7 +84,7 @@ function AddToPlanningEvent({ target, name, category, href }: AddToWorkspaceProp
         <>
           <p className="plan-add__status" data-testid="planning-status">
             <span className="plan-add__check" aria-hidden="true">✓</span>
-            {planned.booked ? `Booked · ${planned.bookingLabel ?? ''}` : `In ${LIST_NAME[planned.status]}`}
+            {planned.booked ? `${planned.sample ? 'Test booking' : 'Booked'} · ${planned.bookingLabel ?? ''}` : `In ${LIST_NAME[planned.status]}`}
             <span className="plan-add__event"> for {plan.name}</span>
           </p>
           {!planned.booked && (
@@ -126,11 +128,15 @@ function AddToPlanningEvent({ target, name, category, href }: AddToWorkspaceProp
             {plan.canSave && (
               <button type="button" className="button button--secondary button--small" disabled={busy || !item} onClick={() => void add('SAVED')}>Add to Maybe</button>
             )}
-            {!plan.canSave && plan.canSuggest && (
+            {!plan.canSave && plan.canSuggest && target.source !== 'FLIGHT' && (
               <button type="button" className="button button--primary button--small" disabled={busy || !item} onClick={() => void suggest()}>Suggest to the owner</button>
             )}
           </div>
-          <p className="field-hint">The exact listed price comes with it. My Choices count toward your total; Maybe does not. Adding is not booking.</p>
+          <p className="field-hint">
+            {target.source === 'FLIGHT' && !plan.canSave
+              ? 'The event’s owner and admins can save flights.'
+              : 'The exact listed price comes with it. My Choices count toward your total; Maybe does not. Adding is not booking.'}
+          </p>
         </>
       )}
       {notice && (
@@ -161,7 +167,7 @@ function AddToAnyEvent({ target, name, category, photo }: AddToWorkspaceProps) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ message: string; href: string; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const key = target.source === 'VENUE' ? target.venueId : target.optionSlug;
+  const key = target.source === 'VENUE' ? target.venueId : target.source === 'FLIGHT' ? target.offerId : target.optionSlug;
 
   async function open() {
     // The cookie comes and goes with the session: without it the request could only be refused.
@@ -227,6 +233,7 @@ function AddToAnyEvent({ target, name, category, photo }: AddToWorkspaceProps) {
       }
       if (!item) return;
       if (kind === 'SUGGEST') {
+        if (item.source === 'FLIGHT') return; // saved from inside the event only
         await workspaceApi.suggest(workspace.id, { kind: suggestionKindFor(category), title: `Consider ${name}`, proposal: { type: 'ADD_ITEM', item: { ...item, status: 'SAVED' } } });
         setDone({ message: `Suggested to ${workspace.owner.displayName}`, href: `/my-events/${workspace.id}/people`, label: 'See suggestions' });
       } else {

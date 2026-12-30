@@ -20,12 +20,14 @@ export interface VendorOverrides {
   status?: 'DRAFT' | 'PUBLISHED' | 'SUSPENDED';
   featured?: boolean;
   city?: string;
+  country?: string;
   serviceAreas?: string[];
   tags?: string[];
   maxCapacity?: number | null;
   workingDays?: number[];
   leadTimeDays?: number;
   timezone?: string;
+  currency?: string;
   /** Package prices (minor units) of the first service; the cheapest becomes the starting price. */
   prices?: number[];
   ratings?: number[];
@@ -57,9 +59,9 @@ export async function createVendor(prisma: PrismaClient, organizationId: string,
       featured: o.featured ?? false,
       city: o.city ?? 'Addis Ababa',
       region: o.city ?? 'Addis Ababa',
-      country: 'Ethiopia',
+      country: o.country ?? 'Ethiopia',
       timezone: o.timezone ?? 'Africa/Addis_Ababa',
-      currency: 'ETB',
+      currency: o.currency ?? 'ETB',
       serviceAreas: o.serviceAreas ?? [o.city ?? 'Addis Ababa'],
       tags: o.tags ?? ['cuisine:ethiopian', 'service:buffet'],
       features: ['Tasting session'],

@@ -23,7 +23,7 @@ import { recordAudit } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import { VENUE_CALENDAR_DAYS, evaluateVenuePeriod, requireVenuePeriod, venueCalendar, venuePeriodsForDate } from '../venues/periods.js';
 import { loadSchedulingVenue } from '../venues/scheduling.js';
-import { loadAccess, type WorkspaceAccess } from '../workspaces/access.js';
+import { loadOwnEvent, type WorkspaceAccess } from '../workspaces/access.js';
 import type { PlanService, ResolvedItem } from '../workspaces/plan.service.js';
 import { priceVendorOption } from '../workspaces/pricing.js';
 import { agreedOption, bookedOption } from './booked-option.js';
@@ -120,12 +120,7 @@ export class InstantBookingService {
 
   /** The customer's own event, for adding the booked item to My Choices (owner only). */
   private async planAccess(customerId: string, workspaceId: string | undefined): Promise<WorkspaceAccess | null> {
-    if (!workspaceId) return null;
-    const access = await loadAccess(this.prisma, workspaceId, customerId);
-    if (!access) throw Errors.notFound('Workspace');
-    if (access.archived) throw Errors.invalidTransition('This workspace is archived. Restore it to keep planning.');
-    if (access.role !== 'OWNER') throw Errors.forbidden();
-    return access;
+    return workspaceId ? loadOwnEvent(this.prisma, workspaceId, customerId) : null;
   }
 
   private async workspaceCurrency(db: Prisma.TransactionClient | PrismaClient, access: WorkspaceAccess | null): Promise<string> {

@@ -17,7 +17,7 @@ export function Amount({ price }: { price: Pick<ItemPrice, 'status' | 'currency'
 }
 
 /** Itemised price: base, each extra and fee on its own line, and how the figure was obtained. */
-export function PriceDetails({ price, label = 'Price' }: { price: ItemPrice; label?: string }) {
+export function PriceDetails({ price, label = 'Price', totalLabel = PRICE_STATUS_LABELS[price.status] }: { price: ItemPrice; label?: string; totalLabel?: string }) {
   if (price.status === 'AWAITING' || price.totalMinor === null || !price.currency) {
     return (
       <dl className="ws-item__price" aria-label={label}>
@@ -37,7 +37,7 @@ export function PriceDetails({ price, label = 'Price' }: { price: ItemPrice; lab
           </div>
         ))}
       <div className="ws-item__total">
-        <dt>{PRICE_STATUS_LABELS[price.status]}</dt>
+        <dt>{totalLabel}</dt>
         <dd>{formatPrice(price.totalMinor, currency)}</dd>
       </div>
     </dl>
@@ -66,4 +66,10 @@ export function SelectedTotals({ budget }: { budget: BudgetSummaryDto }) {
       ))}
     </div>
   );
+}
+
+/** Under a total of My Choices that a sample flight is part of. */
+export function SampleNote({ items }: { items: readonly Pick<PlanItem, 'status' | 'flight'>[] }) {
+  if (!items.some((i) => i.status === 'SELECTED' && i.flight?.sample)) return null;
+  return <p className="ws-muted"><strong>Includes a sample flight price for testing, not a real one.</strong></p>;
 }

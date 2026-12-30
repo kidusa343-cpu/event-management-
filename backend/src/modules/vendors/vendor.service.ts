@@ -10,6 +10,7 @@ import {
   type VendorCategoryOverview,
   type VendorDetail,
   type VendorSummary,
+  type vendorCategoriesQuerySchema,
   type vendorSearchQuerySchema,
 } from '@event-platform/shared';
 import type { z } from 'zod';
@@ -21,9 +22,18 @@ import { offeredPeriods } from '../bookings/vendor-calendar.js';
 import { VENDOR_DETAIL_INCLUDE, VENDOR_SUMMARY_SELECT, toVendorDetail, toVendorSummary } from './vendor.mapper.js';
 
 type SearchQuery = z.output<typeof vendorSearchQuerySchema>;
+type DestinationQuery = Pick<z.output<typeof vendorCategoriesQuerySchema>, 'country' | 'city'>;
 
 /** Escapes LIKE wildcards so user input is matched literally. */
 const escapeLike = (v: string) => v.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/** Vendors of a destination: based in its city, or serving it from another city of the country. */
+function inDestination({ country, city }: DestinationQuery): Prisma.Sql[] {
+  return [
+    ...(country ? [Prisma.sql`v.country = ${country}`] : []),
+    ...(city ? [Prisma.sql`(lower(v.city) = lower(${city}) OR EXISTS (SELECT 1 FROM unnest(v.service_areas) AS area WHERE lower(area) = lower(${city})))`] : []),
+  ];
+}
 
 /** How far ahead a vendor's booked dates are published. */
 const AVAILABILITY_HORIZON_DAYS = 365;
@@ -31,12 +41,14 @@ const AVAILABILITY_HORIZON_DAYS = 365;
 /**
  * Sort orders. Each is a leading key plus name and id as tiebreaks — also the keyset used for
  * pagination. Keys are fixed SQL (never user input); vendors without a price or rating sort last.
+ * Prices are ordered within each currency: there is no exchange rate here, and 90 euros are not
+ * cheaper than 320 birr because the number is smaller.
  */
 const SORTS = {
   recommended: { key: Prisma.raw('v.featured'), cursorKey: Prisma.raw('c.featured'), dir: 'DESC' },
   price: {
-    key: Prisma.raw('COALESCE(v.starting_price_minor, 2147483647)'),
-    cursorKey: Prisma.raw('COALESCE(c.starting_price_minor, 2147483647)'),
+    key: Prisma.raw('(v.starting_price_minor IS NULL, v.currency, COALESCE(v.starting_price_minor, 0))'),
+    cursorKey: Prisma.raw('(c.starting_price_minor IS NULL, c.currency, COALESCE(c.starting_price_minor, 0))'),
     dir: 'ASC',
   },
   rating: { key: Prisma.raw('COALESCE(v.rating_average, -1)'), cursorKey: Prisma.raw('COALESCE(c.rating_average, -1)'), dir: 'DESC' },
@@ -71,7 +83,7 @@ export class VendorDiscoveryService {
    * bound parameter); the rows are then loaded with their cover image and top services.
    */
   async search(q: SearchQuery): Promise<{ items: VendorSummary[]; nextCursor: string | null }> {
-    const filters: Prisma.Sql[] = [Prisma.sql`v.status = 'PUBLISHED'`];
+    const filters: Prisma.Sql[] = [Prisma.sql`v.status = 'PUBLISHED'`, ...inDestination(q)];
     if (q.category) filters.push(Prisma.sql`v.category = ${q.category}::"VendorCategory"`);
     if (q.featured !== undefined) filters.push(Prisma.sql`v.featured = ${q.featured}`);
     if (q.guests) filters.push(Prisma.sql`v.max_capacity >= ${q.guests}`);
@@ -159,18 +171,20 @@ export class VendorDiscoveryService {
       ORDER BY 2`);
   }
 
-  /** Published vendor count per category (every category listed) with the first vendor's cover. */
-  async categories(): Promise<VendorCategoryOverview[]> {
+  /** Published vendors per category (every category listed) with the first one's cover, optionally in one destination. */
+  async categories(destination: DestinationQuery = {}): Promise<VendorCategoryOverview[]> {
+    const where = Prisma.join([Prisma.sql`v.status = 'PUBLISHED'`, ...inDestination(destination)], ' AND ');
     const [counts, covers] = await Promise.all([
-      this.prisma.vendor.groupBy({ by: ['category'], where: { status: 'PUBLISHED' }, _count: { _all: true } }),
+      this.prisma.$queryRaw<{ category: VendorCategory; vendors: number }[]>(Prisma.sql`
+        SELECT v.category::text AS category, count(*)::int AS vendors FROM vendors v WHERE ${where} GROUP BY v.category`),
       this.prisma.$queryRaw<{ category: VendorCategory; url: string; alt: string; credit: string | null }[]>(Prisma.sql`
         SELECT DISTINCT ON (v.category) v.category::text AS category, img.url, img.alt, img.credit
         FROM vendors v
         JOIN LATERAL (SELECT url, alt, credit FROM vendor_images WHERE vendor_id = v.id ORDER BY position LIMIT 1) img ON true
-        WHERE v.status = 'PUBLISHED'
+        WHERE ${where}
         ORDER BY v.category, v.featured DESC, v.name, v.id`),
     ]);
-    const count = new Map(counts.map((c) => [c.category, c._count._all]));
+    const count = new Map(counts.map((c) => [c.category, c.vendors]));
     const cover = new Map(covers.map((c) => [c.category, { url: c.url, alt: c.alt, credit: c.credit }]));
     return VENDOR_CATEGORIES.map((category) => ({
       category,

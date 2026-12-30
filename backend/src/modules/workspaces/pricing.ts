@@ -9,6 +9,7 @@ import {
   type BookingPeriod,
   BOOKING_PERIOD_LABELS,
   bookingPeriodSchema,
+  priceLineSchema,
 } from '@event-platform/shared';
 import { z } from 'zod';
 import type { Clock } from '../../lib/clock.js';
@@ -189,14 +190,7 @@ export function samePrice(a: Pick<PriceSnapshot, 'currency' | 'lines' | 'totalMi
   });
 }
 
-export const priceLinesSchema = z.array(
-  z.object({
-    kind: z.enum(['BASE', 'EXTRA', 'FEE', 'TAX', 'CUSTOM', 'BOOKED']),
-    label: z.string(),
-    detail: z.string().nullable(),
-    amountMinor: z.number().int(),
-  }),
-);
+export const priceLinesSchema = z.array(priceLineSchema);
 
 export const pendingPriceSchema = z.object({
   currency: z.string().nullable(),

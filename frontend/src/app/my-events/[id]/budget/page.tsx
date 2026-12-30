@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { PLAN_CATEGORY_LABELS } from '@event-platform/shared';
 import { AcceptPriceButton, LinkBooking, SuggestBudget, type OwnBooking } from '@/components/workspace/BudgetActions';
-import { Amount } from '@/components/workspace/PlanBits';
+import { Amount, SampleNote } from '@/components/workspace/PlanBits';
 import { myPlanningHref } from '@/lib/planning';
 import { getPlan, getWorkspace, getWorkspaceBookings } from '@/lib/server-api';
 import { formatPrice } from '@/lib/vendor-format';
-import { AWAITING, PRICE_STATUS_LABELS } from '@/lib/workspace-format';
+import { AWAITING, priceLabel } from '@/lib/workspace-format';
 import { loadSection } from '@/lib/workspace-server';
 
 export default async function BudgetPage({ params }: { params: Promise<{ id: string }> }) {
@@ -45,6 +45,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
               </div>
             ))
           )}
+          <SampleNote items={chosen} />
           {b.selected.length > 1 && <p className="ws-muted">Amounts in different currencies are shown separately, never added together.</p>}
           {b.awaitingCount > 0 && <p className="ws-amount--awaiting">{b.awaitingCount} chosen item{b.awaitingCount === 1 ? '' : 's'} awaiting confirmation — not counted.</p>}
           {b.unavailableCount > 0 && <p className="ws-alert ws-alert--danger">{b.unavailableCount} chosen listing{b.unavailableCount === 1 ? ' is' : 's are'} no longer available.</p>}
@@ -104,18 +105,14 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
                     <tr key={i.id}>
                       <th scope="row">{i.title}{i.providerName ? <span className="ws-muted"> · {i.providerName}</span> : null}</th>
                       <td>{PLAN_CATEGORY_LABELS[i.category]}</td>
-                      <td>{i.source === 'CUSTOM' ? 'Arranged by you' : PRICE_STATUS_LABELS[i.price.status]}{i.listingState === 'CHANGED' ? ' · new price pending' : ''}</td>
+                      <td>{i.source === 'CUSTOM' ? 'Arranged by you' : priceLabel(i)}{i.listingState === 'CHANGED' ? ' · new price pending' : ''}</td>
                       <td><Amount price={i.price} /></td>
                       {owner && (
                         <td>
-                          {i.source === 'VENUE' ? (
-                            <>
-                              {i.booking && <span className="status-pill status-pill--confirmed">Booked</span>}
-                              <LinkBooking item={i} bookings={bookings.filter((bk) => bk.venueName === i.title)} />
-                            </>
-                          ) : (
-                            <span className="ws-muted">Not booked</span>
-                          )}
+                          {i.booking && <span className="status-pill status-pill--confirmed">{i.flight?.sample ? 'Test booking' : 'Booked'}</span>}
+                          {i.source === 'VENUE'
+                            ? <LinkBooking item={i} bookings={bookings.filter((bk) => bk.venueName === i.title)} />
+                            : !i.booking && <span className="ws-muted">Not booked</span>}
                         </td>
                       )}
                     </tr>

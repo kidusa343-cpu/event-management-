@@ -3,6 +3,7 @@ import {
   summarizeBudget,
   type AddPlanItemInput,
   type BudgetSummaryDto,
+  type FlightOffer,
   type Plan,
   type PlanItem,
   type UpdatePlanItemInput,
@@ -11,6 +12,7 @@ import { z } from 'zod';
 import type { Clock } from '../../lib/clock.js';
 import { Errors } from '../../lib/errors.js';
 import { Prisma, type PrismaClient } from '../../lib/prisma.js';
+import { flightDetails, flightItem, flightsUnavailable, savedFlightPrice, storedFlightSchema, type FlightDesk } from '../flights/flight-offers.js';
 import { assertCan, can, type WorkspaceAccess } from './access.js';
 import { logActivity, notify, workspaceHref } from './journal.js';
 import { ITEM_SELECT, toPlanItem, type ItemRow } from './mapper.js';
@@ -82,6 +84,7 @@ export class PlanService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly clock: Clock,
+    private readonly flights: FlightDesk | null = null,
   ) {}
 
   // ── Resolving listings ───────────────────────────────────────────────────────────────────
@@ -156,6 +159,10 @@ export class PlanService {
         },
       };
     }
+    if (input.source === 'FLIGHT') {
+      if (!this.flights) throw flightsUnavailable();
+      return this.flightItem(await this.flights.offer(input.offerId));
+    }
     const price = customPrice(input.title, input.amountMinor ?? null, input.currency ?? workspaceCurrency);
     return {
       data: {
@@ -169,14 +176,39 @@ export class PlanService {
     };
   }
 
+  /** The offer as it is now is kept with the item: a flight has no listing to look up again later. */
+  flightItem(offer: FlightOffer): ResolvedItem {
+    return { data: { ...flightItem(offer), configuration: { offer } as unknown as Prisma.InputJsonValue, ...priceData(savedFlightPrice(offer), this.clock()) } };
+  }
+
+  private savedFlight(db: Db, access: WorkspaceAccess, offerId: string) {
+    return db.planItem.findFirst({
+      where: { workspaceId: access.workspaceId, deletedAt: null, source: 'FLIGHT', configuration: { path: ['offer', 'id'], equals: offerId } },
+      select: { id: true, priceStatus: true },
+    });
+  }
+
+  /** Where a booking of this flight goes: the item that has it saved, or (undefined) a new one, if the plan has room. */
+  async roomForFlight(db: Db, access: WorkspaceAccess, offerId: string): Promise<string | undefined> {
+    const saved = await this.savedFlight(db, access, offerId);
+    if (saved?.priceStatus === 'BOOKED') throw Errors.conflict('That flight is already booked for this event.');
+    if (!saved) await this.assertRoom(db, access);
+    return saved?.id;
+  }
+
+  private async assertRoom(db: Db, access: WorkspaceAccess): Promise<void> {
+    const count = await db.planItem.count({ where: { workspaceId: access.workspaceId, deletedAt: null } });
+    if (count >= MAX_ITEMS_PER_WORKSPACE) throw Errors.conflict(`A plan can hold up to ${MAX_ITEMS_PER_WORKSPACE} items.`);
+  }
+
   // ── Commands ─────────────────────────────────────────────────────────────────────────────
 
   async add(access: WorkspaceAccess, input: AddPlanItemInput): Promise<PlanItem> {
     assertCan(access, input.status === 'SELECTED' ? 'plan:decide' : 'plan:save');
     const ws = await this.prisma.workspace.findUniqueOrThrow({ where: { id: access.workspaceId }, select: { currency: true } });
-    const count = await this.prisma.planItem.count({ where: { workspaceId: access.workspaceId, deletedAt: null } });
-    if (count >= MAX_ITEMS_PER_WORKSPACE) throw Errors.conflict(`A plan can hold up to ${MAX_ITEMS_PER_WORKSPACE} items.`);
+    await this.assertRoom(this.prisma, access);
     const resolved = await this.resolve(this.prisma, input, ws.currency);
+    if (input.source === 'FLIGHT' && (await this.savedFlight(this.prisma, access, input.offerId))) throw Errors.conflict('That flight is already in this event.');
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await tx.planItem.create({
         data: { ...resolved.data, workspaceId: access.workspaceId, status: input.status, notes: input.notes ?? null, addedById: access.userId },
@@ -353,11 +385,13 @@ export class PlanService {
     input: {
       planItemId?: string | undefined;
       resolved: ResolvedItem;
-      link: { bookingId: string } | { vendorBookingId: string };
+      link: { bookingId: string } | { vendorBookingId: string } | { flightBookingId: string };
       currency: string;
       totalMinor: number;
       when: string;
       date: string;
+      /** Set when nothing real was booked: said wherever the booking is. */
+      sample?: string;
     },
   ): Promise<string> {
     assertCan(access, 'plan:decide');
@@ -372,9 +406,9 @@ export class PlanService {
       status: 'SELECTED' as const,
       priceStatus: 'BOOKED' as const,
       priceCurrency: input.currency,
-      priceLines: [{ kind: 'BOOKED', label: 'Confirmed booking', detail: input.when, amountMinor: input.totalMinor }] as unknown as Prisma.InputJsonValue,
+      priceLines: [{ kind: 'BOOKED', label: input.sample ? 'Test booking' : 'Confirmed booking', detail: input.when, amountMinor: input.totalMinor }] as unknown as Prisma.InputJsonValue,
       priceTotalMinor: input.totalMinor,
-      priceNote: null,
+      priceNote: input.sample ?? null,
       pricedAt: now,
       listingState: 'AVAILABLE' as const,
       pendingPrice: Prisma.DbNull,
@@ -382,14 +416,18 @@ export class PlanService {
     let itemId: string;
     if (input.planItemId) {
       const item = await this.findItem(tx, access, input.planItemId);
-      const same = d.source === 'VENUE' ? item.venueId === d.venueId : item.vendorId === d.vendorId && item.optionSlug === d.optionSlug;
+      const same =
+        d.source === 'FLIGHT'
+          ? item.source === 'FLIGHT' // found by its offer, in roomForFlight
+          : d.source === 'VENUE'
+            ? item.venueId === d.venueId
+            : item.vendorId === d.vendorId && item.optionSlug === d.optionSlug;
       if (!same) throw Errors.validation([{ path: 'planItemId', message: 'That plan item is a different listing.' }]);
       if (item.priceStatus === 'BOOKED') throw Errors.invalidTransition('That item is already booked.');
       await tx.planItem.update({ where: { id: item.id }, data: { ...listing, ...booked, version: { increment: 1 } } });
       itemId = item.id;
     } else {
-      const count = await tx.planItem.count({ where: { workspaceId: access.workspaceId, deletedAt: null } });
-      if (count >= MAX_ITEMS_PER_WORKSPACE) throw Errors.conflict(`A plan can hold up to ${MAX_ITEMS_PER_WORKSPACE} items.`);
+      await this.assertRoom(tx, access);
       const created = await tx.planItem.create({ data: { ...d, ...booked, workspaceId: access.workspaceId, addedById: access.userId }, select: { id: true } });
       itemId = created.id;
     }
@@ -397,8 +435,8 @@ export class PlanService {
       data: {
         workspaceId: access.workspaceId,
         kind: 'BOOKING_CONFIRMATION',
-        title: `Booked: ${d.title}`,
-        note: `${input.when}. Agreed total ${input.currency} ${(input.totalMinor / 100).toFixed(2)}.`,
+        title: `${input.sample ? 'Test booking' : 'Booked'}: ${d.title}`,
+        note: `${input.when}. Agreed total ${input.currency} ${(input.totalMinor / 100).toFixed(2)}.${input.sample ? ` ${input.sample}` : ''}`,
         date: new Date(`${input.date}T00:00:00Z`),
         itemId,
         bookingId: 'bookingId' in input.link ? input.link.bookingId : null,
@@ -406,7 +444,7 @@ export class PlanService {
         createdById: access.userId,
       },
     });
-    await logActivity(tx, access.workspaceId, access.userId, 'booking.confirmed', `Booked ${d.title} (${input.when})`);
+    await logActivity(tx, access.workspaceId, access.userId, 'booking.confirmed', `${input.sample ? 'Made a test booking of' : 'Booked'} ${d.title} (${input.when})`);
     return itemId;
   }
 
@@ -445,6 +483,7 @@ export class PlanService {
       if (current.status !== 'SELECTED') throw Errors.invalidTransition('Only a chosen item can be replaced.');
       if (current.priceStatus === 'BOOKED') throw Errors.invalidTransition('A booked item cannot be replaced.');
       if (next.id === current.id || next.category !== current.category) throw Errors.validation([{ path: 'replacementId', message: 'Choose another item in the same category.' }]);
+      if ((next.source === 'FLIGHT') !== (current.source === 'FLIGHT')) throw Errors.validation([{ path: 'replacementId', message: 'A flight can only be replaced by another flight.' }]);
       if (next.listingState === 'UNAVAILABLE') throw Errors.invalidTransition('That listing is no longer available.');
       await this.writeVersioned(tx, current, version, { status: 'SAVED' });
       await tx.planItem.update({ where: { id: next.id }, data: { status: 'SELECTED', version: { increment: 1 } } });
@@ -560,9 +599,12 @@ export class PlanService {
       let next: { state: 'AVAILABLE' | 'CHANGED' | 'UNAVAILABLE'; price: PriceSnapshot | null; config?: StoredVendorConfig; why?: string };
       // A booking that was cancelled releases its item: it goes back to the listing's current price.
       const cancelled = item.priceStatus === 'BOOKED';
-      if (cancelled && (item.booking?.status === 'CONFIRMED' || item.vendorBooking?.status === 'CONFIRMED')) continue;
+      if (cancelled && [item.booking, item.vendorBooking, item.flightBooking].some((b) => b?.status === 'CONFIRMED')) continue;
       if (item.priceStatus === 'CUSTOM') {
         continue;
+      } else if (item.source === 'FLIGHT') {
+        // Opening a plan never asks the airline: the price saved with the flight stands until it is booked.
+        next = { state: 'AVAILABLE', price: savedFlightPrice(storedFlightSchema.parse(item.configuration).offer) };
       } else if (item.source === 'VENDOR_OPTION') {
         const vendor = item.vendorId ? vendorById.get(item.vendorId) : undefined;
         const option = vendor?.status === 'PUBLISHED' ? vendor.services.find((s) => s.slug === item.optionSlug) : undefined;
@@ -619,6 +661,7 @@ export class PlanService {
       const vendor = item.vendorId ? vendorById.get(item.vendorId) : undefined;
       const option = vendor?.services.find((o) => o.slug === item.optionSlug);
       if (vendor && option) facts = optionFacts(vendor, option, storedVendorConfigSchema.parse(item.configuration).packageName);
+      if (item.source === 'FLIGHT') facts = { details: flightDetails(storedFlightSchema.parse(item.configuration).offer), location: null };
       if (!facts) continue;
       await this.prisma.planItem.updateMany({ where: { id: item.id, details: { isEmpty: true }, location: null }, data: facts });
       changed = true;
@@ -637,7 +680,7 @@ export class PlanService {
     const href = workspaceHref(workspaceId, 'budget');
 
     if (next.why === 'booking-cancelled' && next.price) {
-      const data: Prisma.PlanItemUncheckedUpdateManyInput = { bookingId: null, vendorBookingId: null, listingState: 'AVAILABLE', pendingPrice: Prisma.DbNull, ...priceData(next.price, now) };
+      const data: Prisma.PlanItemUncheckedUpdateManyInput = { bookingId: null, vendorBookingId: null, flightBookingId: null, listingState: 'AVAILABLE', pendingPrice: Prisma.DbNull, ...priceData(next.price, now) };
       if (next.config) data.configuration = next.config as unknown as Prisma.InputJsonValue;
       await this.guarded(item, data, async (tx) => {
         await logActivity(tx, workspaceId, null, 'booking.cancelled', `The booking for ${item.title} was cancelled`);
@@ -694,13 +737,15 @@ export class PlanService {
   private async guarded(item: ItemRow, data: Prisma.PlanItemUncheckedUpdateManyInput, after?: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${item.id}, 0))`;
-      const current = await tx.planItem.findUnique({ where: { id: item.id }, select: { version: true, listingState: true, pendingPrice: true, priceTotalMinor: true, bookingId: true } });
+      const current = await tx.planItem.findUnique({ where: { id: item.id }, select: { version: true, listingState: true, pendingPrice: true, priceTotalMinor: true, bookingId: true, vendorBookingId: true, flightBookingId: true } });
       if (!current || current.version !== item.version) return;
       if (
         current.listingState !== item.listingState ||
         JSON.stringify(current.pendingPrice) !== JSON.stringify(item.pendingPrice) ||
         current.priceTotalMinor !== item.priceTotalMinor ||
-        current.bookingId !== item.bookingId
+        current.bookingId !== item.bookingId ||
+        current.vendorBookingId !== item.vendorBookingId ||
+        current.flightBookingId !== item.flightBookingId
       ) {
         return; // another request already recorded this check
       }

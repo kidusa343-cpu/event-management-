@@ -1,33 +1,44 @@
 import { MarketLink as Link } from '@/components/market/MarketLink';
+import { FlightsEntry } from '@/components/market/FlightsEntry';
+import { DestinationFilter } from '@/components/DestinationFilter';
 import { HeroSlideshow } from '@/components/HeroSlideshow';
 import { Picture } from '@/components/Picture';
 import { Reveal } from '@/components/Reveal';
 import { ShowcaseCarousel } from '@/components/ShowcaseCarousel';
-import { getVendorCategories, searchVendors, searchVenues } from '@/lib/server-api';
+import { destinationLabel, readDestination, withDestination } from '@/lib/destination';
+import { getDestinations, getVendorCategories, searchVendors, searchVenues } from '@/lib/server-api';
 import { vendorShowcaseItem } from '@/lib/vendor-items';
 import { marketLinks } from '@/lib/market-links';
 import { exploreEntries } from '@/lib/vendors';
 
 /**
  * The ten categories as photo tiles. On the public marketplace they follow a cinematic hero; inside
- * an event (`base` set) they come first, so planning starts with one click.
+ * an event (`base` set) they come first, so planning starts with one click. A destination is optional:
+ * with one, the tiles count and open what it has.
  */
-export async function ExploreHome({ base = '', eventName }: { base?: string; eventName?: string }) {
+export async function ExploreHome({ base = '', eventName, params = {} }: { base?: string; eventName?: string; params?: Record<string, string | string[] | undefined> }) {
   const links = marketLinks(base);
-  const [categories, featured, venues] = await Promise.all([
+  const destinations = await getDestinations();
+  const destination = readDestination(params, destinations);
+  const place = destinationLabel(destination);
+  const [everywhere, there, featured, venues] = await Promise.all([
     getVendorCategories(),
-    searchVendors({ featured: 'true', limit: '24' }),
+    place ? getVendorCategories(destination) : null,
+    searchVendors(place ? { ...destination, limit: '24' } : { featured: 'true', limit: '24' }),
     searchVenues({ featured: 'true', limit: '1' }),
   ]);
+  const usualCover = new Map(everywhere.map((c) => [c.category, c.coverImage]));
+  const categories = (there ?? everywhere).map((c) => ({ ...c, coverImage: c.coverImage ?? usualCover.get(c.category) ?? null }));
   const byCategory = new Map(categories.map((c) => [c.category, c]));
   const venueCover = venues.data[0]?.coverImage ?? null;
   const tiles = exploreEntries(base).map((e) => {
     const overview = e.key === 'VENUES' ? null : byCategory.get(e.key);
-    return { ...e, cover: e.key === 'VENUES' ? venueCover : overview?.coverImage ?? null, count: overview?.vendorCount ?? null };
+    return { ...e, href: withDestination(e.href, destination), cover: e.key === 'VENUES' ? venueCover : overview?.coverImage ?? null, count: overview?.vendorCount ?? null };
   });
   const slides = tiles.filter((t) => t.cover).slice(0, 6).map((t) => ({ src: t.cover!.url, caption: t.label }));
   const vendorTotal = categories.reduce((n, c) => n + c.vendorCount, 0);
 
+  const filter = <DestinationFilter key={place} destinations={destinations} value={destination} action={links.explore} />;
   const grid = (
     <ul className="explore-tiles stagger" data-testid="explore-categories">
       {tiles.map((t, i) => (
@@ -49,6 +60,7 @@ export async function ExploreHome({ base = '', eventName }: { base?: string; eve
   );
 
   if (links.inWorkspace) {
+    const flights = await FlightsEntry({ base });
     return (
       <>
         <section className="container section explore-start" aria-labelledby="categories">
@@ -59,7 +71,9 @@ export async function ExploreHome({ base = '', eventName }: { base?: string; eve
             </div>
             <p className="section__lede">Open a category, choose the exact option and add it to My Choices or Maybe — you stay right here in your event.</p>
           </header>
+          {filter}
           {grid}
+          {flights}
         </section>
         {featured.data.length > 0 && (
           <section className="section section--stage" aria-labelledby="featured-vendors-heading">
@@ -97,8 +111,9 @@ export async function ExploreHome({ base = '', eventName }: { base?: string; eve
             <p className="eyebrow">Ten ways to plan</p>
             <h2 id="categories" className="section__title">Choose where to begin</h2>
           </div>
-          {vendorTotal > 0 && <p className="section__lede">{vendorTotal} vendors across nine categories, plus the venue collection.</p>}
+          {vendorTotal > 0 && <p className="section__lede">{vendorTotal} {vendorTotal === 1 ? 'vendor' : 'vendors'}{place ? ` in ${place}` : ''} across nine categories, plus the venue collection.</p>}
         </header>
+        {filter}
         {grid}
       </Reveal>
 

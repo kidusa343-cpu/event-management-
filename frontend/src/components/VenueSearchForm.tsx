@@ -6,12 +6,17 @@ export interface SearchValues {
   date?: string | undefined;
   eventType?: string | undefined;
   guests?: string | undefined;
+  /** The chosen destination stays when something else is searched for. */
+  country?: string | undefined;
+  city?: string | undefined;
 }
 
 /** Plain GET form: works without JavaScript and keeps searches shareable as URLs. */
 export function VenueSearchForm({ values = {}, action = '/venues' }: { values?: SearchValues; action?: string }) {
   return (
     <form action={action} method="get" role="search" aria-label="Search venues" className="search-form">
+      {values.country && <input type="hidden" name="country" value={values.country} />}
+      {values.city && <input type="hidden" name="city" value={values.city} />}
       <div className="field">
         <label htmlFor="s-location">Location</label>
         <input id="s-location" name="location" type="search" placeholder="City or country" defaultValue={values.location ?? ''} maxLength={100} />

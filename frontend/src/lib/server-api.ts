@@ -13,7 +13,11 @@ import {
   bookingSchema,
   vendorBookingSchema,
   dataEnvelope,
+  destinationSchema,
+  errorResponseSchema,
   eventWorkspaceSchema,
+  flightOffersSchema,
+  flightServiceSchema,
   organizationSchema,
   pageEnvelope,
   publicUserSchema,
@@ -41,18 +45,22 @@ import {
   workspaceRecordSchema,
   workspaceSchema,
   venueSummarySchema,
+  type ErrorIssue,
+  type FlightOffers,
+  type FlightSearch,
   type PublicUser,
   type VendorCategory,
   type VendorSort,
 } from '@event-platform/shared';
 import { z } from 'zod';
+import { withDestination, type DestinationValue } from './destination';
 import { visitorHeaders } from './visitor';
 
 const API = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
 
 export class ServerApiError extends Error {
   override readonly name = 'ServerApiError';
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly reason?: { message: string; details?: readonly ErrorIssue[] | undefined }) {
     super(`API request failed with status ${status}`);
   }
 }
@@ -64,7 +72,7 @@ export async function get<T extends z.ZodType>(path: string, schema: T, { auth =
     if (sid) headers['Cookie'] = `${COOKIES.session}=${encodeURIComponent(sid)}`;
   }
   const response = await fetch(`${API}${apiPath(path)}`, { headers, cache: 'no-store' });
-  if (!response.ok) throw new ServerApiError(response.status);
+  if (!response.ok) throw new ServerApiError(response.status, errorResponseSchema.safeParse(await response.json().catch(() => null)).data?.error);
   const parsed = schema.safeParse(await response.json());
   if (!parsed.success) throw new ServerApiError(502);
   return parsed.data;
@@ -86,7 +94,7 @@ export const getCurrentUser = cache(async (): Promise<PublicUser | null> => {
   }
 });
 
-export type VenueQuery = Partial<Record<'location' | 'date' | 'eventType' | 'guests' | 'category' | 'featured' | 'cursor' | 'limit', string>>;
+export type VenueQuery = Partial<Record<'country' | 'city' | 'location' | 'date' | 'eventType' | 'guests' | 'category' | 'featured' | 'cursor' | 'limit', string>>;
 
 export async function searchVenues(query: VenueQuery) {
   const params = new URLSearchParams();
@@ -107,6 +115,8 @@ export const getVenue = cache(async (slug: string) => {
 
 export interface VendorQuery {
   category?: VendorCategory;
+  country?: string | undefined;
+  city?: string | undefined;
   location?: string | undefined;
   date?: string | undefined;
   guests?: string | undefined;
@@ -137,7 +147,12 @@ export const getVendor = cache(async (slug: string) => {
   }
 });
 
-export const getVendorCategories = () => get(ROUTES.vendors.categories, data(z.array(vendorCategoryOverviewSchema)), { auth: false });
+/** Published vendors per category, optionally of one destination. */
+export const getVendorCategories = (destination: DestinationValue = {}) =>
+  get(withDestination(ROUTES.vendors.categories, destination), data(z.array(vendorCategoryOverviewSchema)), { auth: false });
+
+/** Countries and cities with something published, for the destination filter. */
+export const getDestinations = () => get(ROUTES.destinations, data(z.array(destinationSchema)), { auth: false });
 
 export const getSelections = () => get(ROUTES.selections.collection, data(z.array(selectionSchema)));
 export const getBookingRequests = () => get(ROUTES.bookingRequests.collection, data(z.array(bookingRequestSchema)));
@@ -153,6 +168,29 @@ export async function getEvent(id: string) {
   } catch (error) {
     if (error instanceof ServerApiError && (error.status === 404 || error.status === 400)) return null;
     throw error;
+  }
+}
+
+// ── Flights ────────────────────────────────────────────────────────────────────────────────
+
+/** Whether flights can be searched here; null when that could not be found out, which nobody needs an error page for. */
+export const getFlightService = () =>
+  get(ROUTES.flights.service, data(flightServiceSchema)).catch((error: unknown) => {
+    if (error instanceof ServerApiError) return null;
+    throw error;
+  });
+
+/** What was found, or what is wrong: with one of the search's fields (`path`), or with the airline's service. */
+export type FlightResult = { found: FlightOffers } | { problem: { path: string | null; message: string } };
+
+export async function searchFlights(search: FlightSearch): Promise<FlightResult> {
+  const query = new URLSearchParams(Object.entries(search).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]])));
+  try {
+    return { found: await get(`${ROUTES.flights.offers}?${query.toString()}`, data(flightOffersSchema)) };
+  } catch (error) {
+    if (!(error instanceof ServerApiError) || !error.reason || ![400, 503].includes(error.status)) throw error;
+    const issue = error.reason.details?.[0];
+    return { problem: { path: issue?.path ?? null, message: issue?.message ?? error.reason.message } };
   }
 }
 

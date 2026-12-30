@@ -3,7 +3,7 @@ import { checklistSummary, type PlanCategory, type PlanItem } from '@event-platf
 import { OutsideEvents } from '@/components/planning/OutsideEvents';
 import { SupplierContacts } from '@/components/planning/SupplierContacts';
 import { ChecklistCard } from '@/components/workspace/ChecklistCard';
-import { SelectedTotals } from '@/components/workspace/PlanBits';
+import { SampleNote, SelectedTotals } from '@/components/workspace/PlanBits';
 import { PlanItemCard } from '@/components/workspace/PlanItemCard';
 import { EXPLORE_ORDER, exploreLabel, myPlanningHref, planningExploreHref } from '@/lib/planning';
 import { getPlan, getTasks } from '@/lib/server-api';
@@ -38,6 +38,7 @@ export default async function MyPlanningPage({ params }: { params: Promise<{ id:
       <section className="ws-card ws-total ws-total--hero" aria-labelledby="plan-total" data-testid="planning-total">
         <h2 id="plan-total" className="ws-card__title">Total of My Choices</h2>
         <SelectedTotals budget={plan.budget} />
+        <SampleNote items={choices} />
         <p className="ws-muted">
           {choices.length} {choices.length === 1 ? 'item' : 'items'} in My Choices, at their exact listed or booked prices.
           {unconfirmed.length > 0 && ` ${unconfirmed.length} ${unconfirmed.length === 1 ? 'price is' : 'prices are'} not confirmed yet and not counted.`}

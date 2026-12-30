@@ -16,6 +16,7 @@ describe('FND-DB-01 database-level integrity controls', () => {
       'booking_requests',
       'bookings',
       'events',
+      'flight_bookings',
       'listing_photos',
       'memberships',
       'notification_preferences',

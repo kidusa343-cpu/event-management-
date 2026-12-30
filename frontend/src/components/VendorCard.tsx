@@ -19,6 +19,7 @@ export function VendorCard({ vendor, priority = false, base = '' }: { vendor: Ve
               sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 380px" className="venue-card__image" />
           )}
           <span className="venue-card__shade" aria-hidden="true" />
+          <span className="venue-card__country">{vendor.country}</span>
           <span className="venue-card__price">{formatStartingPrice(vendor.startingPrice, vendor.currency)}</span>
         </div>
         <div className="venue-card__body">

@@ -20,6 +20,8 @@ export interface ShowcaseItem {
   href: string;
   name: string;
   image: { url: string } | null;
+  /** Shown at the top of the card. */
+  country?: string;
   eyebrow: string;
   tagline: string;
   meta: string;
@@ -179,6 +181,7 @@ export function ShowcaseCarousel({ items, label }: { items: ShowcaseItem[]; labe
                 {v.image && (
                   <Picture src={v.image.url} alt="" draggable={false} sizes="(max-width: 768px) 86vw, 620px" className="carousel__image" />
                 )}
+                {v.country && <span className="carousel__country">{v.country}</span>}
                 <div className="carousel__caption">
                   <p className="eyebrow eyebrow--light">{v.eyebrow}</p>
                   <h3 className="carousel__title">{v.name}</h3>

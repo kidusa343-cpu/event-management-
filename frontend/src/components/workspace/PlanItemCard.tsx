@@ -7,7 +7,7 @@ import { api } from '@/lib/api-client';
 import { inWorkspaceHref, workspaceMarketBase } from '@/lib/market-links';
 import { formatPrice } from '@/lib/vendor-format';
 import { workspaceApi } from '@/lib/workspace-api';
-import { amountInput, fieldText, parseAmount, suggestionKindFor } from '@/lib/workspace-format';
+import { amountInput, fieldText, parseAmount, priceLabel, suggestionKindFor } from '@/lib/workspace-format';
 import { Amount, ItemBadges, PriceDetails, WsImage } from './PlanBits';
 import { useWorkspace } from './WorkspaceContext';
 
@@ -111,10 +111,11 @@ export function PlanItemCard({ item, chosenInCategory }: { item: PlanItem; chose
   const unavailable = item.listingState === 'UNAVAILABLE';
   const canDecide = can('plan:decide');
   const canEdit = can(chosen ? 'plan:decide' : 'plan:save');
-  const other = chosenInCategory.filter((c) => c.id !== item.id && c.price.status !== 'BOOKED');
+  const isFlight = item.source === 'FLIGHT';
+  const other = chosenInCategory.filter((c) => c.id !== item.id && c.price.status !== 'BOOKED' && (c.source === 'FLIGHT') === isFlight);
   // Listings open inside this event, so booking or changing them never leaves the workspace.
   const href = item.href ? inWorkspaceHref(item.href, workspaceMarketBase(id)) : null;
-  const bookHref = href && canDecide && !booked && !unavailable && item.source !== 'CUSTOM' ? `${href}?plan_item=${item.id}` : null;
+  const bookHref = href && canDecide && !booked && !unavailable && item.source !== 'CUSTOM' ? (isFlight ? href : `${href}?plan_item=${item.id}`) : null;
   const cancellable = booked && canDecide && item.booking?.status === 'CONFIRMED';
 
   async function choose() {
@@ -136,8 +137,8 @@ export function PlanItemCard({ item, chosenInCategory }: { item: PlanItem; chose
   async function cancelBooking() {
     const b = item.booking;
     if (!b) return;
-    if (!window.confirm(`Cancel the booking of ${item.title} for ${b.label}? The date becomes free for others at once.`)) return;
-    await save(() => api.cancelBooking(b.kind, b.id), { toast: `Booking of ${item.title} cancelled. It stays in your plan at its listed price.` });
+    if (!window.confirm(`Cancel the booking of ${item.title} for ${b.label}?${isFlight ? '' : ' The date becomes free for others at once.'}`)) return;
+    await save(() => api.cancelBooking(b.kind, b.id), { toast: `Booking of ${item.title} cancelled. It stays in your plan at ${isFlight ? 'the price you saved' : 'its listed price'}.` });
   }
   async function suggestChoosing() {
     await save(
@@ -149,8 +150,8 @@ export function PlanItemCard({ item, chosenInCategory }: { item: PlanItem; chose
   return (
     <li className="ws-item" data-status={item.status}>
       <div className="ws-item__media">
-        {booked && <span className="ws-item__flag">Booked</span>}
-        {item.image ? <WsImage url={item.image.url} alt={item.image.alt} sizes="(max-width: 640px) 100vw, 160px" /> : <span className="ws-item__placeholder" aria-hidden="true">{item.title.slice(0, 1)}</span>}
+        {booked && <span className="ws-item__flag">{item.flight?.sample ? 'Test booking' : 'Booked'}</span>}
+        {item.image ? <WsImage url={item.image.url} alt={item.image.alt} sizes="(max-width: 640px) 100vw, 160px" /> : <span className="ws-item__placeholder" aria-hidden="true">{isFlight ? '\u2708\uFE0E' : item.title.slice(0, 1)}</span>}
       </div>
       <div className="ws-item__body">
         <div className="ws-row ws-row--between">
@@ -165,7 +166,7 @@ export function PlanItemCard({ item, chosenInCategory }: { item: PlanItem; chose
           <Amount price={item.price} />
         </div>
         <ItemBadges item={item} />
-        {item.booking && <p className="ws-item__booking">Booked for {item.booking.label}</p>}
+        {item.booking && <p className="ws-item__booking">{item.flight?.sample ? 'Test booking' : 'Booked'} for {item.booking.label}</p>}
         {!item.booking && venueWhen(item) && <p className="ws-item__booking ws-item__booking--planned">{venueWhen(item)}</p>}
         {item.details.length > 0 && (
           <ul className="ws-item__details" aria-label={`What ${item.title} includes`}>
@@ -187,8 +188,9 @@ export function PlanItemCard({ item, chosenInCategory }: { item: PlanItem; chose
 
         <details className="ws-more">
           <summary>Price details</summary>
-          <PriceDetails price={item.price} />
-          {item.price.pricedAt && <p className="ws-muted">Price taken from the listing on {new Date(item.price.pricedAt).toLocaleDateString('en-GB', { timeZone: 'UTC' })}.</p>}
+          <PriceDetails price={item.price} totalLabel={priceLabel(item)} />
+          {isFlight && !item.flight?.sample && item.price.note && <p className="ws-muted">{item.price.note}</p>}
+          {item.price.pricedAt && <p className="ws-muted">{isFlight ? 'Price found on' : 'Price taken from the listing on'} {new Date(item.price.pricedAt).toLocaleDateString('en-GB', { timeZone: 'UTC' })}.</p>}
         </details>
 
         {item.notes && editing !== 'notes' && <p className="ws-idea__note">{item.notes}</p>}
@@ -229,7 +231,7 @@ export function PlanItemCard({ item, chosenInCategory }: { item: PlanItem; chose
             <button type="button" className="button button--ghost button--small" onClick={() => void unchoose()}>Move to Maybe</button>
           )}
           {bookHref && <Link prefetch={false} href={bookHref} className="button button--secondary button--small">Book</Link>}
-          {href && !bookHref && <Link prefetch={false} href={href} className="button button--ghost button--small">View listing</Link>}
+          {href && !bookHref && <Link prefetch={false} href={href} className="button button--ghost button--small">{isFlight ? 'View flight' : 'View listing'}</Link>}
           {cancellable && <button type="button" className="button button--ghost button--small ws-item__cancel" onClick={() => void cancelBooking()}>Cancel booking</button>}
           {canEdit && !booked && (item.source === 'VENUE' || item.source === 'CUSTOM') && editing !== 'details' && (
             <button type="button" className="button button--ghost button--small" onClick={() => setEditing('details')}>

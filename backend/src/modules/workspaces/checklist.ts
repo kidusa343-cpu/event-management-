@@ -49,6 +49,7 @@ export async function checklistFacts(db: Db, workspaceIds: readonly string[]): P
         LEFT JOIN bookings b ON b.id = i.booking_id
         LEFT JOIN vendor_bookings vb ON vb.id = i.vendor_booking_id
        WHERE i.workspace_id = ANY(${ids}::uuid[]) AND i.deleted_at IS NULL AND i.status = 'SELECTED'
+         AND i.source <> 'FLIGHT' -- getting there is not the cars on the day
        ORDER BY i.created_at, i.id`,
   ]);
   const items = new Map<string, ChosenService[]>(ids.map((id) => [id, []]));

@@ -136,10 +136,11 @@ describe('BKP packages and routes', () => {
     const e = encodeURIComponent(odd);
     expect(ROUTES.venues.periods(odd)).toBe(`/venues/${e}/periods`);
     expect(ROUTES.vendors.optionAvailability(odd, odd)).toBe(`/vendors/${e}/options/${e}/availability`);
-    const { cancelVenue, cancelVendor, ...paths } = ROUTES.instantBookings;
-    expect(paths).toEqual({ venue: '/bookings/venue', vendor: '/bookings/vendor', vendorMine: '/bookings/vendor' });
+    const { cancelVenue, cancelVendor, cancelFlight, ...paths } = ROUTES.instantBookings;
+    expect(paths).toEqual({ venue: '/bookings/venue', vendor: '/bookings/vendor', vendorMine: '/bookings/vendor', flight: '/bookings/flight' });
     expect(cancelVenue(odd)).toBe(`/bookings/venue/${e}/cancel`);
     expect(cancelVendor(odd)).toBe(`/bookings/vendor/${e}/cancel`);
+    expect(cancelFlight(odd)).toBe(`/bookings/flight/${e}/cancel`);
     expect(ROUTES.venues.calendar(odd)).toBe(`/venues/${e}/calendar`);
     const org = `/organizations/${e}`;
     expect(ROUTES.supplier.availability(odd)).toBe(`${org}/availability`);

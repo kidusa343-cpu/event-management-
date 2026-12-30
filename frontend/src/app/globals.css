@@ -1477,6 +1477,68 @@ input[type='radio'] {
   }
 }
 
+/* ── Destination: one optional country and city, on every marketplace page ─ */
+.destination {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.9rem 1.25rem;
+  align-items: end;
+  padding: clamp(1.1rem, 0.8rem + 1.2vw, 1.75rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.destination .field {
+  margin: 0;
+}
+
+.destination .eyebrow {
+  margin-bottom: 0.4rem;
+}
+
+.destination__place {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(1.35rem, 1.15rem + 0.7vw, 1.75rem);
+  font-weight: 500;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.destination__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.destination-band {
+  padding-top: clamp(1.5rem, 1rem + 2vw, 2.5rem);
+}
+
+.destination + .explore-tiles,
+.destination + .vendor-filters {
+  margin-top: 1.5rem;
+}
+
+@media (max-width: 1024px) {
+  .destination {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .destination__lead,
+  .destination__actions {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .destination {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ── Category rail ───────────────────────────────────────────────────────── */
 .category-rail {
   position: sticky;
@@ -1942,6 +2004,41 @@ input[type='radio'] {
 .carousel__meta {
   font-size: 0.88rem;
   color: var(--on-photo-muted);
+}
+
+/* The country opens every card, in the display serif over the photo's own darkness. */
+.venue-card__country,
+.carousel__country {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: linear-gradient(180deg, rgb(5 8 6 / 0.72) 0%, rgb(5 8 6 / 0.5) 48%, transparent 100%);
+  color: #fff;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+}
+
+.venue-card__country {
+  padding: 1rem 1.25rem 2.4rem;
+  font-size: 1.35rem;
+}
+
+.carousel__country {
+  padding: clamp(1.1rem, 0.9rem + 1vw, 1.75rem) clamp(1.25rem, 1rem + 2vw, 2.25rem) 3.5rem;
+  font-size: clamp(1.4rem, 1.15rem + 1vw, 1.9rem);
+}
+
+.venue-card__country::before,
+.carousel__country::before {
+  content: '';
+  flex: none;
+  width: 1.4rem;
+  height: 1px;
+  background: var(--gold-light);
 }
 
 /* ── Landing: steps & mosaic ─────────────────────────────────────────────── */

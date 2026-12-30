@@ -1,13 +1,16 @@
 import { MarketLink as Link } from '@/components/market/MarketLink';
 import { VENDOR_CATEGORY_INFO, vendorSearchQuerySchema, type VendorCategory } from '@event-platform/shared';
 import { CategoryShowcase } from '@/components/CategoryShowcase';
+import { FlightsEntry } from '@/components/market/FlightsEntry';
+import { DestinationFilter } from '@/components/DestinationFilter';
 import { HeroSlideshow } from '@/components/HeroSlideshow';
 import { Reveal } from '@/components/Reveal';
 import { ShowcaseCarousel } from '@/components/ShowcaseCarousel';
 import { VendorCard } from '@/components/VendorCard';
 import { VendorFilters, type VendorFilterValues } from '@/components/VendorFilters';
+import { destinationLabel, readDestination, withDestination } from '@/lib/destination';
 import { marketLinks } from '@/lib/market-links';
-import { searchVendors, type VendorQuery } from '@/lib/server-api';
+import { getDestinations, searchVendors, type VendorQuery } from '@/lib/server-api';
 import { readTagParams, tagLabels } from '@/lib/vendor-format';
 import { vendorShowcaseItem } from '@/lib/vendor-items';
 import { CATEGORY_PRESENTATION, exploreEntries } from '@/lib/vendors';
@@ -32,26 +35,39 @@ function readFilters(category: VendorCategory, params: Params): { values: Vendor
 /**
  * One vendor category: hero, filters, results, the 3D carousel, the category showcase and every
  * vendor. Shared by the public marketplace and browsing inside an event (`base`), where the category
- * rail is left out (the browse bar already leads back to all categories).
+ * rail is left out (the browse bar already leads back to all categories). With a destination the whole
+ * page is about it; without one it shows every vendor.
  */
 export async function VendorCategoryView({ category, params, base = '' }: { category: VendorCategory; params: SearchParams; base?: string }) {
   const links = marketLinks(base);
   const info = VENDOR_CATEGORY_INFO[category];
   const look = CATEGORY_PRESENTATION[category];
   const { values, query, invalid } = readFilters(category, params);
-  const searching = !!(values.location || values.date || values.guests || values.tags?.length || (query.sort && query.sort !== 'recommended'));
+  const destinations = await getDestinations();
+  const destination = readDestination(params, destinations);
+  const place = destinationLabel(destination);
+  const searching = !!(place || values.location || values.date || values.guests || values.tags?.length || (query.sort && query.sort !== 'recommended'));
 
   const [all, results] = await Promise.all([
-    searchVendors({ category, limit: '50' }),
-    searching ? searchVendors({ ...query, limit: '50' }) : Promise.resolve(null),
+    searchVendors({ category, ...destination, limit: '50' }),
+    searching ? searchVendors({ ...query, ...destination, limit: '50' }) : Promise.resolve(null),
   ]);
-  const slides = all.data
+  // An empty destination still opens with the category's own photos.
+  const pictured = place && all.data.length === 0 ? (await searchVendors({ category, limit: '12' })).data : all.data;
+  const keep: [string, string][] = [
+    ...(['location', 'date', 'guests', 'sort'] as const).flatMap((k): [string, string][] => (values[k] ? [[k, values[k]]] : [])),
+    ...(values.tags ?? []).map((t): [string, string] => ['tag', t]),
+  ];
+  const slides = pictured
     .flatMap((v) => [v.coverImage, ...v.highlights.map((h) => h.image)])
     .filter((img): img is NonNullable<typeof img> => !!img)
     .filter((img, i, list) => list.findIndex((x) => x.url === img.url) === i)
     .slice(0, 5)
     .map((img) => ({ src: img.url }));
   const featured = all.data.filter((v) => v.featured);
+  // Prices of several countries are not converted, so the order is only meaningful within one currency.
+  const currencies = values.sort === 'price' && results ? [...new Set(results.data.map((v) => v.currency))] : [];
+  const flights = links.inWorkspace && category === 'TRANSPORTATION' ? await FlightsEntry({ base }) : null;
   const chosen = tagLabels(values.tags ?? [], category);
 
   return (
@@ -75,7 +91,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
           <ul className="container">
             {exploreEntries().map((e) => (
               <li key={e.key}>
-                <Link href={e.href} className="chip" aria-current={e.key === category ? 'page' : undefined}>{e.label}</Link>
+                <Link href={withDestination(e.href, destination)} className="chip" aria-current={e.key === category ? 'page' : undefined}>{e.label}</Link>
               </li>
             ))}
           </ul>
@@ -84,8 +100,10 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
 
       <section className="container section vendor-search" aria-labelledby="filters-heading">
         <h2 id="filters-heading" className="visually-hidden">Filter {info.label.toLowerCase()}</h2>
-        <VendorFilters category={category} values={values} base={base} />
+        <DestinationFilter key={place} destinations={destinations} value={destination} action={links.category(category)} keep={keep} />
+        <VendorFilters category={category} values={{ ...values, ...destination }} base={base} />
         {invalid && <p role="alert" className="notice notice--error">Some filters were not valid and were ignored.</p>}
+        {flights}
       </section>
 
       {results && (
@@ -95,19 +113,21 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
             <h2 id="results-heading" className="section__title">
               {results.data.length} {results.data.length === 1 ? 'vendor' : 'vendors'}
               {values.location ? ` serving “${values.location}”` : ''}
+              {place ? ` in ${place}` : ''}
             </h2>
-            {(chosen.length > 0 || values.date || values.guests) && (
+            {(chosen.length > 0 || values.date || values.guests || currencies.length > 1) && (
               <p className="field-hint">
                 {[
                   chosen.length ? `Matching: ${chosen.join(', ')}` : '',
                   values.guests && info.capacityLabel ? `${info.capacityLabel}: ${values.guests}` : '',
                   values.date ? `Free on ${values.date}` : '',
+                  currencies.length > 1 ? `Lowest price first within each currency: ${currencies.join(', ')}` : '',
                 ].filter(Boolean).join(' · ')}
               </p>
             )}
           </header>
           {results.data.length === 0 ? (
-            <p className="empty">No vendors match these filters yet. <Link href={links.category(category)}>Clear filters</Link></p>
+            <p className="empty">{place ? `No vendors in ${place} match yet.` : 'No vendors match these filters yet.'} <Link href={links.category(category)}>Clear filters</Link></p>
           ) : (
             <div className="venue-grid stagger">{results.data.map((v, i) => <VendorCard key={v.id} vendor={v} priority={i < 3} base={base} />)}</div>
           )}
@@ -138,7 +158,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
         </Reveal>
       )}
 
-      {all.data.length === 0 && (
+      {!place && all.data.length === 0 && (
         <p className="container empty">No {info.label.toLowerCase()} vendors are listed yet.</p>
       )}
     </>

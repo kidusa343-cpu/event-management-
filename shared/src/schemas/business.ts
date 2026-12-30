@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LISTING_CURRENCIES } from '../catalog/listing-forms.js';
+import { COUNTRY_NAMES, LISTING_CURRENCIES } from '../catalog/places.js';
 import { orgRoleSchema } from './organization.js';
 import { bookingPeriodSchema, venuePeriodWindowsSchema } from './booking-periods.js';
 import { isoDateTimeSchema, uuidSchema } from './common.js';
@@ -53,6 +53,8 @@ const timezone = z.string().max(64).refine((tz) => {
     return false;
   }
 }, 'Choose a time zone from the list.');
+/** Customers choose where they are going from the same list. */
+const country = z.enum(COUNTRY_NAMES, 'Choose the country from the list.');
 const currency = z.enum(LISTING_CURRENCIES, 'Choose a currency from the list.');
 const daysOfWeek = z.array(z.number().int().min(0).max(6)).max(7).refine((v) => new Set(v).size === v.length, 'Each day can only be chosen once.');
 
@@ -135,7 +137,7 @@ export const createListingSchema = z
     category: planCategorySchema,
     name: line(160).min(2, 'Give your listing a name.'),
     city: required(100, 'Enter the city.'),
-    country: required(100, 'Choose the country.'),
+    country,
     timezone,
     currency,
   })
@@ -150,7 +152,7 @@ const listingFields = {
   description: line(5000),
   city: required(100, 'Enter the city.'),
   region: line(100),
-  country: required(100, 'Choose the country.'),
+  country,
   timezone,
   currency,
   cancellationPolicy: line(1000),

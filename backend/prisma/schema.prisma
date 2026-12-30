@@ -88,6 +88,7 @@ model User {
   notifications        Notification[]
   notificationPrefs    NotificationPreference[]
   vendorBookings       VendorBooking[]          @relation("VendorBookings")
+  flightBookings       FlightBooking[]          @relation("FlightBookings")
 
   @@map("users")
 }
@@ -873,6 +874,45 @@ model VendorBooking {
   @@map("vendor_bookings")
 }
 
+/// A flight booked for an event, confirmed at once. Bookings of the sample provider say so (is_sample) and
+/// carry a TEST- reference; the database refuses any other combination.
+model FlightBooking {
+  id              String        @id @default(uuid()) @db.Uuid
+  customerId      String        @map("customer_id") @db.Uuid
+  workspaceId     String?       @map("workspace_id") @db.Uuid
+  status          BookingStatus @default(CONFIRMED)
+  /// Which connection made it, e.g. "sample".
+  provider        String        @db.VarChar(40)
+  isSample        Boolean       @map("is_sample")
+  /// The airline's booking reference.
+  reference       String        @db.VarChar(40)
+  offerId         String        @map("offer_id") @db.VarChar(600)
+  departOn        DateTime      @map("depart_on") @db.Date
+  returnOn        DateTime?     @map("return_on") @db.Date
+  departsAt       DateTime      @map("departs_at") @db.Timestamptz(3)
+  passengers      Int
+  /// { airline, cabin, outbound, inbound } as booked.
+  itinerary       Json
+  currency        String        @db.Char(3)
+  fareMinor       Int           @map("fare_minor")
+  discountPercent Int           @map("discount_percent")
+  discountMinor   Int           @map("discount_minor")
+  taxesMinor      Int           @map("taxes_minor")
+  totalMinor      Int           @map("total_minor")
+  idempotencyKey  String        @map("idempotency_key") @db.VarChar(128)
+  requestHash     String        @map("request_hash") @db.Char(64)
+  confirmedAt     DateTime      @default(now()) @map("confirmed_at") @db.Timestamptz(3)
+  cancelledAt     DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+
+  customer  User       @relation("FlightBookings", fields: [customerId], references: [id], onDelete: Cascade)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  planItems PlanItem[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([workspaceId])
+  @@map("flight_bookings")
+}
+
 /// One occupied (option, date, period) slot. The unique index makes a double booking impossible:
 /// whole-day periods occupy every period of their category, so they conflict with any part taken.
 model VendorBookingSlot {
@@ -950,6 +990,7 @@ enum PlanItemSource {
   VENUE
   VENDOR_OPTION
   CUSTOM
+  FLIGHT
 }
 
 enum PriceStatus {
@@ -1110,6 +1151,7 @@ model Workspace {
   activity       WorkspaceActivity[]
   notifications  Notification[]
   vendorBookings VendorBooking[]
+  flightBookings FlightBooking[]
 
   @@index([ownerId, status])
   @@map("workspaces")
@@ -1173,7 +1215,7 @@ model PlanItem {
   /// Stable listing keys: they survive listing edits that re-create option rows.
   listingSlug     String?        @map("listing_slug") @db.VarChar(160)
   optionSlug      String?        @map("option_slug") @db.VarChar(80)
-  /// Vendor: { packageName, quantities, extras: [{ name, quantity }] }; venue: { schedule }.
+  /// Vendor: { packageName, quantities, extras: [{ name, quantity }] }; venue: { schedule }; flight: { offer }.
   configuration   Json           @default("{}")
   priceStatus     PriceStatus    @map("price_status")
   priceCurrency   String?        @map("price_currency") @db.Char(3)
@@ -1187,6 +1229,7 @@ model PlanItem {
   notes           String?
   bookingId       String?        @map("booking_id") @db.Uuid
   vendorBookingId String?        @map("vendor_booking_id") @db.Uuid
+  flightBookingId String?        @map("flight_booking_id") @db.Uuid
   /// Listing facts kept with the item: package inclusions, vehicle details, venue capacity…
   details         String[]       @default([])
   /// Where the supplier is (venue address/city, vendor city).
@@ -1203,6 +1246,7 @@ model PlanItem {
   vendor        Vendor?           @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   booking       Booking?          @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   vendorBooking VendorBooking?    @relation(fields: [vendorBookingId], references: [id], onDelete: SetNull)
+  flightBooking FlightBooking?    @relation(fields: [flightBookingId], references: [id], onDelete: SetNull)
   addedBy       User?             @relation("PlanItemAdder", fields: [addedById], references: [id], onDelete: SetNull)
   schedule      ScheduleEntry[]
   records       WorkspaceRecord[]
@@ -1211,6 +1255,7 @@ model PlanItem {
   @@index([vendorId])
   @@index([venueId])
   @@index([vendorBookingId])
+  @@index([flightBookingId])
   @@map("workspace_items")
 }
 

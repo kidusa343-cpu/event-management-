@@ -19,6 +19,9 @@ export interface PlannedListing {
   bookingLabel: string | null;
   /** Vendor options: the package chosen, to tell "this package" from another one. */
   packageId: string | null;
+  /** Flights: the airline's offer it was saved from, and whether it is a sample. */
+  offerId?: string;
+  sample?: boolean;
 }
 
 /** What the marketplace needs to know about the event being planned. */
@@ -83,6 +86,7 @@ export function plannedListings(items: readonly PlanItem[]): PlannedListing[] {
       booked: i.booking?.status === 'CONFIRMED',
       bookingLabel: i.booking?.status === 'CONFIRMED' ? i.booking.label : null,
       packageId: i.vendor?.packageId ?? null,
+      ...i.flight,
     }));
 }
 

@@ -140,7 +140,7 @@ export function canGrantRole(inviter: WorkspaceRole, granted: InvitableRole): bo
 export const PLAN_ITEM_STATUSES = ['SAVED', 'SELECTED'] as const;
 export type PlanItemStatus = (typeof PLAN_ITEM_STATUSES)[number];
 
-export const PLAN_ITEM_SOURCES = ['VENUE', 'VENDOR_OPTION', 'CUSTOM'] as const;
+export const PLAN_ITEM_SOURCES = ['VENUE', 'VENDOR_OPTION', 'FLIGHT', 'CUSTOM'] as const;
 export type PlanItemSource = (typeof PLAN_ITEM_SOURCES)[number];
 
 /**

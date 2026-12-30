@@ -56,6 +56,17 @@ const envSchema = z.object({
    * the operator makes reset links by hand (scripts/reset-link.ts). log: for working on email; mails go to the log.
    */
   EMAIL_DELIVERY: z.enum(['off', 'log']).default('off'),
+  /**
+   * mock: made-up flights, labelled as samples, for development and testing. off: the platform says that flights
+   * are not available yet. Connecting Ethiopian Airlines adds a value here (ethiopian-airlines.md).
+   */
+  FLIGHT_PROVIDER: z.enum(['off', 'mock']).optional(),
+  /** The partner discount on the fare, before taxes. 10 with sample flights unless set. */
+  FLIGHT_DISCOUNT_PERCENT: z
+    .string()
+    .regex(/^(\d|[1-4]\d|50)?$/, 'must be a whole number from 0 to 50')
+    .transform((v) => (v === '' ? undefined : Number(v)))
+    .optional(),
   REQUEST_BODY_LIMIT: z
     .string()
     .regex(/^\d{1,4}(kb|mb)$/, 'must look like 100kb or 1mb')
@@ -83,6 +94,7 @@ export interface AppConfig {
   /** null: no web server is trusted to name its visitors. */
   readonly webApiKey: string | null;
   readonly emailDelivery: 'off' | 'log';
+  readonly flights: { readonly provider: 'off' | 'mock'; readonly discountPercent: number };
   readonly bodyLimit: string;
   readonly logLevel: string;
 }
@@ -121,8 +133,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (e.EMAIL_DELIVERY === 'log') {
       problems.push('EMAIL_DELIVERY: must be off in production (mails written to a log reach nobody, and customers would wait for them)');
     }
+    if (e.FLIGHT_PROVIDER === 'mock') {
+      problems.push('FLIGHT_PROVIDER: cannot be mock in production (customers would be offered flights that do not exist)');
+    }
     if (problems.length > 0) throw new EnvValidationError(problems);
   }
+
+  const flightProvider = e.FLIGHT_PROVIDER ?? (isProduction ? 'off' : 'mock');
 
   return Object.freeze({
     nodeEnv: e.NODE_ENV,
@@ -149,6 +166,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }),
     webApiKey: e.WEB_API_KEY || null,
     emailDelivery: e.EMAIL_DELIVERY,
+    flights: Object.freeze({ provider: flightProvider, discountPercent: flightProvider === 'off' ? 0 : (e.FLIGHT_DISCOUNT_PERCENT ?? 10) }),
     bodyLimit: e.REQUEST_BODY_LIMIT,
     logLevel: e.LOG_LEVEL,
   });
