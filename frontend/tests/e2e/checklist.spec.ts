@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { RECOMMENDATIONS, WORKSPACE_EVENT_TYPES, WORKSPACE_EVENT_TYPE_LABELS } from '@event-platform/shared';
 import { test } from './test';
 import { firstOpenDay, pickDay } from './calendar';
+import { watchProblems } from './problems';
 import { callApi, fillSignIn, newMember } from './vendor';
 
 /**
@@ -47,9 +48,7 @@ test.describe('CHK-E2E the event checklist', () => {
   test('CHK-E2E-01 a wedding: recommended, kept, removed, added, ticked by hand, chosen and booked', async ({ browser }) => {
     const { page, context } = await customer(browser, 'Liya Planner');
     try {
-      const problems: string[] = [];
-      page.on('console', (m) => { if (m.type() === 'error') problems.push(`${page.url()}: ${m.text()}`); });
-      page.on('pageerror', (e) => problems.push(`${page.url()}: ${e.message}`));
+      const problems = watchProblems(page);
       const id = await create(page, 'Hana & Dawit', 'Wedding');
 
       // Created with one press: the list is there, and the overview says how far it is.
@@ -129,7 +128,7 @@ test.describe('CHK-E2E the event checklist', () => {
       await openChecklist(page);
       await expect(tick(page, 'Photography & video')).not.toBeChecked();
       await expect(row(page, 'Venue')).toContainText('In My Choices, not booked yet: Grand Aurelia Ballroom');
-      expect(problems).toEqual([]);
+      expect(await problems.found()).toEqual([]);
     } finally {
       await context.close();
     }
@@ -150,6 +149,7 @@ test.describe('CHK-E2E the event checklist', () => {
       await page.getByRole('button', { name: 'Remove Venue' }).click();
       await expect(tick(page, 'Venue')).toHaveCount(0);
       await saved(page);
+      await expect(page.getByText('Removed recommendations (1)')).toBeVisible(); // the page has fetched itself afresh
       for (const other of ['GRADUATION', 'WEDDING']) {
         await at(other);
         await expect(tick(page, 'Cake')).not.toBeChecked();

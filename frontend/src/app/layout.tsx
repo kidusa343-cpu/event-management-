@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import { Cormorant_Garamond, Inter } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -7,14 +6,11 @@ import { NavigationProgress } from '@/components/NavigationProgress';
 import { RefreshOnReturn } from '@/components/RefreshOnReturn';
 import { SiteChrome } from '@/components/SiteChrome';
 import { SiteHeader } from '@/components/SiteHeader';
+import { fontVariables } from '@/lib/fonts';
 import { getCurrentUser } from '@/lib/server-api';
 import { parseTheme, THEME_COOKIE } from '@/lib/theme';
 import './globals.css';
 import '@/styles/planning.css';
-
-// Self-hosted at build time by next/font (no runtime requests to third parties; CSP font-src 'self').
-const display = Cormorant_Garamond({ subsets: ['latin'], weight: ['400', '500', '600', '700'], style: ['normal', 'italic'], variable: '--font-display', display: 'swap' });
-const body = Inter({ subsets: ['latin'], variable: '--font-body', display: 'swap' });
 
 export const metadata: Metadata = {
   title: { default: 'Event Platform', template: '%s · Event Platform' },
@@ -30,7 +26,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
   const user = await getCurrentUser().catch(() => null);
   return (
-    <html lang="en" data-theme={theme} className={`${display.variable} ${body.variable}`}>
+    <html lang="en" data-theme={theme} className={fontVariables}>
       <body>
         <a href="#main" className="skip-link">Skip to content</a>
         <NavigationProgress />

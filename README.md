@@ -59,6 +59,8 @@ SEED_VENDOR_PASSWORD=<choose another one>
 * `WEB_API_KEY` (32–256 characters, the same value for the API and the web server). The API does not start without it. With it, each visitor has a request limit of their own instead of all of them sharing the web server's.
 * `WEB_TRUSTED_PROXIES`: how many proxies stand in front of the web server. With a wrong number, visitors share a limit or could choose their own address.
 
+A load balancer in front of the web server keeps connections open for later use. Let the web server hold them longer than the balancer does (often 60 s): `npm run start -w @event-platform/frontend -- --keepAliveTimeout 75000`. Otherwise a customer's request that arrives just as a connection is dropped is lost. Between the web server and the API this is already taken care of (`backend/src/http-server.ts`).
+
 ## 3. Database
 
 ```bash

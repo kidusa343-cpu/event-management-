@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { test } from './test';
 import { calendarDay, pickDay } from './calendar';
+import { watchProblems } from './problems';
 import { callApi, fillSignIn, message, newMember, newVendor, openSection, signInAsVendor, vendorDay, wasMailed } from './vendor';
 
 /**
@@ -506,11 +507,7 @@ test.describe('VW-E2E vendor website', () => {
   });
 
   test('VW-E2E-06 a strict content policy holds on every vendor page', async ({ page }) => {
-    const problems: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') problems.push(`${page.url()}: ${msg.text()}`);
-    });
-    page.on('pageerror', (error) => problems.push(`${page.url()}: ${error.message}`));
+    const problems = watchProblems(page);
     const check = async (path: string) => {
       const response = await page.goto(path);
       expect(response!.headers()['content-security-policy'], path).toContain("style-src-attr 'none'");
@@ -533,6 +530,6 @@ test.describe('VW-E2E vendor website', () => {
     const motors = await href(page.getByRole('link', { name: 'Edit Signature Motors' }));
     for (const section of ['details', 'photos', 'pricing', 'availability', 'terms']) await check(`${motors}?section=${section}`);
     await check(`${motors}/options/new`);
-    expect(problems).toEqual([]);
+    expect(await problems.found()).toEqual([]);
   });
 });

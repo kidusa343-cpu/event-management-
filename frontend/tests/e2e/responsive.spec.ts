@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './test';
 import { firstOpenDay, pickDay } from './calendar';
-import { signInAsVendor } from './vendor';
+import { callApi, signInAsVendor } from './vendor';
 
 /**
  * RESP-E2E: every page must fit every screen. Each page is loaded once and resized through the
@@ -31,6 +31,12 @@ async function layoutProblems(page: Page): Promise<string[]> {
       }
       return false;
     };
+    const cuttingBox = (el: Element) => {
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        if (/hidden|clip/.test(getComputedStyle(a).overflowX)) return a;
+      }
+      return null;
+    };
     // Neighbouring carousel slides intentionally peek in from the edges.
     const decorative = '[aria-hidden="true"], [inert], .carousel__slide:not([data-offset="0"]), next-route-announcer';
 
@@ -46,6 +52,14 @@ async function layoutProblems(page: Page): Promise<string[]> {
       const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim());
       if ((control || ownText) && (r.right > vw + 1 || r.left < -1) && !inScroller(el)) {
         problems.add(`cut off at the screen edge: ${name(el)} [${Math.round(r.left)}..${Math.round(r.right)}]`);
+      }
+      // Words reaching out of the rounded box they lie in (a card, a photo tile) are cut off there.
+      const box = ownText && !inScroller(el) ? cuttingBox(el) : null;
+      if (box) {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        const right = Math.max(...[...words.getClientRects()].map((w) => w.right));
+        if (right > box.getBoundingClientRect().right + 1) problems.add(`cut off by its box: ${name(el)} by ${Math.round(right - box.getBoundingClientRect().right)}px`);
       }
       if (ownText && /hidden|clip/.test(style.overflowX) && style.textOverflow !== 'ellipsis' && el.scrollWidth > el.clientWidth + 2) {
         problems.add(`clipped text: ${name(el)}`);
@@ -128,13 +142,21 @@ async function signIn(page: Page) {
 }
 
 test.describe('RESP-E2E layout fits every screen', () => {
-  test.setTimeout(180_000);
+  test.slow();
   // Reduced motion shows every scroll-reveal section at once, so none is skipped as "not visible yet".
   test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }));
 
   test('signed-out pages', async ({ page }) => {
     for (const path of ['/', '/venues', '/venues?location=vienna', '/venues?location=nowhere-at-all', '/venues/grand-aurelia-ballroom',
       '/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/no-such-page', '/vendor', '/vendor/login', '/vendor/register']) {
+      await page.goto(path);
+      await checkAllWidths(page, path);
+    }
+  });
+
+  test('Explore, the categories, vendors and their options', async ({ page }) => {
+    for (const path of ['/explore', '/explore/food-catering', '/explore/transportation', '/explore/accommodation', '/explore/no-such-category',
+      '/vendors/saba-table-catering', '/vendors/meridian-chauffeurs', '/vendors/meridian-chauffeurs/rolls-royce-wraith', '/vendors/pulse-dj-collective']) {
       await page.goto(path);
       await checkAllWidths(page, path);
     }
@@ -177,6 +199,29 @@ test.describe('RESP-E2E layout fits every screen', () => {
     await panel.locator('.period-card:not([disabled])').first().click();
     await expect(page.getByLabel('Your booking')).toBeVisible();
     await checkAllWidths(page, 'venue with quote');
+  });
+
+  test('an event with choices in it: My Planning and every page of the event', async ({ page }) => {
+    await signIn(page);
+    const post = async (path: string, body: unknown) => {
+      const answer = await callApi(page, 'POST', path, body);
+      expect(answer.status, `${path} ${JSON.stringify(answer.body)}`).toBe(201);
+      return (answer.body as { data: { id: string } }).data;
+    };
+    type Vendor = { slug: string; services: { slug: string; packages: { id: string }[] }[] };
+    const { id } = await post('/workspaces', { name: 'Hanna and Dawit’s wedding celebration', eventType: 'WEDDING' });
+    for (const [slug, status] of [['saba-table-catering', 'SELECTED'], ['saba-table-catering', 'SAVED'], ['meridian-chauffeurs', 'SELECTED']] as const) {
+      const vendor = ((await callApi(page, 'GET', `/vendors/${slug}`)).body as { data: Vendor }).data;
+      const option = vendor.services[0]!;
+      const choice = option.packages[status === 'SAVED' ? option.packages.length - 1 : 0]!;
+      await post(`/workspaces/${id}/items`, { source: 'VENDOR_OPTION', vendorSlug: slug, optionSlug: option.slug, packageId: choice.id, status });
+    }
+    await post(`/workspaces/${id}/items`, { source: 'CUSTOM', category: 'DECORATION_SETUP', title: 'Flowers from the family garden', amountMinor: 1_250_000, status: 'SELECTED' });
+    await checkPages(page, [
+      `/planning/${id}`,
+      '/my-events',
+      ...['overview', 'tasks', 'guests', 'budget', 'schedule', 'ideas', 'people', 'records', 'explore', 'explore/food-catering', 'explore/vendor/saba-table-catering'].map((section) => `/my-events/${id}/${section}`),
+    ]);
   });
 
   /** Opens each page once and checks it at every width; a function finds the address on the page that is open. */

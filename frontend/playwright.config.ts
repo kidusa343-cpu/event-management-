@@ -38,7 +38,8 @@ const ENGINES = { chromium: devices['Desktop Chrome'], firefox: devices['Desktop
 const projects = (process.env['E2E_BROWSERS'] || 'chromium').split(',').map((name) => {
   const use = ENGINES[name as keyof typeof ENGINES];
   if (!use) throw new Error(`E2E_BROWSERS: "${name}" is not one of ${Object.keys(ENGINES).join(', ')}`);
-  return { name, use };
+  // Safari's engine draws everything on the processor here, the 3D carousel included, and so takes longer.
+  return { name, use, ...(name === 'webkit' ? { timeout: 120_000 } : {}) };
 });
 
 export default defineConfig({

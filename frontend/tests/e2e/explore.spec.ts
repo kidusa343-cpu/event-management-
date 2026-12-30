@@ -254,7 +254,7 @@ test.describe('EXP-E2E vendor marketplace', () => {
   test('no CSP violations or inline style attributes on vendor pages', async ({ page }) => {
     const violations: string[] = [];
     page.on('console', (msg) => {
-      if (msg.type() === 'error' && /Content Security Policy|Refused to apply/i.test(msg.text())) violations.push(`${page.url()}: ${msg.text()}`);
+      if (msg.type() === 'error' && /Content[- ]Security[- ]Policy|Refused to apply/i.test(msg.text())) violations.push(`${page.url()}: ${msg.text()}`);
     });
     for (const path of ['/explore', '/explore/food-catering?tag=cuisine:ethiopian', '/vendors/saba-table-catering', '/vendors/meridian-chauffeurs', '/vendors/meridian-chauffeurs/rolls-royce-wraith', '/vendors/pulse-dj-collective']) {
       const response = await page.goto(path);

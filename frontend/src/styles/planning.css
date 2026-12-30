@@ -127,6 +127,13 @@
   padding-top: 4.5rem;
 }
 
+/* On a narrow phone a vendor's introduction fills its photo: it begins below the floating bar, not under it. */
+@media (max-width: 640px) {
+  .browse-body .vendor-hero__content {
+    padding-top: 3.6rem;
+  }
+}
+
 @media (max-width: 640px) {
   .browse-bar__event {
     display: none;
@@ -352,6 +359,17 @@
   border-radius: var(--radius);
   background: var(--surface-2);
   color: var(--ink);
+}
+
+/* The narrowest phones: the calendar's days stay large enough to touch. */
+@media (max-width: 359px) {
+  .estimate .booking-card {
+    padding: 0.6rem;
+  }
+
+  .estimate .avail-cal {
+    padding-inline: 0.5rem;
+  }
 }
 
 .booking-card__label {
@@ -621,6 +639,13 @@
   }
 }
 
+/* On a narrow phone the longest names ("Accommodation") still fit their tile. */
+@media (max-width: 389px) {
+  .ws-catgrid__item:not(:first-child) .ws-catgrid__name {
+    font-size: clamp(0.85rem, 4.4vw, 1.15rem);
+  }
+}
+
 /* ── My Planning: photo cards ───────────────────────────────────────────────────────────────── */
 
 .ws-section-title__count {
@@ -668,8 +693,9 @@
   top: calc(var(--header-h) + 4.5rem);
 }
 
+/* minmax(0, …): never wider than the card. Safari would otherwise widen photo and text past it. */
 .ws-items--cards .ws-item {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   transition: transform 0.25s var(--ease-out), box-shadow 0.25s ease;
 }
 
@@ -680,6 +706,7 @@
 
 .ws-items--cards .ws-item__media {
   position: relative;
+  min-height: 0; /* the photo lies above the text here: its height comes from its width */
   aspect-ratio: 16 / 10;
 }
 

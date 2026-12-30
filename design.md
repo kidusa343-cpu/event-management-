@@ -105,6 +105,8 @@ A **saved venue**, a **booking request**, and a **confirmed booking** are separa
     ├── src/components/       # Client components (forms, status widgets)
     ├── src/lib/              # API client (contract-validated), cookie utils
     ├── src/proxy.ts          # Per-request CSP nonce
+    ├── src/instrumentation-client.ts # Runs first in the browser: page-change signal; forms never try generated code (CSP)
+    ├── src/app/global-error.tsx # The site's own page for when not even the frame could be loaded
     └── tests/{unit,e2e}
 ```
 

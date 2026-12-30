@@ -72,15 +72,32 @@ class Audit {
   private readonly loading = new Set<unknown>();
   /** What came up after a press: the presses that lead there, itself last. */
   private revealed: Control[][] = [];
+  /** A booking the API refused because nobody is signed in; the page has to ask for that (see `asksToSignIn`). */
+  private refused: string | null = null;
 
   constructor(private readonly page: Page, private readonly origin: string) {
     page.on('request', (r) => this.loading.add(r));
     page.on('requestfinished', (r) => this.loading.delete(r));
     page.on('requestfailed', (r) => this.loading.delete(r));
     page.on('dialog', (d) => void d.accept()); // "leave without saving?" on the way to the next page
-    page.on('console', (m) => { if (m.type() === 'error') this.problems.push(`${this.where}: console: ${m.text()}`); });
+    // The browser logs every refused answer as well; those are judged below, by what was asked.
+    page.on('console', (m) => { if (m.type() === 'error' && !/responded with a status of 401\b/.test(m.text())) this.problems.push(`${this.where}: console: ${m.text()}`); });
     page.on('pageerror', (e) => this.problems.push(`${this.where}: script: ${e.message}`));
-    page.on('response', (r) => { if (r.status() >= 400) this.problems.push(`${this.where}: ${r.status()} ${r.request().method()} ${r.url().replace(this.origin, '')}`); });
+    page.on('response', (r) => {
+      if (r.status() < 400) return;
+      const what = `${this.where}: ${r.status()} ${r.request().method()} ${r.url().replace(this.origin, '')}`;
+      if (r.status() === 401 && r.request().method() === 'POST' && /\/api\/v1\/bookings\/vendor$/.test(r.url())) this.refused = what;
+      else this.problems.push(what);
+    });
+  }
+
+  /** Visitors may look at everything and choose their dates. Booking is refused, and the page says so with a way to sign in and come back. */
+  private async asksToSignIn() {
+    if (!this.refused) return;
+    const back = `/login?next=${encodeURIComponent(new URL(this.page.url()).pathname)}`;
+    const link = this.page.getByRole('main').getByRole('alert').filter({ hasText: 'Sign in to book' }).locator(`a[href="${back}"]`);
+    if (!(await link.isVisible())) this.problems.push(`${this.refused}, without asking to sign in`);
+    this.refused = null;
   }
 
   /**
@@ -176,6 +193,7 @@ class Audit {
     page.off('filechooser', note);
     page.context().off('page', note);
     await this.settle();
+    await this.asksToSignIn();
     if (page.url() === before.url) {
       for (const shown of await controls(page)) {
         if (!this.done.has(shown.sort) && (await this.check(`${path} › ${c.name}`, shown))) this.revealed.push([...way, c, shown]);
@@ -226,6 +244,13 @@ class Audit {
   }
 }
 
+/** A car that can be booked now: the vendor audit before this one presses "Hide" as well. */
+async function carOnOffer(page: Page): Promise<string> {
+  const res = await page.request.get('/api/v1/vendors/signature-motors');
+  expect(res.status()).toBe(200);
+  return ((await res.json()) as { data: { services: { slug: string }[] } }).data.services[0]!.slug;
+}
+
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
 
 for (const [device, options] of [['desktop', {}], ['phone', PHONE]] as const) {
@@ -255,7 +280,8 @@ for (const [device, options] of [['desktop', {}], ['phone', PHONE]] as const) {
 
     test(`CTRL-E2E-02 the customer’s marketplace (${device})`, async ({ page, baseURL }) => {
       const audit = new Audit(page, baseURL!);
-      for (const path of ['/', '/explore', '/explore/transportation', '/explore/food-catering?guests=50', '/vendors/signature-motors', '/vendors/signature-motors/bmw-m5', '/venues', '/venues/blue-hour-pavilion', '/login', '/register', '/forgot-password']) await audit.run(path);
+      const car = await carOnOffer(page);
+      for (const path of ['/', '/explore', '/explore/transportation', '/explore/food-catering?guests=50', '/vendors/signature-motors', `/vendors/signature-motors/${car}`, '/venues', '/venues/blue-hour-pavilion', '/login', '/register', '/forgot-password']) await audit.run(path);
       audit.finish();
     });
 
@@ -268,8 +294,9 @@ for (const [device, options] of [['desktop', {}], ['phone', PHONE]] as const) {
         const made = await callApi(page, 'POST', '/workspaces', { name: 'Every control', eventType: 'WEDDING', startDate: '2027-09-10', currency: 'ETB' });
         expect(made.status, JSON.stringify(made.body)).toBe(201);
         const { id } = (made.body as { data: { id: string } }).data;
+        const car = await carOnOffer(page);
         const audit = new Audit(page, baseURL!);
-        for (const path of ['/my-events', '/my-events/new', '/account', '/notifications', `/my-events/${id}/explore`, `/my-events/${id}/explore/transportation`, `/my-events/${id}/explore/vendor/signature-motors/bmw-m5`, `/planning/${id}`, ...['overview', 'ideas', 'studio', 'tasks', 'schedule', 'guests', 'people', 'budget', 'records'].map((s) => `/my-events/${id}/${s}`)]) await audit.run(path);
+        for (const path of ['/my-events', '/my-events/new', '/account', '/notifications', `/my-events/${id}/explore`, `/my-events/${id}/explore/transportation`, `/my-events/${id}/explore/vendor/signature-motors/${car}`, `/planning/${id}`, ...['overview', 'ideas', 'studio', 'tasks', 'schedule', 'guests', 'people', 'budget', 'records'].map((s) => `/my-events/${id}/${s}`)]) await audit.run(path);
         audit.finish();
       } finally {
         await context.close();

@@ -76,7 +76,7 @@ Paths: `S` = `shared/tests/`, `BU` = `backend/tests/unit/`, `BI` = `backend/test
 |---|---|---|---|
 | PERF-01 | Liveness p95 < 20 ms @ 50 VUs | `BL/health.k6.js`, `BU/health-router.test.ts` | ✅ p95 13.81 ms, ready 16.54 ms, 0 errors (2026-12-29) — performance.md §10.3 |
 | PERF-02 | Login p95 < 400 ms @ 20 RPS, me p95 < 150 ms | `BL/auth.k6.js` (`-e RATE=20`) | ✅ login p95 164 ms at 20 sign-ins a second, me 3.9 ms, 0 dropped (2026-12-29) |
-| PERF-03 | Stress / spike / soak profiles | `BL/stress.k6.js` | ✅ stress (1.9 M req, 0 failed, no 5xx); ✅ spike (no 5xx except 503; 1 of 688,791 failed, cause undetermined); ⛔ soak not run |
+| PERF-03 | Stress / spike / soak profiles | `BL/stress.k6.js` | ✅ stress (1.9 M req, 0 failed, no 5xx); ✅ spike (no 5xx except 503; 1 of 688,791 failed, cause undetermined); ✅ soak 2026-12-29: 2 h, 213,295 requests, 0 failed, p95 26 ms, memory level (performance.md §10.3) |
 | PERF-04 | Session `last_used_at` throttled writes | `BI/session.test.ts` | ✅ |
 | PERF-05 | Pagination limit capped at 100 | `S/schemas.test.ts`, `BI/security.test.ts` | ✅ |
 | PERF-08 | Pages count their own rows only, whatever everybody else has: My Events, overview, suggestions, ideas, venue search and page, a business's listings | `BI/query-cost.test.ts` PERF-COUNT-01..03 | ✅ |
@@ -222,6 +222,8 @@ Supersedes the My Planning rows of §5c and §5d: the plan pages moved from `/my
 | §7 several events | The address carries the event; switcher; right event opened; selections never mixed | `FU/my-planning.test.tsx` MYP-01..05; `BI/workspaces.test.ts` WS-CRUD-14; `FE/workspace.spec.ts` WS-E2E-05 | ✅ |
 | preserved data | Venues, requests and bookings outside any event stay visible, apart and uncounted | `FU/my-planning.test.tsx` MYP-06..07; `FE/phase1.spec.ts` BKG-E2E | ✅ |
 | stay signed in | A failed or rate-limited request shows "Try again", never the sign-in page; no preloading inside events | `FU/require-user.test.tsx` SES-UI-01..04; `FU/market-link.test.tsx` SES-UI-05..06 | ✅ |
+| the connection breaks | A page whose loading is cut off, even before its frame arrives, ends on the site's own page in the customer's appearance; "Try again" recovers | `FU/global-error.test.tsx` SES-UI-07; `FE/foundation.spec.ts` SES-E2E-01 | ✅ Chromium, Firefox, WebKit |
+| Firefox and Safari | Forms never try to run generated code, which the content policy forbids and Firefox reports as an error | `FU/client-setup.test.ts` SEC-CSP-05; `FE/vendor.spec.ts` VW-E2E-06 | ✅ |
 
 ## 5f. Vendor website and dashboard (2026-12-27)
 
@@ -260,6 +262,7 @@ Numbers follow the brief "Vendor Platform — Final Integration, Verification & 
 | §5 availability | Bookings against closing a date, unpublishing or repricing at the same moment end in one order or the other; 20 customers for one car: one booking; a double press: one booking; the date filter leaves out what is booked | `BI/marketplace-sync.test.ts` SYNC-05a..e, 06, 07, 08, 08b; `backend/tests/load/vendor.k6.js` (40 at once) | ✅ |
 | §6 complete journey | Vendor signs up to customer books, both sides agree; a request declined with a reason | `FE/marketplace.spec.ts` MKT-E2E-01, 03; `FE/vendor.spec.ts` VW-E2E-02, 03 | ✅ |
 | §7 speed | Fewer and joined queries, two indexes, database connections that stay open, parallel page loading, no vendor loaded before it is opened, a line at the top while a page is on its way | `backend/tests/load/vendor.k6.js`; `FU/navigation.test.tsx` NAVP-01..04; `FU/business-server.test.tsx` VW-SSR-01..03; `FE/marketplace.spec.ts` MKT-E2E-04; `BI/database-pool.test.ts`; measurements in `performance.md` §10.2 | ✅ |
+| no lost saves | A call that reaches the API just as it drops an idle connection still arrives; server-rendered pages keep sharing connections | `BU/http-server.test.ts` NET-01 | ✅ |
 | §8 rate limiting | Each visitor has a limit of their own, also behind the web server; forged addresses and keys change nothing | `BI/rate-limit.test.ts` RATE-01..09; `BU/env.test.ts` RATE-10; `FU/visitor.test.ts` RATE-WEB-01..05; `FU/server-api.test.ts` RATE-WEB-06; crowd run in `performance.md` §10.2 | ✅ |
 | §9 every visible control | Buttons, choices, fields and links on vendor and customer pages, desktop and phone, without console errors or failed requests | `FE/visible-controls.spec.ts` CTRL-E2E-01..03; `FU/workspace-ui.test.tsx` WS-UI-12, 12b | ✅ |
 

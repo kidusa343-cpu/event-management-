@@ -100,12 +100,14 @@ test.describe('MKT-E2E venue discovery', () => {
         let before = read(), then = start, worstJump = 0, stalls = 0, unseenWraps = true;
         requestAnimationFrame(function tick() {
           const now = clock(), cardsNow = read(), dt = now - then;
+          // Safari tells the time in whole milliseconds, so there a step may have lasted up to one longer than it says.
+          const rounding = Math.abs(dt - Math.round(dt)) < 1e-6 ? 1 : 0;
           if (dt <= 0) stalls += 1;
           cardsNow.forEach((c, i) => {
             const b = before[i]!;
             const moved = Math.abs(c.x - b.x);
             if (c.x > b.x + 0.5) unseenWraps &&= Math.max(c.seen, b.seen) <= 0.02 + dt / 1_000; // wrapped round to the right: at most one frame's fade from invisible
-            else if (dt > 0) worstJump = Math.max(worstJump, moved / (dt / 1000)); // card widths per second
+            else if (dt > 0) worstJump = Math.max(worstJump, moved / ((dt + rounding) / 1000)); // card widths per second
           });
           before = cardsNow;
           then = now;
@@ -120,7 +122,7 @@ test.describe('MKT-E2E venue discovery', () => {
     });
   }
 
-  test('MKT-02a hover, press-and-hold and keyboard focus hold the carousel; it resumes by itself', async ({ page }) => {
+  test('MKT-02a hover, press-and-hold and keyboard focus hold the carousel; it resumes by itself', async ({ page, browserName }) => {
     await page.goto('/venues');
     const carousel = page.getByRole('region', { name: 'Featured venues' });
     const stage = page.getByTestId('carousel-stage');
@@ -149,12 +151,14 @@ test.describe('MKT-E2E venue discovery', () => {
     await expectMovingFrom(hovered);
 
     // Press and hold with a finger: still while held, moving after release, and no page change.
-    const touch = await page.context().newCDPSession(page);
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [centre] });
-    const pressed = await expectStill();
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expectMovingFrom(pressed);
-    await expect(page).toHaveURL(/\/venues$/);
+    if (browserName === 'chromium') { // only there can a test hold a finger down
+      const touch = await page.context().newCDPSession(page);
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [centre] });
+      const pressed = await expectStill();
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expectMovingFrom(pressed);
+      await expect(page).toHaveURL(/\/venues$/);
+    }
 
     await page.getByRole('link', { name: 'View Azure Cove Resort' }).focus();
     await page.keyboard.press('Tab');
@@ -175,7 +179,7 @@ test.describe('MKT-E2E venue discovery', () => {
     await expect(page).toHaveURL(/\/venues\/[a-z-]+$/);
   });
 
-  test('MKT-02a the cards can be dragged both ways by mouse and by touch, without opening a venue', async ({ page }) => {
+  test('MKT-02a the cards can be dragged both ways by mouse and by touch, without opening a venue', async ({ page, browserName }) => {
     await page.goto('/venues');
     const carousel = page.getByRole('region', { name: 'Featured venues' });
     const stage = page.getByTestId('carousel-stage');
@@ -193,14 +197,17 @@ test.describe('MKT-E2E venue discovery', () => {
     });
     const box = (await stage.boundingBox())!;
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    const touch = await page.context().newCDPSession(page);
-    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
-      touch.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x: at, y }] });
-    const pointers = {
-      mouse: { down: async () => { await page.mouse.move(x, y); await page.mouse.down(); }, to: (at: number) => page.mouse.move(at, y), up: () => page.mouse.up() },
-      touch: { down: () => finger('touchStart', x), to: (at: number) => finger('touchMove', at), up: () => finger('touchEnd') },
-    };
-    for (const pointer of Object.values(pointers)) {
+    const pointers = [
+      { down: async () => { await page.mouse.move(x, y); await page.mouse.down(); }, to: (at: number) => page.mouse.move(at, y), up: () => page.mouse.up() },
+    ];
+    if (browserName === 'chromium') { // only there can a test drag with a finger
+      const touch = await page.context().newCDPSession(page);
+      const finger = async (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) => {
+        await touch.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x: at, y }] });
+      };
+      pointers.push({ down: () => finger('touchStart', x), to: (at) => finger('touchMove', at), up: () => finger('touchEnd') });
+    }
+    for (const pointer of pointers) {
       for (const direction of [-1, 1]) { // left = forward, right = back
         await pointer.down();
         await expect(carousel).toHaveAttribute('data-playing', 'false');
@@ -210,7 +217,8 @@ test.describe('MKT-E2E venue discovery', () => {
         const centre = await centreOf(card);
         await pointer.to(x + direction * 10);
         for (let d = 20; d <= 210; d += 10) await pointer.to(x + direction * d);
-        expect(moved(before, await clock()) * -direction).toBeGreaterThan(0.3);
+        // Held still, the cards move only with the pointer; Safari may still be working through its last few steps.
+        await expect.poll(async () => moved(before, await clock()) * -direction).toBeGreaterThan(0.3);
         expect(Math.abs((await centreOf(card)) - centre - direction * 200)).toBeLessThan(30); // the card stays under the pointer
         await page.waitForTimeout(200);
         const letGo = await clock();
@@ -239,7 +247,8 @@ test.describe('MKT-E2E venue discovery', () => {
     }
   });
 
-  test('MKT-02a on a touch phone a swipe or long press stays on the page and a quick tap opens the venue', async ({ browser }) => {
+  test('MKT-02a on a touch phone a swipe or long press stays on the page and a quick tap opens the venue', async ({ browser, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Only Chromium lets a test move a finger over the screen');
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const page = await context.newPage();
     await page.goto('/venues');
@@ -286,7 +295,7 @@ test.describe('SEC-CSP-E2E strict CSP holds on every page', () => {
   test('no CSP violations (scripts, styles or style attributes) across the main pages', async ({ page }) => {
     const violations: string[] = [];
     page.on('console', (msg) => {
-      if (msg.type() === 'error' && /Content Security Policy|Refused to apply/i.test(msg.text())) violations.push(`${page.url()}: ${msg.text()}`);
+      if (msg.type() === 'error' && /Content[- ]Security[- ]Policy|Refused to apply/i.test(msg.text())) violations.push(`${page.url()}: ${msg.text()}`);
     });
     for (const path of ['/', '/venues', '/venues?location=vienna', '/venues/grand-aurelia-ballroom', '/login', '/register', '/forgot-password']) {
       const response = await page.goto(path);

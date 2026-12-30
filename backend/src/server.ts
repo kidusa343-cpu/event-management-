@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 
 // Load root .env for local development; real environment variables take precedence.
@@ -10,6 +9,7 @@ const { loadConfig, EnvValidationError } = await import('./config/env.js');
 const { createLogger } = await import('./lib/logger.js');
 const { createPrismaClient } = await import('./lib/prisma.js');
 const { createApp } = await import('./app.js');
+const { createHttpServer } = await import('./http-server.js');
 const { LogMailer } = await import('./modules/auth/mailer.js');
 
 let config;
@@ -29,10 +29,7 @@ const mailer = new LogMailer(logger, !config.isProduction);
 if (config.isProduction) logger.warn('LogMailer in use: configure a real email transport before launch');
 
 const app = createApp({ config, prisma, logger, mailer });
-const server = createServer(app);
-server.requestTimeout = 30_000;
-server.headersTimeout = 10_000;
-server.keepAliveTimeout = 5_000;
+const server = createHttpServer(app);
 
 server.listen(config.port, config.host, () => {
   logger.info({ host: config.host, port: config.port, env: config.nodeEnv }, 'API listening');

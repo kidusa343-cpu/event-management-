@@ -64,6 +64,7 @@
   margin-inline: auto;
   padding: clamp(1.5rem, 1rem + 2vw, 2.75rem) var(--gutter) clamp(4rem, 3rem + 3vw, 6rem);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(1.75rem, 1.2rem + 1.6vw, 2.75rem);
   align-content: start;
 }

@@ -4,6 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { LISTING_FORMS, PLAN_CATEGORY_LABELS, VENDOR_CATEGORIES, VENDOR_CATEGORY_INFO, type VendorCategory } from '@event-platform/shared';
 import { test } from './test';
 import { calendarDay, pickDay } from './calendar';
+import { watchProblems } from './problems';
 import { callApi, fillSignIn, message, newMember, newVendor, openSection, signInAsVendor, vendorDay } from './vendor';
 
 /**
@@ -29,14 +30,8 @@ async function comeBackTo(page: Page) {
 const mark = (page: Page) => page.evaluate(() => Object.assign(window, { stillHere: true }));
 const neverReloaded = (page: Page) => page.evaluate(() => 'stillHere' in window);
 
-/** Everything that would show in the browser as an error: scripts, the console and failed requests. */
-function watch(page: Page): string[] {
-  const problems: string[] = [];
-  page.on('console', (m) => { if (m.type() === 'error') problems.push(`console ${page.url()}: ${m.text()}`); });
-  page.on('pageerror', (e) => problems.push(`script ${page.url()}: ${e.message}`));
-  page.on('response', (r) => { if (r.status() >= 400) problems.push(`${r.status()} ${r.request().method()} ${r.url()}`); });
-  return problems;
-}
+/** Everything that would show in the browser as an error: scripts, the console and refused requests. */
+const watch = (page: Page) => watchProblems(page, { refusals: true });
 
 /** On an option's page: saves a new price. "Save changes" rests again once the price is stored. */
 async function setPrice(vendor: Page, amount: string) {
@@ -159,11 +154,11 @@ test.describe('MKT-E2E one platform for vendors and customers', () => {
       await vendor.getByRole('tab', { name: /^Packages & prices/ }).click();
       await part(vendor).getByRole('link', { name: 'Edit', exact: true }).click();
       await setPrice(vendor, '45000');
-      expect(problems.flat()).toEqual([]);
+      expect((await Promise.all(problems.map((p) => p.found()))).flat()).toEqual([]);
       await book.getByRole('button', { name: 'Book now' }).click();
       await expect(book.getByRole('alert')).toContainText('The price has changed');
       await expect(customer.getByTestId('estimate-total')).toHaveText(etb('45,000'));
-      problems[0]!.length = 0; // the refusal (409) is what was asked for
+      problems[0]!.forget(); // the refusal (409) is what was asked for
       for (const period of await book.getByRole('radio').all()) if (await period.isEnabled()) { await period.click(); break; }
       await expect(book.getByTestId('vendor-booking-total')).toHaveText(etb('45,000'));
 
@@ -194,7 +189,7 @@ test.describe('MKT-E2E one platform for vendors and customers', () => {
       await expect(mine).toContainText(etb('45,000'));
       await openSection(vendor, 'Bookings');
       await expect(theirBooking).toContainText(etb('45,000'));
-      expect(problems.flat()).toEqual([]);
+      expect((await Promise.all(problems.map((p) => p.found()))).flat()).toEqual([]);
 
       // Taken down: gone from the open category page, and the page of someone who had it open cannot book it.
       await customer.goto('/explore/photography-media');
@@ -228,7 +223,7 @@ test.describe('MKT-E2E one platform for vendors and customers', () => {
   });
 
   test('MKT-E2E-02 every category: published is there at once, unpublished is gone at once', async ({ page: visitor, browser }) => {
-    test.setTimeout(420_000);
+    test.setTimeout(test.info().timeout + 240_000);
     const { page: vendor, context } = await newVendor(browser, 'Ten Categories');
     try {
       const orgId = await setUpBusiness(vendor, `Ten ${Date.now()}`);
@@ -264,7 +259,7 @@ test.describe('MKT-E2E one platform for vendors and customers', () => {
         await expect(card, `${category}: unpublished`).toHaveCount(0);
         expect(await neverReloaded(visitor), category).toBe(true);
       }
-      expect(problems).toEqual([]);
+      expect(await problems.found()).toEqual([]);
     } finally {
       await context.close();
     }

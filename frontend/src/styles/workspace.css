@@ -1742,15 +1742,16 @@ details.ws-more[open] > :not(summary) {
   }
 
   .ws-item {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .ws-item__media {
+    min-height: 0;
     aspect-ratio: 16 / 9;
   }
 
   .ws-entry {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .ws-calendar__day {
@@ -1762,7 +1763,7 @@ details.ws-more[open] > :not(summary) {
   }
 
   .ws-suggestion {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

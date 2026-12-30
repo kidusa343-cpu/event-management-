@@ -43,6 +43,7 @@ Rules:
 * **Write amplification:** session `last_used_at` updated at most every 5 minutes (implemented).
 * **Payload discipline:** explicit `select` of columns in Prisma queries; no `SELECT *` of wide rows into responses; compression is applied at the reverse proxy/CDN, not in Node.
 * **Timeouts:** HTTP server `requestTimeout` 30 s, `headersTimeout` 10 s, `keepAliveTimeout` 5 s; outbound HTTP (planned) 5 s connect / 10 s total with retries only for idempotent calls.
+* **Browser calls through the website (2026-12-29).** Next.js passes `/api` calls on through a pool of open connections that never lets go of one itself. The API hangs up after 5 idle seconds, so a save sent at that very moment was lost (`ECONNRESET`, seen once in a test run and then reproduced: 2–3 of 24 calls timed to that moment). `backend/src/http-server.ts` now announces those connections as too short-lived to use again, so each such call has its own: 0 of 24 lost, and the same speed (600 calls through the website: median 8.3–9.5 ms before, 8.6–10.5 ms after). Server-rendered pages keep sharing connections; `fetch` lets go in time by itself. Test NET-01.
 * **Graceful shutdown:** stop accepting, drain in-flight requests (10 s cap), close pool (implemented).
 
 ## 4. PostgreSQL
@@ -150,7 +151,7 @@ All runs took place on 2026-12-18 on the developer laptop: 4 CPUs, 7.8 GB RAM, 5
 | `stress.k6.js` | 2 m → 100, 3 m → 300, 1 m → 0 VUs | — | 1,908,056 requests, 0 failed, no 5xx, p95 53.84 ms, 5,281 req/s ✅ | no 500s |
 | `stress.k6.js` `SCENARIO=spike` | 10 → 300 VUs in 10 s | — | 688,791 requests, `no_5xx_except_503` 100 % ✅, p95 72.7 ms; 1 request counted as failed (cause not determined; it was not a 5xx other than 503) | graceful |
 | `workspace.k6.js` (2026-12-22) | 20 VUs, 60 s; each VU's own workspace (chosen Saba option, saved alternative, custom item) | — | 5,681 requests, **0 failed**, 1,395 iterations (83.9 req/s): budget p95 **193 ms ✅**, items (plan + price re-check) p95 **202 ms ✅**, overview p95 **317 ms ❌**, note save p95 **361 ms ❌**. Load average 3–4 with 558 MB RAM available | overview < 300, items < 300, budget < 200, note < 300 ms |
-| `stress.k6.js` `SCENARIO=soak` | 30 VUs, 2 h | — | ⛔ **not run** in this review | stable p95, no memory growth |
+| `stress.k6.js` `SCENARIO=soak` | 30 VUs, 2 h | — | not run in this review; passed on 2026-12-29 (§10.3) | stable p95, no memory growth |
 
 What changed:
 * **Health:** `/health` is mounted before the request logger. The response is written directly, with no ETag hashing. Concurrent readiness probes share one in-flight database ping (single-flight); nothing is cached after it settles.
@@ -268,7 +269,7 @@ Same laptop as §10.1: spinning disk, 128 MB `shared_buffers`, the load generato
 | `vendor.k6.js`, two runs | slowest of the reads; booking | – | **133 ms**; **312 and 170 ms** | 150–300; 500 ms |
 | `stress.k6.js`, six pages, up to 300 visitors without pauses | failures | – | **0 of 108,285**, no 5xx; 301 req/s is what one process gives, p95 1.2 s then | no 5xx |
 | `SCENARIO=spike` | failures | – | **0 of 52,701**, no 5xx; median 46 ms, p95 1.5 s | no 5xx |
-| `SCENARIO=soak`, 30 visitors, 2 h | failures, memory | never run | @@SOAK@@ | stable |
+| `SCENARIO=soak`, 30 visitors, 2 h | failures, memory | never run | **0 of 213,295 failed**, p95 26 ms (median 8 ms); memory 316 MB at the start, 265 to 274 MB over the last 90 minutes | stable |
 
 **Why it had been slow, and what changed:**
 * **Venue search had lost its text indexes.** The generated migration of 2026-12-21 dropped all four, because `schema.prisma` did not mention them. Every location search read all 100,000 venues, and at 40 a second they used up the database connections, which held up everything else. The search now reads a place index (§5), the name index is back and declared, and DB-IDX-01/02 watch over both.

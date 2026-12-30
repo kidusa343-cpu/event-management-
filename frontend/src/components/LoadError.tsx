@@ -3,15 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { startTransition } from 'react';
 
-/** Shown when a page could not be loaded (busy or unreachable server). Trying again asks the server afresh. */
-export function LoadError({ reset }: { reset: () => void }) {
-  const router = useRouter();
-  function retry() {
-    startTransition(() => {
-      router.refresh();
-      reset();
-    });
-  }
+/** What customers read when a page could not be loaded (busy or unreachable server). */
+export function LoadProblem({ retry }: { retry: () => void }) {
   return (
     <div className="container section section--narrow" role="alert">
       <p className="eyebrow">Just a moment</p>
@@ -20,4 +13,16 @@ export function LoadError({ reset }: { reset: () => void }) {
       <button type="button" className="button button--primary" onClick={retry}>Try again</button>
     </div>
   );
+}
+
+/** Shown inside the site's frame; trying again asks the server afresh. */
+export function LoadError({ reset }: { reset: () => void }) {
+  const router = useRouter();
+  function retry() {
+    startTransition(() => {
+      router.refresh();
+      reset();
+    });
+  }
+  return <LoadProblem retry={retry} />;
 }
