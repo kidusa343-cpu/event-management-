@@ -7,7 +7,7 @@ Customers plan an event in one place: they browse venues and vendors, choose, an
 * **Database:** PostgreSQL 16 with Prisma 7
 * **Shared:** contracts, Zod schemas and domain logic (time ranges, money, pricing, availability) in `shared/`
 
-Architecture: [`design.md`](design.md) · Security: [`security.md`](security.md) · Performance: [`performance.md`](performance.md) · Testing: [`tdd.md`](tdd.md) · Requirements ↔ tests: [`traceability-matrix.md`](traceability-matrix.md)
+Deployment: [`deployment.md`](deployment.md) · Architecture: [`design.md`](design.md) · Security: [`security.md`](security.md) · Performance: [`performance.md`](performance.md) · Testing: [`tdd.md`](tdd.md) · Requirements ↔ tests: [`traceability-matrix.md`](traceability-matrix.md)
 
 ## Status
 
@@ -54,12 +54,7 @@ SEED_VENDOR_PASSWORD=<choose another one>
 * The seed refuses to run with `NODE_ENV=production` and rejects placeholder-looking passwords.
 * The vendor account is optional: remove both `SEED_VENDOR_` lines to leave it out.
 
-**In production** two more values matter, both explained in `.env.example`:
-
-* `WEB_API_KEY` (32–256 characters, the same value for the API and the web server). The API does not start without it. With it, each visitor has a request limit of their own instead of all of them sharing the web server's.
-* `WEB_TRUSTED_PROXIES`: how many proxies stand in front of the web server. With a wrong number, visitors share a limit or could choose their own address.
-
-A load balancer in front of the web server keeps connections open for later use. Let the web server hold them longer than the balancer does (often 60 s): `npm run start -w @event-platform/frontend -- --keepAliveTimeout 75000`. Otherwise a customer's request that arrives just as a connection is dropped is lost. Between the web server and the API this is already taken care of (`backend/src/http-server.ts`).
+**Production** has settings, a template (`.env.production.example`) and steps of its own: [`deployment.md`](deployment.md).
 
 ## 3. Database
 
@@ -158,20 +153,21 @@ npm run load:env -w @event-platform/backend   # isolated *_load DB + load users 
 
 `npm run test:e2e` reads `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`; in CI they are generated per run. The vendor account's password is made up for every run. The e2e API copies outgoing mail to a temporary file (`E2E_MAIL_FILE`), so a test can open a confirmation link. It uses ports 3100 (web) and 4100 (API). Each test comes from an address of its own, as visitors do, so the API's limit of 300 requests per minute and visitor applies unchanged (`frontend/tests/e2e/test.ts`).
 
-### Verification results (2026-12-29, this machine, vendor platform and event checklist)
+### Verification results (2026-12-30, this machine, vendor platform and event checklist)
 
 | Check | Result |
 |---|---|
 | Lint | ✅ clean |
 | Typecheck | ✅ clean (all workspaces) |
-| Shared unit tests | ✅ 290 passed — coverage 99.44 % statements / 94.98 % branches / 99.24 % functions / 99.89 % lines |
-| Backend unit + integration | ✅ 438 passed, 0 failed, 109 pending (`it.todo` for later phases) — coverage 93.48 % / 84.74 % / 96.15 % / 96.88 % |
-| Frontend unit | ✅ 446 passed — coverage 91.11 % / 84.84 % / 87.5 % / 93.66 % |
-| Playwright e2e (Chromium) | @@E2E@@ |
-| Production builds | @@BUILD@@ |
-| Development database | ✅ migration `20261228120000_vendor_booking_indexes` applied (two indexes); a checksum of every table shows no data changed |
-| k6 load tests | ✅ every script, every target, 0 failed requests; the targets missed before (100,000 venues, 50 confirmations of one slot, event overview) are met. ⚠ Saving a note missed its 300 ms by 7 ms in the first run after a start (this disk needs 11–45 ms per safe write). @@SOAKR@@ See `performance.md` §10.3 |
+| Shared unit tests | ✅ 291 passed — coverage 99.44 % statements / 95.01 % branches / 99.24 % functions / 99.89 % lines |
+| Backend unit + integration | ✅ 451 passed, 0 failed; after that 6 unit tests were added (OPS-EXIT, RATE-11) and only the unit tests (93 passed) and `rate-limit.test.ts` (11 passed) run again; 109 pending (`it.todo` for later phases) — coverage (measured with 448) 93.63 % / 85.02 % / 96.16 % / 97.07 % |
+| Frontend unit | ✅ 454 passed — coverage 91.16 % / 84.97 % / 87.57 % / 93.68 % |
+| Playwright e2e (Chromium) | ✅ 66 of 66 have passed on 2026-12-30, run in parts, not in one go. The 60 journeys and four of the six audits that press every control ran on the final code; the two vendor audits ran just before the last style fix, which does not touch vendor pages. Reseed the e2e database after the audits: they hide and copy options. Firefox and Safari's engine: `tdd.md` §17 |
+| Production builds | ✅ shared, backend, frontend |
+| Development database | ✅ migration `20261228120000_vendor_booking_indexes`, `20261228230000_event_checklist`, `20261229100000_venue_place_index` `20261229101000_venue_name_search_index` and `20261230120000_venue_open_days` applied; a checksum of every table shows no data changed |
+| k6 load tests | ✅ every script, every target, 0 failed requests; the targets missed before (100,000 venues, 50 confirmations of one slot, event overview) are met. ⚠ Saving a note missed its 300 ms by 7 ms in the first run after a start (this disk needs 11–45 ms per safe write). The two-hour soak passed: 213,295 requests, 0 failed, memory steady. The event overview script, repeated three times on 2026-12-30 (about 12,800 requests, 0 failed), met every target in the second and third run; the first, right after a start, missed three (overview 375 of 300 ms, note 314 of 300, budget 219 of 200). See `performance.md` §10.3 |
 | Rate limit with a crowd | ✅ 40 visitors, 1,816 requests, none refused; a flooder at the same time was held to 300 per minute |
+| Deployment rehearsal | ✅ fresh copy, empty PostgreSQL 16 with TLS and two limited roles, HTTPS in front: `deployment.md` §10. Nothing is deployed |
 | `npm audit` | ✅ 0 vulnerabilities, development tools included; CI fails from `high` on |
 
 ## Repository layout

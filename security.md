@@ -124,7 +124,7 @@ Format per area: **Threats → Attack scenarios → Prevention → Implementatio
 * The API believes the address only with the right key (compared in constant time) and only if it is a valid IP address (`middleware/client-address.ts`). Otherwise it uses the address of the connection. A browser that reaches the API directly can therefore not choose its address, and neither header is ever sent back.
 * The web server reads the visitor from `X-Forwarded-For`, counting `WEB_TRUSTED_PROXIES` from the right. What a visitor writes into that header stands further left and is ignored. With `0` it passes no address on; calls without one share a larger budget of their own instead of counting against a visitor.
 * The same address is used in the audit log and for sign-in limits.
-* In production the API does not start without `WEB_API_KEY`, and logs a warning if calls arrive with the key but without an address (`WEB_TRUSTED_PROXIES` not set).
+* In production the API does not start without `WEB_API_KEY`, and logs a warning if calls arrive with the key but without an address (`WEB_TRUSTED_PROXIES` not set), or without the right key (`WEB_API_KEY` missing or different on the web server; RATE-11).
 
 **Tests:** SEC-API-01 oversize body → 413 ✅; SEC-API-02 malformed JSON → 400 ✅; SEC-API-03 rate limit → 429 ✅; SEC-API-04 limit >100 rejected ✅; SEC-API-05 unknown route → 404 envelope ✅; SEC-API-06 500 responses contain no stack/DB message ✅; RATE-01..10 (own budget per person and per address, forged headers and keys, ceiling, sign-in limit, photos, uploads, required key) ✅; RATE-WEB-01..06 (what the web server sends) ✅.
 
@@ -259,8 +259,8 @@ Evidence:
 
 | Control | Status |
 |---|---|
-| App DB role is non-superuser with only DML on app schema (migrations run with a separate role in production) | 🕓 (documented in README deployment notes) |
-| TLS to DB in production (`sslmode=require` / `verify-full`) | 🕓 deployment |
+| App DB role is non-superuser with only DML on app schema (migrations run with a separate role in production) | ✅ rehearsed 2026-12-30; SQL in `deployment.md` §3; to be done on the real database |
+| TLS to DB in production: `sslmode=verify-full` (`require` lets the migrations connect but not the API) | ✅ rehearsed 2026-12-30; to be set on the real server (`deployment.md` §4) |
 | Encryption at rest (managed volume/disk encryption); column encryption for future MFA secrets | 🕓 |
 | Statement timeout on pool connections (`DATABASE_STATEMENT_TIMEOUT_MS`) | ✅ |
 | Backups: daily full + WAL/PITR, encrypted, restore drill monthly | 🕓 ops |

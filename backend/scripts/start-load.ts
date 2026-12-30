@@ -100,14 +100,14 @@ if (venueTarget > 0) {
           deposit_basis_points, max_capacity, event_types, facilities, accessibility, parking_available, parking_spaces,
           parking_details, booking_conditions, cancellation_policy, slot_step_minutes, min_duration_minutes,
           max_duration_minutes, lead_time_minutes, horizon_days, buffer_before_minutes, buffer_after_minutes,
-          created_at, updated_at)
+          open_days, created_at, updated_at)
         SELECT m.new_id, v.organization_id, left(v.slug, 140) || '-load-' || m.n, v.name || ' ' || m.n, v.tagline,
           v.description, v.category, v.setting, v.status, true, false, v.address, v.city, v.region, v.country,
           v.timezone, v.currency, v.hourly_rate_minor + (m.n % 50) * 100, v.tax_basis_points, v.deposit_basis_points,
           v.max_capacity, v.event_types, v.facilities, v.accessibility, v.parking_available, v.parking_spaces,
           v.parking_details, v.booking_conditions, v.cancellation_policy, v.slot_step_minutes, v.min_duration_minutes,
           v.max_duration_minutes, v.lead_time_minutes, v.horizon_days, v.buffer_before_minutes, v.buffer_after_minutes,
-          now(), now()
+          v.open_days, now(), now()
         FROM venue_clone_map m JOIN venues v ON v.id = m.source_id`);
       for (const table of ['venue_images', 'venue_spaces', 'venue_pricing_rules', 'venue_fees', 'venue_opening_hours']) {
         const cols = await db.query<{ column_name: string }>(

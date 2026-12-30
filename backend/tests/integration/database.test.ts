@@ -88,6 +88,16 @@ describe('FND-DB-01 database-level integrity controls', () => {
     ]);
   });
 
+  it('DB-IDX-03 both search indexes hold every column the filters read, so a search never fetches the venues it leaves out', async () => {
+    const rows = await getTestPrisma().$queryRaw<{ name: string; def: string }[]>`
+      SELECT indexname AS name, indexdef AS def FROM pg_indexes WHERE indexname IN ('venues_listing_order_idx', 'venues_place_order_idx') ORDER BY 1`;
+    expect(rows).toHaveLength(2);
+    for (const { name, def } of rows) {
+      const included = (/INCLUDE \(([^)]+)\)/.exec(def)?.[1] ?? '').split(', ');
+      expect(included, name).toEqual(expect.arrayContaining(['category', 'max_capacity', 'event_types', 'open_days']));
+    }
+  });
+
   it('DB-IDX-02 the schema describes the database: the next generated migration would change nothing', () => {
     const root = fileURLToPath(new URL('../..', import.meta.url));
     const diff = spawnSync(

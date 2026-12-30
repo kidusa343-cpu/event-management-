@@ -1,5 +1,6 @@
+import pg from 'pg';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createOrganizationWithMember, createUser } from '../helpers/factories.js';
 import { controllableClock, createTestApp } from '../helpers/test-app.js';
 import { createVenue } from '../helpers/venue-factory.js';
@@ -139,6 +140,63 @@ describe('SRCH venue discovery', () => {
         expect(found, JSON.stringify(q)).toEqual(expected(q));
       }
     }
+  });
+
+  it('SRCH-12 a venue’s open weekdays follow its opening hours, whoever changes them and however', async () => {
+    const { prisma, org } = await setup();
+    const [hall, other] = [await createVenue(prisma, org.id, { name: 'Hall', openDays: [1, 6] }), await createVenue(prisma, org.id, { name: 'Other', openDays: [0] })];
+    const days = async (id: string) => {
+      const [row] = await prisma.$queryRaw<{ d: number }[]>`SELECT open_days::int AS d FROM venues WHERE id = ${id}::uuid`;
+      return [0, 1, 2, 3, 4, 5, 6].filter((d) => row!.d & (1 << d));
+    };
+    const hours = (venueId: string, dayOfWeek: number, openMinute = 480) => ({ venueId, dayOfWeek, openMinute, closeMinute: openMinute + 240 });
+    expect(await days(hall.id)).toEqual([1, 6]);
+    expect(await days(other.id)).toEqual([0]);
+
+    await prisma.venueOpeningHour.createMany({ data: [hours(hall.id, 3), hours(hall.id, 3, 960), hours(other.id, 5)] });
+    expect(await days(hall.id)).toEqual([1, 3, 6]);
+    expect(await days(other.id)).toEqual([0, 5]);
+
+    await prisma.venueOpeningHour.deleteMany({ where: { venueId: hall.id, dayOfWeek: 3, openMinute: 960 } });
+    expect(await days(hall.id)).toEqual([1, 3, 6]); // still open that morning
+    await prisma.venueOpeningHour.updateMany({ where: { venueId: hall.id, dayOfWeek: 3 }, data: { dayOfWeek: 4 } });
+    expect(await days(hall.id)).toEqual([1, 4, 6]);
+    await prisma.venueOpeningHour.updateMany({ where: { venueId: hall.id, dayOfWeek: 4 }, data: { venueId: other.id } });
+    expect(await days(hall.id)).toEqual([1, 6]);
+    expect(await days(other.id)).toEqual([0, 4, 5]);
+
+    // Two people saving hours of one venue at the same moment: neither's weekday is lost.
+    for (let round = 0; round < 5; round += 1) {
+      await prisma.venueOpeningHour.deleteMany({ where: { venueId: hall.id } });
+      expect(await days(hall.id)).toEqual([]);
+      await Promise.all([0, 2, 4, 6].map((d) => prisma.venueOpeningHour.create({ data: hours(hall.id, d) })));
+      expect(await days(hall.id)).toEqual([0, 2, 4, 6]);
+    }
+    await prisma.venue.delete({ where: { id: other.id } });
+    expect(await prisma.venueOpeningHour.count({ where: { venueId: other.id } })).toBe(0);
+  });
+
+  it('SRCH-13 a date is answered from the venue itself: no search looks through opening hours', async () => {
+    const { app, prisma, org } = await setup();
+    await createVenue(prisma, org.id, { name: 'Closed Hall', openDays: [1] });
+    await createVenue(prisma, org.id, { name: 'Open Hall' });
+    const sent: string[] = [];
+    const original = pg.Client.prototype.query as (...args: unknown[]) => unknown;
+    const spy = vi.spyOn(pg.Client.prototype, 'query').mockImplementation(function (this: pg.Client, ...args: unknown[]) {
+      const q = args[0] as string | { text: string };
+      sent.push(typeof q === 'string' ? q : q.text);
+      return original.apply(this, args);
+    } as never);
+    try {
+      for (const q of ['', 'location=ethiopia&', 'location=et&']) {
+        const res = await request(app).get(`/api/v1/venues?${q}date=2027-02-06`);
+        expect(res.body.data.map((v: { name: string }) => v.name), q).toEqual(['Open Hall']);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+    expect(sent.filter((s) => s.includes('max_capacity') || s.includes('FROM venues')).length).toBeGreaterThanOrEqual(3);
+    expect(sent.filter((s) => s.includes('venue_opening_hours'))).toEqual([]);
   });
 
   it('SRCH-06 treats SQL/wildcard characters in location as data', async () => {

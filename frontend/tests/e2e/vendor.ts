@@ -109,7 +109,7 @@ export async function callApi(page: Page, method: string, path: string, body?: u
   return page.evaluate(
     async ([m, p, b]) => {
       const csrf = document.cookie.split('; ').find((c) => c.startsWith('csrf_token='))?.split('=')[1] ?? '';
-      const res = await fetch(`/api/v1${p}`, m === 'GET' ? {} : { method: m!, headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrf }, body: b ?? '{}' });
+      const res = await fetch(`/api/v1${p}`, m === 'GET' ? {} : { method: m!, headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrf, 'Idempotency-Key': crypto.randomUUID() }, body: b ?? '{}' });
       const text = await res.text();
       return { status: res.status, body: text ? (JSON.parse(text) as unknown) : null };
     },

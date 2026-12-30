@@ -1,6 +1,7 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { test } from './test';
 import { calendarDay, firstOpenDay, pickDay } from './calendar';
+import { callApi, newMember } from './vendor';
 
 /**
  * My Event Workspace journeys against the real API and e2e database: the marketplace → workspace
@@ -24,6 +25,14 @@ async function signIn(page: Page, email: string, password: string, next?: string
 async function signInAsOwner(page: Page) {
   test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, 'SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD are not configured (.env)');
   await signIn(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+  await expect(page).toHaveURL(/\/venues$/);
+}
+
+/** Somebody new. A journey with many pages needs an account of its own: the limit on requests counts per person. */
+async function signInAsSomebodyNew(page: Page, browser: Browser, name: string) {
+  const { context, email, password } = await newMember(browser, name);
+  await context.close();
+  await signIn(page, email, password);
   await expect(page).toHaveURL(/\/venues$/);
 }
 
@@ -286,8 +295,8 @@ test.describe('WS-E2E my event workspace', () => {
     }
   });
 
-  test('WS-E2E-05 one My Planning: each event keeps its own selections and total, on desktop and phone', async ({ page }) => {
-    await signInAsOwner(page);
+  test('WS-E2E-05 one My Planning: each event keeps its own selections and total, on desktop and phone', async ({ page, browser }) => {
+    await signInAsSomebodyNew(page, browser, 'Mimi');
     const [aName, bName] = [`Mimi ${Date.now()}`, `Abel ${Date.now()}`];
     const a = await createEvent(page, aName, /Wedding/);
     const total = page.getByTestId('planning-total').locator('.ws-total__amount').first();
@@ -397,6 +406,35 @@ test.describe('WS-E2E my event workspace', () => {
     } finally {
       for (const c of contexts) await c.close();
     }
+  });
+
+  test('WS-E2E-06 a message shows at the foot of the screen wherever the page is, and what lies under it can be scrolled clear', async ({ page, browser }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInAsSomebodyNew(page, browser, 'Selam');
+    const id = await createEvent(page, `Selam ${Date.now()}`, /Wedding/);
+    type Option = { slug: string; packages: { id: string; unit: string; priceMinor: number }[] };
+    const vendor = ((await callApi(page, 'GET', '/vendors/meridian-chauffeurs')).body as { data: { services: Option[] } }).data;
+    const day = vendor.services.find((o) => o.slug === 'mercedes-benz-v-class')!.packages.find((p) => p.unit === 'PER_EVENT')!;
+    const booked = await callApi(page, 'POST', '/bookings/vendor', {
+      vendorSlug: 'meridian-chauffeurs', optionSlug: 'mercedes-benz-v-class', packageId: day.id, date: futureDate(52), expectedTotalMinor: day.priceMinor, workspaceId: id,
+    });
+    expect(booked.status, JSON.stringify(booked.body)).toBe(201);
+
+    await page.goto(`/planning/${id}`);
+    page.once('dialog', (d) => void d.accept());
+    await page.locator('.ws-item').filter({ hasText: 'Mercedes-Benz V-Class' }).getByRole('button', { name: 'Cancel booking' }).click();
+    const says = page.getByText(/It stays in your plan at its listed price/);
+    await expect(says).toBeVisible();
+    // It is fixed to the screen, not to the end of the page: someone at the top of a long plan sees it too.
+    for (const y of [0, 600]) {
+      await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), y);
+      const box = (await page.locator('.ws-toast').boundingBox())!;
+      expect(box.y, `scrolled to ${y}`).toBeGreaterThan(844 * 0.7);
+      expect(box.y + box.height, `scrolled to ${y}`).toBeLessThan(844);
+    }
+    // It stays for seven seconds; the last thing on the page opens meanwhile.
+    await page.getByText(/^Past requests and cancelled bookings/).click({ timeout: 4000 });
+    await expect(page.locator('details.ws-more[open]')).toHaveCount(1);
   });
 
   test('WS-E2E-03 browsing needs no workspace; someone else’s workspace is not found', async ({ page }) => {

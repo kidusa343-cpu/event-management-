@@ -37,7 +37,7 @@ test.describe('VW-E2E vendor website', () => {
     await page.goto('/vendor/listings');
     await expect(page).toHaveURL(/\/vendor\/login\?next=%2Fvendor%2Flistings$/);
     await fillSignIn(page, process.env.SEED_VENDOR_EMAIL ?? '', 'not the right password');
-    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Email or password is incorrect.' })).toBeVisible();
     await fillSignIn(page, process.env.SEED_VENDOR_EMAIL ?? '', process.env.SEED_VENDOR_PASSWORD ?? '');
     await expect(page).toHaveURL(/\/vendor\/listings$/);
 

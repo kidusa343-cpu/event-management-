@@ -159,7 +159,8 @@ class Audit {
       await this.target(c).click({ trial: true, timeout: 5000 });
       return true;
     } catch (error) {
-      const why = /<[^\n]* (from|intercepts)[^\n]*/.exec(String(error))?.[0] ?? '';
+      const log = String(error);
+      const why = /<[^\n]* (from|intercepts)[^\n]*/.exec(log)?.[0] ?? log.split('\n').filter((line) => line.includes(' - ')).slice(-4).map((line) => line.trim()).join(' ');
       this.dead.push(`${path}: "${c.name}" (${c.kind}) cannot be clicked ${why}`);
       return false;
     }

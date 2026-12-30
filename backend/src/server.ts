@@ -36,7 +36,8 @@ server.listen(config.port, config.host, () => {
 });
 
 let shuttingDown = false;
-async function shutdown(signal: string): Promise<void> {
+/** Ends the API in good order. The exit code tells whatever runs it whether to start it again. */
+async function shutdown(signal: string, exitCode = 0): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info({ signal }, 'shutting down');
@@ -48,7 +49,7 @@ async function shutdown(signal: string): Promise<void> {
   server.close(async () => {
     await prisma.$disconnect();
     logger.info('shutdown complete');
-    process.exit(0);
+    process.exit(exitCode);
   });
   server.closeIdleConnections();
 }
@@ -57,5 +58,5 @@ process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('unhandledRejection', (reason) => {
   logger.fatal({ err: reason }, 'unhandled promise rejection');
-  void shutdown('unhandledRejection');
+  void shutdown('unhandledRejection', 1);
 });

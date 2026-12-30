@@ -82,6 +82,7 @@ Paths: `S` = `shared/tests/`, `BU` = `backend/tests/unit/`, `BI` = `backend/test
 | PERF-08 | Pages count their own rows only, whatever everybody else has: My Events, overview, suggestions, ideas, venue search and page, a business's listings | `BI/query-cost.test.ts` PERF-COUNT-01..03 | ✅ |
 | PERF-09 | A signed-in request looks up who is asking in one query; an event reads itself once, the chosen options only, and a note once | `BI/query-cost.test.ts` PERF-AUTH-01, PERF-PLAN-01..03 | ✅ |
 | DB-IDX-01/02 | The hand-written search indexes exist, and the next generated migration would not drop anything | `BI/database.test.ts` | ✅ |
+| DB-IDX-03 | Both search indexes hold every column the filters read | `BI/database.test.ts` | ✅ |
 | PERF-06 | 50 concurrent confirmations on one slot: exactly 1 succeeds; accept p95 < 500 ms; too late is refused without queueing | `BL/booking-contention.k6.js`, `BI/booking-requests.test.ts` (20-way, already booked) | ✅ 7 of 7 runs, p95 265–421 ms (was 615 ms) |
 | PERF-07 | Search p95 < 300 ms with 100k venues; availability < 100 ms; detail/quote < 150 ms | `BL/search.k6.js`, `BI/venues.test.ts` (SRCH-05 keyset, SRCH-11 same answers) | ✅ at 100 req/s: search p95 11 ms, availability 8 ms, detail 9 ms, quote 8 ms (search was 366 ms at 15 req/s) |
 
@@ -98,13 +99,17 @@ Paths: `S` = `shared/tests/`, `BU` = `backend/tests/unit/`, `BI` = `backend/test
 | MKT-02a | Featured carousel glides endlessly at one card a second, with no visible reset; holds on hover, press-and-hold, keyboard focus and off-screen, then resumes; drag or swipe browses both ways; only a click or tap opens a venue; still under reduced motion | `FU/VenueCarousel.test.tsx`, `FE/phase1.spec.ts` (MKT-02a) | ✅ |
 | MKT-02b | Other auto-moving sections: hero slideshows (venues, home, auth), venue photo gallery crossfade; each has a pause control except the `/venues` header (product decision) | `FU/Autoplay.test.tsx` | ✅ |
 | UI-NAV-01 | Responsive header: menu at 1040 px and below, scrolls on short screens, closes on Escape / outside click / navigation; current page marked | `FU/Autoplay.test.tsx` (SiteNav), `FE/responsive.spec.ts` (NAV-E2E) | ✅ |
-| UI-RESP-01 | Every page fits 320–1440 px: no sideways scroll, cut-off or clipped text, overlapping controls or touch targets under 24 px | `FE/responsive.spec.ts` (RESP-E2E) | ✅ |
+| UI-RESP-01 | Every page fits 320–1440 px: no sideways scroll, cut-off or clipped text, overlapping controls or touch targets under 24 px; also Explore, vendors, and an event with choices on all its pages (2026-12-29) | `FE/responsive.spec.ts` (RESP-E2E) | ✅ |
 | MKT-03 | Venue cards: real photo, category, location, capacity, price, rating, demo label | `FU/presentational.test.tsx` | ✅ |
 | VEN-08 | Only PUBLISHED venues listed; drafts/unknown → 404 | `BI/venues.test.ts` | ✅ |
 | VEN-DET-01 | Venue detail: gallery, location, pricing rules, fees, capacity by arrangement, spaces/dimensions, facilities, accessibility, parking, reviews, opening hours, booking conditions | `BI/venues.test.ts`, `FU/presentational.test.tsx` (gallery, reveal), `FE/phase1.spec.ts` | ✅ |
 | SRCH-09 | Filter by location (city/region/country/name, case-insensitive), category, event type, guests | `BI/venues.test.ts` | ✅ |
 | SRCH-10 | Date filter excludes venues closed on that weekday | `BI/venues.test.ts` | ✅ |
 | SRCH-11 | The fast location search answers exactly like checking every venue: every combination of place, name, category, guests, event type and date, page by page | `BI/venues.test.ts` | ✅ |
+| SRCH-12/13 | A venue’s open weekdays follow its opening hours however they are changed, also by two people at once; no search looks through opening hours | `BI/venues.test.ts` | ✅ |
+| UI-GLASS-01 | The frosted bars and cards are frosted in the built stylesheets, not only in development | `FE/foundation.spec.ts` | ✅ |
+| UI-GLASS-02 | The search panel over the hero photo of the venues page is frosted, not just see-through: stripes behind it blur away | `FE/foundation.spec.ts` | ✅ |
+| WS-E2E-06 | A message about an event shows at the foot of the screen wherever the page is scrolled to, and what lies under it can be scrolled clear | `FE/workspace.spec.ts` | ✅ |
 | SRCH-05/06 | Cursor pagination (limit ≤ 50); SQL/LIKE metacharacters treated as data (location ≤ 100 chars) | `BI/venues.test.ts` | ✅ |
 | AVL-01..07 | Opening hours in venue time zone (incl. past midnight, DST gaps rejected), half-open ranges, slot alignment, min/max duration, lead time/horizon, buffers | `S/availability.test.ts`, `S/zoned-time.test.ts`, `S/time-range.test.ts`, `BI/venues.test.ts` | ✅ |
 | AVL-08 | Availability checks and quotes are advisory (create nothing, lock nothing) | `BI/venues.test.ts` | ✅ |
@@ -264,9 +269,12 @@ Numbers follow the brief "Vendor Platform — Final Integration, Verification & 
 | §7 speed | Fewer and joined queries, two indexes, database connections that stay open, parallel page loading, no vendor loaded before it is opened, a line at the top while a page is on its way | `backend/tests/load/vendor.k6.js`; `FU/navigation.test.tsx` NAVP-01..04; `FU/business-server.test.tsx` VW-SSR-01..03; `FE/marketplace.spec.ts` MKT-E2E-04; `BI/database-pool.test.ts`; measurements in `performance.md` §10.2 | ✅ |
 | no lost saves | A call that reaches the API just as it drops an idle connection still arrives; server-rendered pages keep sharing connections | `BU/http-server.test.ts` NET-01 | ✅ |
 | §8 rate limiting | Each visitor has a limit of their own, also behind the web server; forged addresses and keys change nothing | `BI/rate-limit.test.ts` RATE-01..09; `BU/env.test.ts` RATE-10; `FU/visitor.test.ts` RATE-WEB-01..05; `FU/server-api.test.ts` RATE-WEB-06; crowd run in `performance.md` §10.2 | ✅ |
+| deployment | A web server without the right key, or without the number of its proxies, is named once in the API's log | `BU/client-address.test.ts` RATE-11 | ✅ |
+| deployment | A crash ends the API in failure, so that it is started again; being asked to stop does not | `BU/server-exit.test.ts` OPS-EXIT-01, 02 | ✅ |
+| deployment | A fresh copy installs, migrates an empty database and serves sign-up, publishing and booking in production mode | rehearsal, by hand: `deployment.md` §10 | ✅ 2026-12-30 |
 | §9 every visible control | Buttons, choices, fields and links on vendor and customer pages, desktop and phone, without console errors or failed requests | `FE/visible-controls.spec.ts` CTRL-E2E-01..03; `FU/workspace-ui.test.tsx` WS-UI-12, 12b | ✅ |
 
-**Not covered by a test:** real email delivery, browsers other than Chromium, more than one API instance (the limits are counted in memory).
+**Not covered by a test:** real email delivery, real iPhones and Macs (Safari's engine is, on Linux), more than one API instance (the limits are counted in memory).
 
 ## 5h. Event checklist (2026-12-29)
 

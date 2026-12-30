@@ -60,9 +60,7 @@ export class VenueService {
     if (q.date) {
       // The weekday of a calendar date is the same in every time zone.
       const dayOfWeek = new Date(`${q.date}T00:00:00Z`).getUTCDay();
-      filters.push(
-        Prisma.sql`EXISTS (SELECT 1 FROM venue_opening_hours oh WHERE oh.venue_id = v.id AND oh.day_of_week = ${dayOfWeek})`,
-      );
+      filters.push(Prisma.sql`(v.open_days & ${1 << dayOfWeek}::int) <> 0`);
     }
     if (q.cursor) {
       filters.push(Prisma.sql`EXISTS (SELECT 1 FROM venues c WHERE c.id = ${q.cursor}::uuid AND (

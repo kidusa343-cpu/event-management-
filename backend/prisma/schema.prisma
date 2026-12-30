@@ -308,6 +308,9 @@ model Venue {
   bufferAfterMinutes  Int           @default(60) @map("buffer_after_minutes")
   /// The venue's own period windows { MORNING: [startMinute, endMinute] | null, … }; null = platform defaults.
   periodWindows       Json?         @map("period_windows")
+  /// The weekdays in openingHours, one bit each (Sunday = 1 … Saturday = 64), for the search. The database
+  /// keeps it in step (trigger venue_open_days_sync); never write it.
+  openDays            Int           @default(0) @map("open_days") @db.SmallInt
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 

@@ -153,7 +153,7 @@ Browser ──HTTPS──► Next.js (SSR + static)  ──rewrite /api/* ──
 | `venue_spaces` | Rooms/areas with dimensions and capacity by arrangement (standing, banquet, theatre, classroom, cocktail) | — |
 | `venue_pricing_rules` | Day-of-week time bands as basis points of the base rate | CHECK `0 ≤ start < end ≤ 1440`, rate > 0 |
 | `venue_fees` | Fixed or percentage fees | CHECK: kind matches amount/basis-points column |
-| `venue_opening_hours` | Weekly opening windows in local minutes (close ≤ 2880 allows past-midnight) | CHECK |
+| `venue_opening_hours` | Weekly opening windows in local minutes (close ≤ 2880 allows past-midnight). A trigger keeps the open weekdays on `venues.open_days` (one bit each) for the search; never write that column | CHECK |
 | `venue_blackouts` | Closed periods | CHECK `starts_at < ends_at` |
 | `venue_reviews` | Reviews (`is_demo` for seeded ones) | CHECK rating 1..5 |
 | `selections` | Maybe / My Choices — **never holds inventory** | unique `(user_id, venue_id)` |
@@ -445,7 +445,7 @@ The site header, footer and theme are the customer site's; `SiteChrome` leaves t
 
 **Photos.** The browser turns, resizes (longest side 2400 px) and re-encodes a photo as JPEG before sending it, which also drops its location data. `frontend/src/app/photos/[id]/route.ts` serves it from the site's own origin, and the image optimiser accepts only `/venues/**`, `/vendors/**` and `/photos/**`.
 
-**Look.** `styles/vendor.css` uses the customer site's tokens and three themes. Cards rest flat, so text stays sharp, and tilt towards a mouse with their layers lifting; nothing tilts for touch or reduced motion. No component writes a `style` attribute (CSP). Write `backdrop-filter` without a `-webkit-` line: the build adds that one itself and, when it finds both, keeps only the prefixed line, which Chromium ignores.
+**Look.** `styles/vendor.css` uses the customer site's tokens and three themes. Cards rest flat, so text stays sharp, and tilt towards a mouse with their layers lifting; nothing tilts for touch or reduced motion. No component writes a `style` attribute (CSP). Write `backdrop-filter` without a `-webkit-` line: the build adds that one itself and, when it finds both, keeps only the prefixed line, which Chromium ignores. A frosted element shows what lies behind it only if no element around it, up to the photo, animates its opacity or has a filter; let the frosted element carry its entry animation itself (UI-GLASS-02).
 
 **Leaving and coming back.** `SiteChrome` marks the document so that a new page opens at its top at once instead of gliding there while ignoring the wheel. The venue marketplace pages do not get the mark and behave as they were approved. When a session ends while a form is open, the message offers sign-in in a new tab; what was entered stays on the page.
 
