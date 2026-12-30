@@ -7,7 +7,7 @@ Customers plan an event in one place: they browse venues and vendors, choose, an
 * **Database:** PostgreSQL 16 with Prisma 7
 * **Shared:** contracts, Zod schemas and domain logic (time ranges, money, pricing, availability) in `shared/`
 
-Deployment: [`deployment.md`](deployment.md) · Architecture: [`design.md`](design.md) · Security: [`security.md`](security.md) · Performance: [`performance.md`](performance.md) · Testing: [`tdd.md`](tdd.md) · Requirements ↔ tests: [`traceability-matrix.md`](traceability-matrix.md)
+Deployment: [`deployment.md`](deployment.md) · Flights: [`ethiopian-airlines.md`](ethiopian-airlines.md) · Architecture: [`design.md`](design.md) · Security: [`security.md`](security.md) · Performance: [`performance.md`](performance.md) · Testing: [`tdd.md`](tdd.md) · Requirements ↔ tests: [`traceability-matrix.md`](traceability-matrix.md)
 
 ## Status
 
@@ -19,6 +19,7 @@ Deployment: [`deployment.md`](deployment.md) · Architecture: [`design.md`](desi
 | My Events — one connected experience | Ten category cards when the event opens, the marketplace rendered inside the event (`/my-events/<id>/explore/…`), a small sticky back arrow returning to the exact previous view, one My Planning in the main navigation (`/planning/<id>`) with an event switcher and automatic totals, availability calendars with real day statuses, period cards and day-range hire, customer cancellation, My Choices / Maybe, booking periods, immediate venue and vendor booking with database-level double-booking prevention | ✅ implemented and verified (2026-12-27) |
 | Vendor website and dashboard | `/vendor`: sign-up and sign-in (nothing to confirm, no approval), business profile, dashboard, listings in ten categories with photos, packages and prices, a calendar per listing and per vehicle or room, bookings with confirm, decline and cancel. Published listings are the ones customers see and book, at once | ✅ implemented and verified (2026-12-28) |
 | Event checklist | Every event starts with what its kind commonly needs, on one list of its own; items tick themselves off when they are chosen or booked, or by hand; a summary of what is completed and what is left | ✅ implemented and verified (2026-12-29) |
+| Planning abroad | An optional country and city on venues, Explore and every category; the country at the top of every card; vendors choose country and city for each listing; flights with Ethiopian Airlines inside an event, saved, test-booked and counted in My Planning. **The airline is not connected: all flights are made-up samples, labelled as such and refused in production** | ✅ built (2026-12-30) with sample flights; ⛔ real flights need an agreement: [`ethiopian-airlines.md`](ethiopian-airlines.md) |
 | Later | Email (confirming addresses, resetting passwords), payments and refunds, quotes, messaging, inviting staff, platform moderation, floor plans, a media pipeline with virus scan | 🕓 specified as `it.todo` in `backend/tests/specs/` |
 
 The booking-linked page of a single event lists its later modules as **"Not available yet"**. They are not implemented, and nothing pretends otherwise.
@@ -130,6 +131,12 @@ Most bookings are confirmed at once and never wait for an answer. Only a venue r
 5. Book directly: venues by period (Morning / Lunch / Dinner / Full Day), catering by period (… / Full Package), vehicles, rentals and rooms by whole days (vehicles never by the hour), other services by date. Booking is confirmed at once, lands in My Choices with its date and period, and the supplier's availability updates.
 6. **My Planning** shows My Choices and Maybe with each item's photo, name, supplier, location, what is included and its exact listed price; move items between the lists or remove them. Only My Choices count toward the total; unknown prices are shown separately and never counted. A budget limit is optional.
 7. **People & suggestions** → *Invitation link*. A collaborator who joins as *Editor* can suggest; only the owner approves, and approving never books or pays.
+
+### Plan abroad
+
+1. **Explore**, the venues and every category start with *Destination*. Leave it at *Anywhere* for the usual recommendations, or choose Italy, and Milan if you like. The choice stays when you change the category; *Show everywhere* clears it.
+2. Sample listings to try: Italy, France, Norway and Iceland (venues in Milan, Como, Paris, Nice, Oslo, Bergen, Reykjavik and Selfoss, and one vendor per category in each country).
+3. Inside an event, **Fly with Ethiopian Airlines** (Explore, Transportation or the overview) searches flights by airports, dates and passengers. Save one to My Choices or Maybe, or *Make a test booking*; it can be cancelled in My Planning. These flights are made up and say so everywhere.
 
 ### Explore vendors (no account needed)
 

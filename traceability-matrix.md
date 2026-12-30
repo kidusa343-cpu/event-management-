@@ -292,6 +292,24 @@ Numbers follow the brief "Vendor Platform — Final Integration, Verification & 
 | Several people, several tabs | Details saved while something else changed: only what was edited is sent, a tick or booking meanwhile stays, the same field changed by a teammate is said first, typed text is never lost; an event deleted while My Events loads | `FU/checklist.test.tsx` CHK-UI-15..19; `BI/workspace-paths.test.ts` WS-CRUD-15 | ✅ |
 | Phone | No sideways scrolling at 320, 390 and 768 px, controls at least 40 px high, a list left open catches up | `FE/checklist.spec.ts` CHK-E2E-03 | ✅ |
 
+## 5i. Planning abroad: destinations and flights (2026-12-30)
+
+| ID | Requirement | Tests | Status |
+|---|---|---|---|
+| Browse without a country | Without a destination every page asks and shows what it did before | `BI/destinations.test.ts` DST-API-01; `FU/destination.test.tsx` DST-UI; `FE/international.spec.ts` INT-E2E-01 | ✅ |
+| Country, then city | Venues and all nine vendor categories; together with every other filter and page by page; the choice survives a change of category and works without JavaScript | `S/destinations.test.ts` DST-02; `BI/destinations.test.ts` DST-API-01..04, 06; `FU/destination.test.tsx` DST-LIB, DST-UI; `FE/international.spec.ts` INT-E2E-01 | ✅ |
+| Prices of several currencies are not compared | Cheapest first within each currency, and the page says so | `BI/destinations.test.ts` DST-API-05b; `FU/destination.test.tsx` | ✅ |
+| Vendors say where they work | Country from the list and a city are required for every listing; a known city is stored under one spelling | `S/destinations.test.ts` DST-01, DST-03; `BI/destinations.test.ts` DST-LIST-01 | ✅ |
+| Country at the top of the cards | Venue cards, vendor cards, both 3D carousels | `FU/destination.test.tsx` DST-UI; `FE/international.spec.ts` INT-E2E-01, 03 | ✅ |
+| One way into the marketplace | No "Venues" in the main navigation; Explore stays marked on venue and vendor pages | `FU/destination.test.tsx` NAV-UI | ✅ |
+| Sample listings abroad | Italy, France, Norway, Iceland; development only, not featured | `BU/demo-international.test.ts`, `BI/seed-vendors.test.ts`, `BI/seed.test.ts` | ✅ |
+| Search flights | From, to, dates, 1 to 9 passengers; ticket options with fare, discount, taxes, total; Ethiopian Airlines only | `S/flights.test.ts`; `BI/flights.test.ts` FLT-API-01..03; `FU/flights.test.tsx` FLT-UI-01..06; `FE/international.spec.ts` INT-E2E-02 | ✅ |
+| Mock flights are never passed off as real | Labelled on offers, plan, budget, overview and totals; test numbers and references; refused in production; the database checks too | `BU/sample-flights.test.ts`; `BU/env.test.ts` FLT-ENV-01; `BI/flights.test.ts` FLT-API-04, 08, 13; `FU/flights.test.tsx` FLT-UI-07, 08, 11, 16, 18; `FU/event-totals.test.tsx` TOT-UI-01..04; `FE/international.spec.ts` INT-E2E-02 | ✅ |
+| Part of the event | My Choices, Maybe, My Planning, budget, overview; a flight is not the wedding car; roles | `BI/flights.test.ts` FLT-API-04..07; `FU/flights.test.tsx` FLT-UI-10, 13..17; `FU/market-views.test.tsx` MKT-UI-08; `FU/event-totals.test.tsx` | ✅ |
+| Booked once, at the price shown, can be cancelled | Retry, double press, two windows, changed price, cancellation before departure | `BI/flights.test.ts` FLT-API-08..12; `FU/flights.test.tsx` FLT-UI-12 | ✅ |
+| Ready for the real airline | A stand-in for a real provider: price asked again, no answer, an order that must be taken back, no airline connected | `BI/flights.test.ts` FLT-API-14..17 | ✅ |
+| Real flights, tickets, passenger details, payment | Needs an agreement and credentials: `ethiopian-airlines.md` | – | ⛔ |
+
 ## 6. Planned business modules (🕓 — feature-specific specs exist as `it.todo`)
 
 Requirement IDs implemented in Phase 1 were removed from these spec files; the remaining todos are still outstanding.

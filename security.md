@@ -235,7 +235,7 @@ Evidence:
 - **Once.** An `Idempotency-Key` is required, a repeated key returns the same booking, and an advisory lock per event and offer decides between two windows (FLT-API-10, 10b).
 - **No passenger data.** Only the number of passengers is asked for. Names and passports come with the real connection and need encryption and a time limit first (`ethiopian-airlines.md` §3).
 - **Failures of the airline** are logged with the step, not with credentials, and answered with a plain 503.
-- **A destination is data.** Country and city are bound parameters of at most 120 characters (DST-API-06).
+- **A destination is data.** Country and city are bound parameters of at most 100 characters (DST-API-06).
 
 ## 7. Payments, webhooks, idempotency, ledger [PLANNED]
 

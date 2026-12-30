@@ -95,10 +95,17 @@ test.describe('MKT-E2E venue discovery', () => {
           const s = getComputedStyle(c);
           return { x: new DOMMatrix(s.transform).m41 / c.offsetWidth, seen: Number(s.opacity) };
         });
-        const clock = () => Number(cards[0]!.getAnimations()[0]!.currentTime);
-        const start = clock();
-        let before = read(), then = start, worstJump = 0, stalls = 0, unseenWraps = true;
-        requestAnimationFrame(function tick() {
+        const glide = () => cards[0]!.getAnimations()[0]!;
+        const clock = () => Number(glide().currentTime);
+        let start = 0, before = read(), then = 0, worstJump = 0, stalls = 0, unseenWraps = true;
+        // Asked to play is not yet playing: the browser takes a few frames to start, and those are not stalls of the glide.
+        requestAnimationFrame(function begin() {
+          if (glide().playState !== 'running' || glide().pending) return void requestAnimationFrame(begin);
+          start = then = clock();
+          before = read();
+          requestAnimationFrame(tick);
+        });
+        function tick() {
           const now = clock(), cardsNow = read(), dt = now - then;
           // Safari tells the time in whole milliseconds, so there a step may have lasted up to one longer than it says.
           const rounding = Math.abs(dt - Math.round(dt)) < 1e-6 ? 1 : 0;
@@ -113,7 +120,7 @@ test.describe('MKT-E2E venue discovery', () => {
           then = now;
           if (now - start < 6_000) requestAnimationFrame(tick);
           else done({ laps: (now - start) / 5_000, worstJump, stalls, unseenWraps });
-        });
+        }
       }));
       expect(motion.laps).toBeGreaterThan(1);
       expect(motion.worstJump).toBeLessThan(0.75); // the path's own top speed is 0.68 card widths a second

@@ -64,14 +64,30 @@ export async function runSeed(prisma: PrismaClient, config: SeedConfig): Promise
     await prisma.session.deleteMany({ where: { userId: admin.id } });
   }
 
+  const { venues, vendors, kept } = await seedSampleListings(prisma, admin.id);
+  const vendorAccount = config.vendor ? await seedVendorAccount(prisma, config.vendor) : null;
+
+  return {
+    adminEmail: admin.email,
+    adminCreated: !existing,
+    passwordUpdated: !!existing && !passwordMatches,
+    venues,
+    vendors,
+    kept,
+    vendorAccount,
+  };
+}
+
+/** The sample venues and vendors, owned by the given account. Touches no account and no password. */
+export async function seedSampleListings(prisma: PrismaClient, ownerId: string): Promise<Pick<SeedResult, 'venues' | 'vendors' | 'kept'>> {
   const org = await prisma.organization.upsert({
     where: { slug: DEMO_ORG_SLUG },
     create: { slug: DEMO_ORG_SLUG, name: VENUE_ORG_NAME, kind: 'VENUE_OPERATOR' },
     update: { name: VENUE_ORG_NAME },
   });
   await prisma.membership.upsert({
-    where: { organizationId_userId: { organizationId: org.id, userId: admin.id } },
-    create: { organizationId: org.id, userId: admin.id, role: 'OWNER' },
+    where: { organizationId_userId: { organizationId: org.id, userId: ownerId } },
+    create: { organizationId: org.id, userId: ownerId, role: 'OWNER' },
     update: { role: 'OWNER' },
   });
 
@@ -86,8 +102,8 @@ export async function runSeed(prisma: PrismaClient, config: SeedConfig): Promise
     update: { name: VENDOR_ORG_NAME },
   });
   await prisma.membership.upsert({
-    where: { organizationId_userId: { organizationId: vendorOrg.id, userId: admin.id } },
-    create: { organizationId: vendorOrg.id, userId: admin.id, role: 'OWNER' },
+    where: { organizationId_userId: { organizationId: vendorOrg.id, userId: ownerId } },
+    create: { organizationId: vendorOrg.id, userId: ownerId, role: 'OWNER' },
     update: { role: 'OWNER' },
   });
   const isVendorWork = await ownersWork(prisma, vendorOrg.id);
@@ -98,21 +114,10 @@ export async function runSeed(prisma: PrismaClient, config: SeedConfig): Promise
   }
   const vendors = SAMPLE_VENDORS.length - (kept.length - (SAMPLE_VENUES.length - venues));
 
-  const vendorAccount = config.vendor ? await seedVendorAccount(prisma, config.vendor) : null;
-
   await prisma.auditLog.create({
-    data: { action: 'seed.applied', actorUserId: admin.id, organizationId: org.id, targetType: 'seed', metadata: { venues, vendors, kept } },
+    data: { action: 'seed.applied', actorUserId: ownerId, organizationId: org.id, targetType: 'seed', metadata: { venues, vendors, kept } },
   });
-
-  return {
-    adminEmail: admin.email,
-    adminCreated: !existing,
-    passwordUpdated: !!existing && !passwordMatches,
-    venues,
-    vendors,
-    kept,
-    vendorAccount,
-  };
+  return { venues, vendors, kept };
 }
 
 type IsOwnersWork = (slug: string, id: string | undefined) => boolean;

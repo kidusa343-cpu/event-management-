@@ -59,14 +59,14 @@ test.describe('EXP-E2E vendor marketplace', () => {
   test('category filters narrow the vendors and can be cleared', async ({ page }) => {
     await page.goto('/explore/food-catering');
     const all = page.getByRole('heading', { name: /food & catering vendors$/ });
-    await expect(all).toHaveText(/^3 /);
+    await expect(all).toHaveText(/^7 /); // three in Ethiopia, one each in Italy, France, Norway and Iceland
     const form = page.getByRole('search', { name: 'Filter Food & Catering' });
     await form.getByRole('checkbox', { name: 'Cakes & pastry' }).click(); // laid over the whole chip
     await expect(form.getByRole('checkbox', { name: 'Cakes & pastry' })).toBeChecked();
     await form.getByRole('button', { name: 'Show vendors' }).click();
     await expect(page).toHaveURL(/tag=cuisine%3Apastry/);
-    await expect(page.getByRole('heading', { name: '1 vendor', exact: true })).toBeVisible();
-    await expect(page.locator('.venue-grid').first().getByRole('heading', { level: 3 })).toHaveText(['Petal & Crumb Patisserie']);
+    await expect(page.getByRole('heading', { name: '2 vendors', exact: true })).toBeVisible();
+    await expect(page.locator('.venue-grid').first().getByRole('heading', { level: 3 })).toHaveText(['Maison Meringueraie', 'Petal & Crumb Patisserie']); // Paris and Addis Ababa
     await expect(form.getByRole('checkbox', { name: 'Cakes & pastry' })).toBeChecked(); // the form remembers
 
     await form.getByLabel('Guests').fill('5000');
@@ -74,7 +74,7 @@ test.describe('EXP-E2E vendor marketplace', () => {
     await expect(page.getByText('No vendors match these filters yet.')).toBeVisible();
     await form.getByRole('link', { name: 'Clear filters' }).click();
     await expect(page).toHaveURL(/\/explore\/food-catering$/);
-    await expect(all).toHaveText(/^3 /);
+    await expect(all).toHaveText(/^7 /);
 
     await page.goto('/explore/food-catering?tag=nonsense:yes');
     await expect(page.getByRole('alert').filter({ hasText: 'Some filters were not valid and were ignored.' })).toBeVisible();

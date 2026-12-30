@@ -205,8 +205,8 @@ Two event types (`ENGAGEMENT`, `GRADUATION`), `workspaces.checklist_started_at` 
 
 | Table | Change | Why |
 |---|---|---|
-| `vendors` | index by country, city and category of the published ones | the destination filter |
-| `plan_items` | source `FLIGHT`, `flight_booking_id` | a saved or booked flight is an item of the plan like any other |
+| `vendors` | index of the published ones by country and city | the destination filter |
+| `workspace_items` | source `FLIGHT`, `flight_booking_id`; the table's CHECKs extended to it | a saved or booked flight is an item of the plan like any other |
 | `flight_bookings` (new) | trip, passengers, fare, discount, taxes, total, the airline's reference, `is_sample` | CHECKs: the total is fare − discount + taxes; a sample has a reference that starts with `TEST-`, and nothing else has. UNIQUE (`customer_id`, `idempotency_key`) |
 
 ### 5.2 Planned tables and relationships
@@ -496,7 +496,7 @@ The row says why it is done, and says it honestly: "Booked: …", "Arranged by y
 |---|---|---|---|
 | GET | `/api/v1/destinations` | – | Countries and cities that have something published |
 | GET | `/api/v1/venues`, `/api/v1/vendors`, `/api/v1/vendors/categories` | – | take `country` and, with it, `city`; both optional |
-| GET | `/api/v1/flights/service` | session | Whether flights can be searched, and whether they are samples |
+| GET | `/api/v1/flights` | session | Whether flights can be searched, and whether they are samples |
 | GET | `/api/v1/flights/offers?from&to&departOn&returnOn&passengers` | session | Ticket options with fare, discount, taxes and total |
 | POST | `/api/v1/bookings/flight` | session + CSRF + `Idempotency-Key`, planner of the event | Asks the airline for the price again; `expectedTotalMinor` only for drift detection |
 | POST | `/api/v1/bookings/flight/:id/cancel` | session + CSRF | Own booking, before departure |
