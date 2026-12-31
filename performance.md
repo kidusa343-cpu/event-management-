@@ -39,7 +39,7 @@ Rules:
 ## 3. Backend
 
 * Async I/O only; CPU-heavy work (argon2) is bounded by rate limits; image processing and email sending go to background jobs.
-* **Connection pooling:** `pg` pool via Prisma adapter, `DATABASE_POOL_MAX` (default 10 per instance), `connectionTimeoutMillis` 5 s; connections stay open once opened (`database-pool.test.ts`), with TCP keep-alive; `statement_timeout` (`DATABASE_STATEMENT_TIMEOUT_MS`, default 10 s). Pool size × instances must stay below PostgreSQL `max_connections` minus admin headroom; use PgBouncer (transaction mode) beyond ~4 instances.
+* **Connection pooling:** `pg` pool via Prisma adapter, `DATABASE_POOL_MAX` (default 10 per instance), `connectionTimeoutMillis` 15 s, the same for the start of a transaction, because a hosted database that slept needs seconds to wake up (2026-12-31); connections stay open once opened (`database-pool.test.ts`), with TCP keep-alive; `statement_timeout` (`DATABASE_STATEMENT_TIMEOUT_MS`, default 10 s). Pool size × instances must stay below PostgreSQL `max_connections` minus admin headroom; use PgBouncer (transaction mode) beyond ~4 instances.
 * **Write amplification:** session `last_used_at` updated at most every 5 minutes (implemented).
 * **Payload discipline:** explicit `select` of columns in Prisma queries; no `SELECT *` of wide rows into responses; compression is applied at the reverse proxy/CDN, not in Node.
 * **Timeouts:** HTTP server `requestTimeout` 30 s, `headersTimeout` 10 s, `keepAliveTimeout` 5 s; outbound HTTP (planned) 5 s connect / 10 s total with retries only for idempotent calls.

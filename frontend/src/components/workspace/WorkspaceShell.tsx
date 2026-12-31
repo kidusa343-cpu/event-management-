@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams, useSelectedLayoutSegment } from 'next/navigation';
-import { Fragment, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { LOCATION_KIND_LABELS, WORKSPACE_ROLE_LABELS, type Workspace } from '@event-platform/shared';
 import { Picture } from '@/components/Picture';
 import { planningExploreHref } from '@/lib/planning';
@@ -19,9 +19,16 @@ export function coverOf(w: Workspace) {
 function SectionNav() {
   const { workspace } = useWorkspace();
   const segment = useSelectedLayoutSegment() ?? 'overview';
+  const list = useRef<HTMLUListElement>(null);
+  // On a phone the bar is wider than the screen: it moves to the section the customer is in.
+  useEffect(() => {
+    const bar = list.current!;
+    const here = bar.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+    if (here) bar.scrollLeft += here.left - bar.getBoundingClientRect().left - (bar.clientWidth - here.width) / 2;
+  }, [segment]);
   return (
     <nav className="ws-nav" aria-label="Workspace sections">
-      <ul className="ws-nav__list">
+      <ul className="ws-nav__list" ref={list}>
         {WORKSPACE_SECTIONS.map((s) => (
           <Fragment key={s.key}>
             <li>

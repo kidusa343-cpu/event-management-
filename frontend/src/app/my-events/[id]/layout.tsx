@@ -16,8 +16,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  */
 export default async function WorkspaceLayout({ params, children }: { params: Promise<{ id: string }>; children: ReactNode }) {
   const { id } = await params;
+  const asked = getWorkspace(id); // at the same time as who is asking, so that the event is there sooner
+  asked.catch(() => undefined); // signed out: `requireUser` leads to the sign-in page
   const user = await requireUser(`/my-events/${id}`);
-  const workspace = await getWorkspace(id);
+  const workspace = await asked;
   if (!workspace) notFound();
   return <WorkspaceShell workspace={workspace} userId={user.id}>{children}</WorkspaceShell>;
 }

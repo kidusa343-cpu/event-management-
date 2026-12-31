@@ -600,7 +600,12 @@
 
 /* A bright sky behind the words (the airline): the shade starts higher. */
 .ws-catgrid__item[data-bright] > .ws-catgrid__link::after {
-  background: linear-gradient(180deg, rgb(8 14 22 / 0) 15%, rgb(8 14 22 / 0.6) 58%, rgb(8 14 22 / 0.82) 100%);
+  background: linear-gradient(180deg, rgb(8 14 22 / 0) 5%, rgb(8 14 22 / 0.58) 40%, rgb(8 14 22 / 0.82) 100%);
+}
+
+/* Links turn dark under the pointer; these words stand on a photo. */
+.ws-catgrid__link:hover {
+  color: var(--on-photo);
 }
 
 .ws-catgrid__link:hover img {

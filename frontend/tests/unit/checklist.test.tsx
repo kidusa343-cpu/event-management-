@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WORKSPACE_EVENT_TYPES, recommendationFor, type Task, type Workspace, type WorkspaceRole } from '@event-platform/shared';
+import ChecklistLoading from '@/app/my-events/[id]/tasks/loading';
 import { Checklist } from '@/components/workspace/Checklist';
 import { ChecklistCard } from '@/components/workspace/ChecklistCard';
 import { WorkspaceProvider } from '@/components/workspace/WorkspaceContext';
@@ -29,6 +30,13 @@ const row = (title: string) => screen.getByRole('checkbox', { name: title }).clo
 const summary = () => screen.getByRole('region', { name: 'Summary' });
 
 describe('CHK-UI the checklist', () => {
+  it('CHK-UI-00 while the list is on its way its place is already there', () => {
+    render(<ChecklistLoading />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Checklist' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Opening your checklist…');
+    expect(screen.queryByRole('checkbox')).toBeNull(); // nothing that looks usable and is not
+  });
+
   it('CHK-UI-01 each recommendation says what it is for and leads to where it is arranged', () => {
     show([venue(), makeup(), task(4, 'Guest list', { suggestedKey: 'guest-list' }), task(5, 'Travel documents', { suggestedKey: 'documents' }), own()]);
     expect(screen.getAllByRole('checkbox').map((b) => (b as HTMLInputElement).checked)).toEqual([false, false, false, false, false]);
@@ -38,6 +46,21 @@ describe('CHK-UI the checklist', () => {
     expect(within(row('Guest list')).getByRole('link', { name: 'Open guest list' })).toHaveAttribute('href', `/my-events/${WS_ID}/guests`);
     expect(within(row('Travel documents')).queryByRole('link')).toBeNull();
     expect(within(row('Order the rings')).queryByRole('link')).toBeNull();
+  });
+
+  it('CHK-UI-01b a small arrow marks the link of what is still open; what is done, or has no place to go, has none', () => {
+    show([venue(), task(4, 'Guest list', { suggestedKey: 'guest-list' }), task(5, 'Travel documents', { suggestedKey: 'documents' }), own(), makeup({ status: 'DONE' })]);
+    const arrows = (title: string) => row(title).querySelectorAll('a .ws-check__arrow[aria-hidden="true"]');
+    expect(arrows('Venue')).toHaveLength(1);
+    expect(arrows('Guest list')).toHaveLength(1);
+    for (const title of ['Travel documents', 'Order the rings', 'Make-up & hair']) expect(arrows(title)).toHaveLength(0);
+    expect(within(row('Venue')).getAllByRole('link')).toHaveLength(1); // one way there, not two
+  });
+
+  it('CHK-UI-01c the check icon says what pressing it does', () => {
+    show([venue(), own({ status: 'DONE' })]);
+    expect(screen.getByRole('checkbox', { name: 'Venue' })).toHaveAccessibleDescription('Mark as done');
+    expect(screen.getByRole('checkbox', { name: 'Order the rings' })).toHaveAccessibleDescription('Mark as not done');
   });
 
   it('CHK-UI-02 a tick shows at once, here and in the summary, and can be undone', async () => {

@@ -1569,17 +1569,18 @@ input[type='radio'] {
   transition: opacity 0.9s var(--ease-out), transform 0.9s var(--ease-out);
 }
 
-.reveal[data-visible='false'] {
+.reveal[data-waiting] {
   opacity: 0;
   transform: translateY(32px);
+  transition: none;
 }
 
 .stagger > * {
   animation: rise 0.85s var(--ease-out) both;
 }
 
-.reveal[data-visible='false'] .stagger > * {
-  animation-play-state: paused;
+.reveal[data-waiting] .stagger > * {
+  animation: none; /* starts when the section comes into view */
 }
 
 .stagger > :nth-child(2) { animation-delay: 0.07s; }
@@ -1600,16 +1601,6 @@ input[type='radio'] {
   to {
     opacity: 1;
     transform: none;
-  }
-}
-
-@media (scripting: none) {
-  .reveal[data-visible='false'] {
-    opacity: 1;
-    transform: none;
-  }
-  .reveal[data-visible='false'] .stagger > * {
-    animation: none;
   }
 }
 
@@ -1837,6 +1828,13 @@ input[type='radio'] {
   font-family: var(--font-serif);
   font-size: 1.7rem;
   line-height: 1.05;
+}
+
+/* On a narrow phone the longest names ("Restaurants") still fit their tile. */
+@media (max-width: 389px) {
+  .category-tile__name {
+    font-size: clamp(1rem, 6.6vw, 1.6rem);
+  }
 }
 
 .category-tile__count {
@@ -3230,7 +3228,7 @@ input[type='radio'] {
     transition: none !important; /* a near-zero duration can stall on its start value, e.g. a hidden menu */
   }
 
-  .reveal[data-visible='false'] {
+  .reveal[data-waiting] {
     opacity: 1;
     transform: none;
   }

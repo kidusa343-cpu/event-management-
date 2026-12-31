@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
- * Progressive scroll reveal. Content is always in the DOM (accessible, indexable); only the
- * entrance animation waits for the viewport. Reduced-motion users get no animation (CSS).
+ * Progressive scroll reveal. Content can always be seen as the server sends it; only a section the script finds below
+ * (or above) the screen waits, hidden, for its entrance. So a page whose scripts are slow or missing is never blank.
+ * Reduced-motion users get no animation (CSS).
  */
 interface RevealProps {
   children: ReactNode;
@@ -17,6 +18,7 @@ interface RevealProps {
 export function Reveal({ children, as: Tag = 'section', className = '', ...rest }: RevealProps) {
   const ref = useRef<HTMLElement | null>(null);
   const [visible, setVisible] = useState(false);
+  const [waiting, setWaiting] = useState(false);
 
   useEffect(() => {
     const node = ref.current;
@@ -29,8 +31,13 @@ export function Reveal({ children, as: Tag = 'section', className = '', ...rest 
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
           setVisible(true);
+          setWaiting(false);
           observer.disconnect();
+          return;
         }
+        const box = entries.at(-1)?.boundingClientRect;
+        // What can be seen already stays: taking it away would flicker. The last tenth is as in `rootMargin` below.
+        if (box && (box.top >= window.innerHeight * 0.9 || box.bottom <= 0)) setWaiting(true);
       },
       { rootMargin: '0px 0px -10% 0px', threshold: 0.05 },
     );
@@ -39,7 +46,7 @@ export function Reveal({ children, as: Tag = 'section', className = '', ...rest 
   }, []);
 
   return (
-    <Tag ref={ref as never} className={`reveal ${className}`} data-visible={visible} {...rest}>
+    <Tag ref={ref as never} className={`reveal ${className}`} data-visible={visible} data-waiting={waiting || undefined} {...rest}>
       {children}
     </Tag>
   );

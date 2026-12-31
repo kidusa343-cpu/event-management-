@@ -95,6 +95,20 @@ describe('VEN-UI Reveal (progressive scroll reveal)', () => {
     expect(disconnect).toHaveBeenCalled();
   });
 
+  it('only what the script finds outside the screen waits for its entrance: without the script everything can be seen', () => {
+    const seen = (isIntersecting: boolean, top: number, bottom: number) =>
+      act(() => callback([{ isIntersecting, boundingClientRect: { top, bottom } } as IntersectionObserverEntry], {} as IntersectionObserver));
+    render(<Reveal aria-labelledby="h"><h2 id="h">Pricing</h2></Reveal>);
+    const region = screen.getByRole('region', { name: 'Pricing' });
+    expect(region).not.toHaveAttribute('data-waiting'); // as the server sends it
+    seen(false, window.innerHeight * 0.8, 2_000); // it can be seen already: taking it away would flicker
+    expect(region).not.toHaveAttribute('data-waiting');
+    seen(false, window.innerHeight * 0.95, 2_000); // no more than the edge above its heading
+    expect(region).toHaveAttribute('data-waiting');
+    seen(true, 300, 1_500);
+    expect(region).not.toHaveAttribute('data-waiting');
+  });
+
   it('shows content immediately where IntersectionObserver is unavailable', async () => {
     vi.stubGlobal('IntersectionObserver', undefined);
     render(<Reveal as="div"><p>Body</p></Reveal>);

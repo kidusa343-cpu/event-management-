@@ -41,6 +41,9 @@ describe('FND-ERR-01 mapError', () => {
 
   it('maps connection-pool exhaustion to 503 (overload, not a bug)', () => {
     expect(mapError(new Error('timeout exceeded when trying to connect'))).toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+    // The database did not answer in time, or went away in the middle (a hosted one falling asleep).
+    expect(mapError(new Error('Connection terminated due to connection timeout'))).toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+    expect(mapError(new Error('Connection terminated unexpectedly'))).toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE' });
   });
 
   it('maps an unreachable database to 503 whether Prisma reports P1001 or P2010 (raw query)', () => {

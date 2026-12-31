@@ -209,7 +209,8 @@ async function orNull<T>(load: () => Promise<T>): Promise<T | null> {
 }
 
 export const getWorkspaces = (status: 'ACTIVE' | 'ARCHIVED' = 'ACTIVE') => get(`${W.collection}?status=${status}`, data(z.array(workspaceCardSchema)));
-export const getWorkspace = (id: string) => orNull(() => get(W.item(id), data(workspaceSchema)));
+/** Asked once per page: the page's title, its frame and its section all want to know. */
+export const getWorkspace = cache((id: string) => orNull(() => get(W.item(id), data(workspaceSchema))));
 export const getWorkspaceOverview = (id: string) => get(W.overview(id), data(workspaceOverviewSchema));
 export const getPlan = (id: string) => get(W.items(id), data(planSchema));
 export const getSchedule = (id: string) => get(W.schedule(id), data(z.array(scheduleEntrySchema)));

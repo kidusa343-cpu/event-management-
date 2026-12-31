@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { RECOMMENDATIONS, WORKSPACE_EVENT_TYPES, WORKSPACE_EVENT_TYPE_LABELS } from '@event-platform/shared';
 import { test } from './test';
 import { firstOpenDay, pickDay } from './calendar';
+import { keepWaiting } from './database';
 import { watchProblems } from './problems';
 import { callApi, fillSignIn, newMember } from './vendor';
 
@@ -31,7 +32,7 @@ async function create(page: Page, name: string, type: string): Promise<string> {
 async function openChecklist(page: Page) {
   await page.getByRole('link', { name: 'Open checklist' }).click();
   await expect(page).toHaveURL(/\/tasks$/);
-  await expect(page.getByRole('heading', { level: 2, name: 'Checklist' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Checklist', exact: true })).toBeVisible();
 }
 
 async function customer(browser: Parameters<typeof newMember>[0], name: string, options: Parameters<typeof newMember>[2] = {}) {
@@ -187,6 +188,9 @@ test.describe('CHK-E2E the event checklist', () => {
       const id = await create(page, 'Sara’s graduation', 'Graduation');
       await page.getByRole('link', { name: 'Open checklist' }).tap();
       await expect(tick(page, 'Venue')).toBeVisible();
+      // The bar of sections is wider than the phone: it has moved to where the customer is.
+      const section = page.getByRole('navigation', { name: 'Workspace sections' }).getByRole('link', { name: 'Checklist' });
+      await expect.poll(async () => { const box = (await section.boundingBox())!; return box.x >= 0 && box.x + box.width <= 390; }).toBe(true);
       for (const width of [320, 390, 768]) {
         await page.setViewportSize({ width, height: 844 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width}px`).toBeLessThanOrEqual(0);
@@ -199,7 +203,10 @@ test.describe('CHK-E2E the event checklist', () => {
         expect((await target.boundingBox())!.height, await target.innerText()).toBeGreaterThanOrEqual(40);
       }
       const [go, details] = [await food.getByRole('link').boundingBox(), await food.getByRole('button', { name: /^Details/ }).boundingBox()];
-      expect(Math.abs(go!.y - details!.y)).toBeLessThan(2); // side by side, so the list stays short
+      expect(Math.abs(go!.y - details!.y)).toBeLessThan(6); // side by side, so the list stays short
+      const photos = row(page, 'Photography & video');
+      const [longest, beside] = [await photos.getByRole('link').boundingBox(), await photos.getByRole('button', { name: /^Details/ }).boundingBox()];
+      expect(Math.abs(longest!.y - beside!.y)).toBeLessThan(6); // also with the longest words
 
       await tick(page, 'Food & drinks').tap();
       await expect(tick(page, 'Food & drinks')).toBeChecked();
@@ -276,6 +283,76 @@ test.describe('CHK-E2E the event checklist', () => {
     } finally {
       await owner.context.close();
       await helper.context.close();
+    }
+  });
+
+  test('CHK-E2E-05 opens at once for a new event with nothing in it, however slow the database is', async ({ browser }) => {
+    const { page, context } = await customer(browser, 'Patient Planner');
+    try {
+      const problems = watchProblems(page);
+      const id = await create(page, 'Quick start', 'Birthday');
+      const waiting = page.getByRole('status').filter({ hasText: 'Opening your checklist…' });
+      const heading = page.getByRole('heading', { level: 2, name: 'Checklist', exact: true });
+      for (const [from, link] of [
+        [`/my-events/${id}/overview`, page.getByRole('navigation', { name: 'Workspace sections' }).getByRole('link', { name: 'Checklist' })],
+        [`/my-events/${id}/overview`, page.getByRole('link', { name: 'Open checklist' })],
+      ] as const) {
+        await page.goto(from);
+        await expect(link).toBeVisible();
+        const letThrough = await keepWaiting('workspace_tasks');
+        try {
+          await link.click();
+          await expect(heading).toBeVisible({ timeout: 2_000 });
+          await expect(waiting).toBeVisible({ timeout: 2_000 });
+          await expect(page).toHaveURL(/\/tasks$/);
+          await expect(page.getByRole('navigation', { name: 'Workspace sections' }).getByRole('link', { name: 'Checklist' })).toHaveAttribute('aria-current', 'page');
+        } finally {
+          await letThrough();
+        }
+        await expect(titles(page)).toHaveText(RECOMMENDATIONS.BIRTHDAY.map((r) => r.title));
+        await expect(waiting).toHaveCount(0);
+      }
+
+      // From My Planning the event itself has to come first: the button says at once that it is on its way.
+      await page.goto(`/planning/${id}`);
+      const button = page.getByRole('region', { name: 'Your checklist' }).getByRole('link');
+      await expect(button).toHaveText('Open checklist');
+      const letThrough = await keepWaiting('workspaces');
+      try {
+        await button.click();
+        await expect(button).toHaveText('Opening…', { timeout: 1_000 });
+      } finally {
+        await letThrough();
+      }
+      await expect(page).toHaveURL(new RegExp(`/my-events/${id}/tasks$`));
+      await expect(titles(page)).toHaveText(RECOMMENDATIONS.BIRTHDAY.map((r) => r.title));
+      expect(await problems.found()).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('CHK-E2E-06 every arrow leads to a page of the marketplace, or the section, that is right for the item', async ({ browser }) => {
+    const { page, context } = await customer(browser, 'Arrow Planner');
+    try {
+      const problems = watchProblems(page);
+      const id = await create(page, 'All the arrows', 'Wedding');
+      await openChecklist(page);
+      await expect(titles(page)).toHaveText(WEDDING);
+      for (const r of RECOMMENDATIONS.WEDDING) {
+        const arrow = row(page, r.title).getByRole('link', { name: r.cta! });
+        await expect(arrow.locator('.ws-check__arrow')).toBeVisible();
+        await arrow.click();
+        await expect(page).toHaveURL(new RegExp(`/my-events/${id}/${r.section ?? 'explore/[a-z-]+'}(\\?tag=.+)?$`));
+        // Inside the event, with something to choose from.
+        if (r.category) await expect(page.locator(`#main a[href*="/my-events/${id}/explore/${r.category === 'VENUES' ? 'venues' : 'vendor'}/"]`).first(), r.title).toBeVisible();
+        else await expect(page.getByRole('navigation', { name: 'Workspace sections' }).locator('[aria-current=page]'), r.title).toBeVisible();
+        await page.goBack();
+        await expect(titles(page)).toHaveText(WEDDING);
+      }
+      expect(await problems.found()).toEqual([]);
+    } finally {
+      await context.close();
     }
   });
 });

@@ -175,7 +175,7 @@ function Row({ task, steps, assignees, readOnly, onTick, onRemove }: RowProps) {
     <li className="ws-check" data-status={task.status}>
       <div className="ws-check__main">
         <label className="ws-check__label">
-          <input type="checkbox" id={`check-${task.id}`} className="ws-check__box" checked={done} disabled={!work} onChange={(e) => onTick(task, e.target.checked)} />
+          <input type="checkbox" id={`check-${task.id}`} className="ws-check__box" title={done ? 'Mark as not done' : 'Mark as done'} checked={done} disabled={!work} onChange={(e) => onTick(task, e.target.checked)} />
           <span className="ws-check__title">{task.title}</span>
         </label>
         <div className="ws-check__notes">
@@ -187,7 +187,12 @@ function Row({ task, steps, assignees, readOnly, onTick, onRemove }: RowProps) {
           {done && (task.completedBy?.kind === 'BOOKED' || task.completedBy?.kind === 'CHOSEN' || task.completedBy?.kind === 'OWN') && (
             <Link prefetch={false} href={myPlanningHref(workspace.id)} className="link-button">See it in My Planning</Link>
           )}
-          {!done && task.status !== 'NOT_NEEDED' && href && <Link prefetch={false} href={href} className="link-button ws-check__go">{recommendation!.cta}</Link>}
+          {!done && task.status !== 'NOT_NEEDED' && href && (
+            <Link prefetch={false} href={href} className="link-button ws-check__go">
+              {recommendation!.cta}
+              <span className="ws-check__arrow" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
+            </Link>
+          )}
           {manage && <button type="button" className="link-button" aria-label={`Details of ${task.title}`} aria-expanded={open === 'details'} onClick={() => setOpen(open === 'details' ? null : 'details')}>Details</button>}
           {!task.parentId && work && (open === 'details' || !manage) && (
             <button type="button" className="link-button" aria-label={`Add a step to ${task.title}`} onClick={() => setOpen('step')}>Add a step</button>

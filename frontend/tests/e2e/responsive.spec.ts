@@ -1,7 +1,9 @@
 import { expect, type Page } from '@playwright/test';
+import { VENDOR_CATEGORIES, VENDOR_CATEGORY_INFO } from '@event-platform/shared';
 import { test } from './test';
 import { firstOpenDay, pickDay } from './calendar';
 import { callApi, signInAsVendor } from './vendor';
+import { CATEGORY_LABELS } from '../../src/lib/format';
 
 /**
  * RESP-E2E: every page must fit every screen. Each page is loaded once and resized through the
@@ -148,17 +150,29 @@ test.describe('RESP-E2E layout fits every screen', () => {
 
   test('signed-out pages', async ({ page }) => {
     for (const path of ['/', '/venues', '/venues?location=vienna', '/venues?location=nowhere-at-all', '/venues/grand-aurelia-ballroom',
-      '/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/no-such-page', '/vendor', '/vendor/login', '/vendor/register']) {
+      '/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/invite/an-invitation-that-is-gone', '/no-such-page', '/vendor', '/vendor/login', '/vendor/register']) {
       await page.goto(path);
       await checkAllWidths(page, path);
     }
   });
 
   test('Explore, the categories, vendors and their options', async ({ page }) => {
-    for (const path of ['/explore', '/explore/food-catering', '/explore/transportation', '/explore/accommodation', '/explore/no-such-category',
+    for (const path of ['/explore', ...VENDOR_CATEGORIES.map((c) => `/explore/${VENDOR_CATEGORY_INFO[c].slug}`), '/explore/no-such-category', '/flights',
       '/vendors/saba-table-catering', '/vendors/meridian-chauffeurs', '/vendors/meridian-chauffeurs/rolls-royce-wraith', '/vendors/pulse-dj-collective']) {
       await page.goto(path);
       await checkAllWidths(page, path);
+    }
+  });
+
+  test('every kind of venue fits its tile on a small phone, also one that nobody offers yet', async ({ page }) => {
+    await page.goto('/venues');
+    await expect(page.locator('.category-tile__name').first()).toBeAttached();
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const label of Object.values(CATEGORY_LABELS)) {
+        await page.locator('.category-tile__name').first().evaluate((el, words) => { el.textContent = words; }, label);
+        expect(await layoutProblems(page), `${label} @${width}`).toEqual([]);
+      }
     }
   });
 
@@ -221,6 +235,37 @@ test.describe('RESP-E2E layout fits every screen', () => {
       `/planning/${id}`,
       '/my-events',
       ...['overview', 'tasks', 'guests', 'budget', 'schedule', 'ideas', 'people', 'records', 'explore', 'explore/food-catering', 'explore/vendor/saba-table-catering'].map((section) => `/my-events/${id}/${section}`),
+    ]);
+  });
+
+  test('the rest of an event: making one, venues, vehicles and flights in it, comparing, suggestions, invitations, notifications', async ({ page }) => {
+    await signIn(page);
+    const post = async (path: string, body: unknown) => {
+      const answer = await callApi(page, 'POST', path, body);
+      expect(answer.status, `${path} ${JSON.stringify(answer.body)}`).toBe(201);
+      return (answer.body as { data: { id: string; link?: string; url?: string } }).data;
+    };
+    await page.goto('/my-events/new');
+    await checkAllWidths(page, '/my-events/new, the kind');
+    await page.getByRole('radio', { name: /^Custom/ }).check();
+    await page.getByLabel('Name your event').fill('Grandmother’s ninetieth birthday');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('radio').last().check();
+    await checkAllWidths(page, '/my-events/new, the place');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByLabel('Starts')).toBeVisible();
+    await checkAllWidths(page, '/my-events/new, the details');
+
+    const { id } = await post('/workspaces', { name: 'Grandmother’s ninetieth birthday', eventType: 'CUSTOM' });
+    const invitation = await post(`/workspaces/${id}/invitations`, { channel: 'LINK', role: 'EDITOR' });
+    const suggestion = await post(`/workspaces/${id}/suggestions`, { kind: 'GENERAL', title: 'A slideshow of all the family photographs', description: 'With music from the sixties.' });
+    const departOn = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    await checkPages(page, [
+      ...['explore/transportation', 'explore/flights', `explore/flights?from=BJR&to=OSL&departOn=${departOn}&passengers=1`, 'explore/venues', 'explore/venues/grand-aurelia-ballroom',
+        'explore/vendor/meridian-chauffeurs', 'explore/vendor/meridian-chauffeurs/rolls-royce-wraith', `people/suggestions/${suggestion.id}`].map((section) => `/my-events/${id}/${section}`),
+      `/planning/${id}/transportation`,
+      new URL((invitation.url ?? invitation.link)!).pathname,
+      '/notifications',
     ]);
   });
 

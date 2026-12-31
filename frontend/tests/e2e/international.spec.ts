@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { test } from './test';
 import { newMember } from './vendor';
 
@@ -136,6 +136,23 @@ test.describe('INT-E2E planning abroad', () => {
     await expect(page.getByRole('heading', { name: 'Bahir Dar to Oslo' })).toBeVisible();
     await expect(page.getByTestId('flight-offer').first()).toContainText('1 stop in Addis Ababa');
     await noHorizontalOverflow(page);
+  });
+
+  test('INT-E2E-05 the airline, the categories and the vendors can be seen even if the page’s scripts do not arrive', async ({ page }) => {
+    await page.route(/\/_next\/static\/.*\.js/, (route) => route.fulfill({ status: 404, body: '' }));
+    const seen = async (link: Locator) => {
+      await link.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect.poll(() => link.evaluate((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))).toBe(true);
+    };
+    await page.goto('/explore');
+    const tiles = page.getByTestId('explore-categories').getByRole('link');
+    await expect(tiles).toHaveCount(11);
+    for (const tile of await tiles.all()) await seen(tile);
+    await expect(tiles.nth(1)).toContainText('Ethiopian Airlines');
+    await page.goto('/explore/transportation');
+    const cards = page.locator('section', { has: page.locator('#all-heading') }).locator('.venue-card__link');
+    await expect(cards.first()).toContainText('Ethiopian Airlines');
+    for (const card of await cards.all()) await seen(card);
   });
 
   test('INT-E2E-04 the airline is found like a vendor by anybody, and leads into the event of the person who signs in', async ({ page, browser }) => {

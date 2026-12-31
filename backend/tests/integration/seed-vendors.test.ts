@@ -82,7 +82,7 @@ describe('SEED-VND demo vendor catalogue', () => {
     expect(org.name).toBe('Vendor Collection'); // no "Demo" wording anywhere customer-facing (§8)
     expect(org.name).not.toMatch(/demo/i);
 
-    const vendors = await prisma.vendor.findMany({ include: { images: true, reviews: true, blackouts: true } });
+    const vendors = await prisma.vendor.findMany({ include: { images: { orderBy: { position: 'asc' } }, reviews: true, blackouts: true } });
     expect(vendors).toHaveLength(SAMPLE_VENDORS.length);
     for (const v of vendors) {
       const source = SAMPLE_VENDORS.find((d) => d.slug === v.slug)!;

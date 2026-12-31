@@ -335,7 +335,7 @@ The redesign is "Grand Hotel": editorial and photographic, with restrained gold 
 * **Motion:**
   * Buttons get a shine sweep and arrow nudge on hover.
   * Cards get a lift, an image zoom and a shade on hover.
-  * Grids stagger in, using CSS `nth-child` delays with a scroll reveal.
+  * Grids stagger in, using CSS `nth-child` delays with a scroll reveal. Only sections the script finds outside the screen are hidden until they come into view, so a page without its scripts is never blank.
   * Page transitions use `app/template.tsx` (`.page-enter`).
   * Images crossfade.
   * Only `transform` and `opacity` are animated.
@@ -487,6 +487,8 @@ The row says why it is done, and says it honestly: "Booked: …", "Arranged by y
 **The customer has the last word.** A tick by hand always counts. Unticking an item that ticked itself is remembered for exactly the things it was ticked for (`reopened_for`): it stays open until something new is chosen, or until that same choice is booked.
 
 **Where it shows.** The full list with its summary (what is completed, what is left) is one page. Overview and My Planning carry one card each with the progress and a link to it. Items that are arranged no longer cause reminders. Changing the kind of event brings the recommendations of the new kind and takes away only those the system put there and nobody touched (no `created_by_id`, still version 1, no steps); anything a person added, changed, ticked or asked for again stays. A copy of an event leaves out what was removed from the original, and it can be put back there. The details form sends only the fields that were edited, so saving a note never undoes a tick, a booking or a teammate's change. Suggested tasks from before keep their text, notes and dates; where two of them mean the same recommendation now, the oldest carries it and the others stay as the customer's own tasks. Events from before this feature get their list once, when they are next opened (`checklist_started_at`); archived events are left as they are.
+
+**Opening it (2026-12-31).** The page's place shows the moment Checklist is pressed (`tasks/loading.tsx`) and the list follows when its data is there; from My Planning, where the whole event has to load first, the button says "Opening…". Each open recommendation has one link with a small arrow to its category inside the event, or to the section where it is arranged. The empty circle shows a faint check, which fills when it is pressed.
 
 **Who may do what** follows the roles of §6.1e: owner and admins change the list, an editor ticks what is given to them and suggests the rest, a viewer looks.
 

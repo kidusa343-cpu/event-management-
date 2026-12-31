@@ -5,12 +5,12 @@ import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { defineConfig, devices } from '@playwright/test';
 
-// SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD come from the root .env (or CI env) — never from source.
-// Only these two are imported: loading the whole file would leak NODE_ENV into `next build`.
+// SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD and the test database come from the root .env (or CI env) — never from source.
+// Only these are imported: loading the whole file would leak NODE_ENV into `next build`.
 const rootEnv = resolve(import.meta.dirname, '..', '.env');
 if (existsSync(rootEnv)) {
   const parsed = parseEnv(readFileSync(rootEnv, 'utf8'));
-  for (const key of ['SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD'] as const) process.env[key] ??= parsed[key];
+  for (const key of ['SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD', 'DATABASE_URL_E2E'] as const) if (parsed[key]) process.env[key] ??= parsed[key];
 }
 // The vendor test account lives only in the e2e database, which every run rebuilds: its password is made up per run.
 // Workers inherit these from the main process, so they sign in with the same values the seed used.
@@ -71,7 +71,7 @@ export default defineConfig({
       timeout: 300_000,
       reuseExistingServer: false,
       // The tests stand in for the one proxy in front of the web server: they say which visitor each request is from.
-      env: { API_INTERNAL_URL: `http://127.0.0.1:${API_PORT}`, WEB_TRUSTED_PROXIES: '1', EMAIL_DELIVERY: 'off' },
+      env: { E2E_BUILD: '1', API_INTERNAL_URL: `http://127.0.0.1:${API_PORT}`, WEB_TRUSTED_PROXIES: '1', EMAIL_DELIVERY: 'off' },
     },
   ],
 });

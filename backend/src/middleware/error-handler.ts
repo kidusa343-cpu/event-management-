@@ -47,8 +47,8 @@ export function mapError(err: unknown): Mapped {
   }
   const parserError = bodyParserError(err);
   if (parserError) return parserError;
-  // Overload, not a bug: the connection pool had no free connection within its timeout (pg-pool).
-  if (err instanceof Error && err.message === 'timeout exceeded when trying to connect') {
+  // Not a bug: no free connection within the pool's timeout, or the database did not answer or went away (pg, pg-pool).
+  if (err instanceof Error && /^(timeout exceeded when trying to connect|Connection terminated\b)/.test(err.message)) {
     return { status: 503, code: 'SERVICE_UNAVAILABLE', message: 'Service temporarily unavailable', expected: false };
   }
 

@@ -333,6 +333,12 @@
   color: var(--ink-muted);
 }
 
+/* The way back above a heading: looks as small as before, and is large enough for a finger. */
+.eyebrow > a {
+  margin-block: -0.8rem;
+  padding-block: 0.8rem;
+}
+
 .ws-head__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1288,11 +1294,20 @@ details.ws-more[open] > :not(summary) {
   top: 44%;
   width: 0.36rem;
   height: 0.72rem;
-  border: solid var(--button-ink);
+  border: solid var(--ink-muted);
   border-width: 0 2px 2px 0;
+  opacity: 0.45; /* faint while open: a check to press */
+  transform: translate(-50%, -50%) rotate(45deg) scale(0.85);
+  transition: transform 0.3s var(--ease-out), opacity 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+}
+
+.ws-check__box:disabled:not(:checked)::before {
   opacity: 0;
-  transform: translate(-50%, -50%) rotate(45deg) scale(0.4);
-  transition: transform 0.3s var(--ease-out), opacity 0.2s var(--ease-out);
+}
+
+.ws-check__box:hover:not(:disabled, :checked)::before {
+  border-color: var(--accent);
+  opacity: 1;
 }
 
 .ws-check .ws-check__box:hover:not(:disabled) {
@@ -1305,6 +1320,7 @@ details.ws-more[open] > :not(summary) {
 }
 
 .ws-check__box:checked::before {
+  border-color: var(--button-ink);
   opacity: 1;
   transform: translate(-50%, -50%) rotate(45deg) scale(1);
 }
@@ -1367,8 +1383,43 @@ details.ws-more[open] > :not(summary) {
 }
 
 .ws-check__actions .ws-check__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
   color: var(--accent-ink);
   font-weight: 600;
+}
+
+.ws-check__actions .ws-check__go::after {
+  right: 2.9rem; /* under the words, not the arrow */
+}
+
+.ws-check__arrow {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  transition: background-color 0.25s var(--ease-out), color 0.25s var(--ease-out), transform 0.35s var(--ease-spring);
+}
+
+.ws-check__arrow svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ws-check__go:is(:hover, :focus-visible) .ws-check__arrow {
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--button-ink);
+  transform: translateX(3px);
 }
 
 .ws-check__remove {
@@ -1416,6 +1467,45 @@ details.ws-more[open] > :not(summary) {
 .ws-checks--steps .ws-check .ws-check__box {
   width: 1.3rem;
   height: 1.3rem;
+}
+
+/* The list's place while it is on its way (tasks/loading.tsx). */
+.ws-checks--wait {
+  animation: ws-wait 0.9s 0.15s var(--ease-in-out) infinite alternate both;
+}
+
+.ws-checks--wait .ws-check {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  min-height: 4.6rem;
+}
+
+.ws-checks--wait span {
+  width: min(16rem, 60%);
+  height: 0.9rem;
+  border-radius: 1rem;
+  background: var(--line);
+}
+
+.ws-checks--wait span:first-child {
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.ws-checks--wait .ws-check:nth-child(3n) span:last-child {
+  width: min(9rem, 40%);
+}
+
+.ws-checks--wait .ws-check:nth-child(3n + 1) span:last-child {
+  width: min(12rem, 50%);
+}
+
+@keyframes ws-wait {
+  from {
+    opacity: 0.35;
+  }
 }
 
 .ws-check-add {
@@ -1482,6 +1572,10 @@ details.ws-more[open] > :not(summary) {
   margin: 0 0 0.7rem;
 }
 
+.ws-checkcard .button {
+  min-width: 11rem; /* as wide while it says "Opening…" */
+}
+
 @media (max-width: 640px) {
   .ws-check {
     padding: 0.6rem 0;
@@ -1509,6 +1603,24 @@ details.ws-more[open] > :not(summary) {
     width: auto;
     padding: 0.7rem 0.75rem;
     font-size: 0.92rem;
+  }
+
+  .ws-check__actions .ws-check__go {
+    display: inline-flex;
+    padding: 0.6rem 0.2rem 0.6rem 0.75rem;
+  }
+
+  .ws-check__actions .ws-check__go::after {
+    right: 2.35rem;
+  }
+
+  .ws-check__actions .ws-check__go + .link-button {
+    padding-inline: 0.5rem 0; /* beside the longest words, too */
+  }
+
+  .ws-check__actions .ws-check__go + .link-button::after {
+    left: 0.5rem;
+    right: 0;
   }
 
   .ws-check__remove {
@@ -1772,7 +1884,8 @@ details.ws-more[open] > :not(summary) {
   .ws-body,
   .ws-item,
   .ws-idea,
-  .ws-toast {
+  .ws-toast,
+  .ws-checks--wait {
     animation: none;
   }
 

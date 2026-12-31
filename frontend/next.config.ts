@@ -18,7 +18,11 @@ const securityHeaders = [
   ...(isProd ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
 ];
 
+/** The browser tests build into a folder of their own: they must never replace the files of an app that is running. */
+const testBuild = process.env.E2E_BUILD === '1';
+
 const nextConfig: NextConfig = {
+  ...(testBuild ? { distDir: '.next-e2e', typescript: { tsconfigPath: 'tsconfig.e2e.json' } } : {}),
   poweredByHeader: false,
   reactStrictMode: true,
   transpilePackages: ['@event-platform/shared'],
