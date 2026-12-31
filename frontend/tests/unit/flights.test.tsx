@@ -139,10 +139,14 @@ describe('FLT-UI searching', () => {
 
   it('FLT-UI-07 without a connected airline there is no form and no promise, only the truth', async () => {
     server.getFlightService.mockResolvedValue({ ...MOCK, available: false, sample: false, discountPercent: 0 });
-    await view(SEARCH);
+    const { container } = await view(SEARCH);
     expect(screen.queryByRole('search')).toBeNull();
     expect(server.searchFlights).not.toHaveBeenCalled();
     expect(screen.getByText(/not available yet/)).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/save an option/i); // there is none to save
+    // It is still worth opening: who the airline is and where it flies, without leaving the event.
+    for (const name of ['About Ethiopian Airlines', 'Where you can fly']) expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'More transportation' })).toHaveAttribute('href', `${BASE}/transportation`);
   });
 
   it('FLT-UI-08 a real offer carries no sample label', async () => {

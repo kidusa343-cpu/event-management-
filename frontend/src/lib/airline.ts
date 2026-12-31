@@ -4,7 +4,10 @@ import type { DestinationValue } from './destination';
 import { formatRating } from './format';
 import { marketLinks } from './market-links';
 
-/** The one airline, as the marketplace shows a vendor. It is no row in `vendors`: nobody edits, reviews or copies it. */
+/**
+ * The one airline, as the marketplace shows a vendor. It is no row in `vendors`: nobody edits, reviews or copies it.
+ * It is listed everywhere and always; only searching and booking its flights waits until it is connected (`FlightService`).
+ */
 export const AIRLINE_VENDOR = {
   name: AIRLINE,
   country: 'Ethiopia',
@@ -20,13 +23,16 @@ export const AIRLINE_VENDOR = {
 } as const;
 
 /** Stands where other vendors show their starting price: a fare depends on the trip, and a made-up one is never advertised. */
-export const airlinePriceNote = (service: FlightService) => (service.sample ? 'Sample flights for testing' : 'Fares by route and date');
+export function airlinePriceNote(service: FlightService | null): string {
+  if (!service?.available) return 'Booking not available yet';
+  return service.sample ? 'Sample flights for testing' : 'Fares by route and date';
+}
 
 export const isAirlineHome = ({ country, city }: DestinationValue) =>
   country === AIRLINE_VENDOR.country && (!city || city === AIRLINE_VENDOR.city);
 
 /** The airline as a card of the 3D showcase carousel, like `vendorShowcaseItem`. */
-export function airlineShowcaseItem(service: FlightService, base = ''): ShowcaseItem {
+export function airlineShowcaseItem(service: FlightService | null, base = ''): ShowcaseItem {
   return {
     id: 'ethiopian-airlines',
     href: marketLinks(base).flights,

@@ -152,7 +152,7 @@ describe('DST-UI marketplace pages with a destination', () => {
     const { unmount } = render(await ExploreHome({}));
     expect(api.getVendorCategories.mock.calls).toEqual([[]]);
     expect(hrefs(screen.getByTestId('explore-categories'))).toContain('/explore/food-catering');
-    expect(screen.getByText('14 vendors across nine categories, plus the venue collection.')).toBeInTheDocument();
+    expect(screen.getByText('15 vendors across nine categories, plus the venue collection.')).toBeInTheDocument(); // 9, 5 and the airline
     unmount();
 
     render(await ExploreHome({ params: { country: 'Italy' } }));
@@ -161,8 +161,8 @@ describe('DST-UI marketplace pages with a destination', () => {
     expect(within(tiles).getByText('2 vendors')).toBeInTheDocument();
     expect(within(tiles).getByText('0 vendors')).toBeInTheDocument();
     expect(screen.getByText('2 vendors in Italy across nine categories, plus the venue collection.')).toBeInTheDocument();
-    // A category without vendors there keeps its usual photo.
-    expect(tiles.querySelectorAll('img')).toHaveLength(3);
+    // A category without vendors there keeps its usual photo; the fourth is the airline's plane.
+    expect(tiles.querySelectorAll('img')).toHaveLength(4);
     expect(api.searchVendors).toHaveBeenLastCalledWith({ country: 'Italy', limit: '24' });
   });
 
@@ -179,7 +179,9 @@ describe('DST-UI marketplace pages with a destination', () => {
   it('Explore inside an event stays in the event', async () => {
     render(await ExploreHome({ base: BASE, eventName: 'Our wedding', params: { country: 'Italy' } }));
     expect(screen.getByRole('search', { name: 'Choose a destination' })).toHaveAttribute('action', BASE);
-    expect(hrefs(screen.getByTestId('explore-categories')).every((h) => h!.startsWith(BASE) && h!.endsWith('?country=Italy'))).toBe(true);
+    const [venues, airline, ...others] = hrefs(screen.getByTestId('explore-categories'));
+    expect(airline).toBe(`${BASE}/flights`); // it is at home in one country, and flies to all of them
+    expect([venues, ...others].every((h) => h!.startsWith(BASE) && h!.endsWith('?country=Italy'))).toBe(true);
   });
 });
 

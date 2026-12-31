@@ -29,9 +29,8 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
     getFlightService(),
   ]);
   const usualCover = new Map(everywhere.map((c) => [c.category, c.coverImage]));
-  const flights = airline?.available ? airline : null;
   // Where it is at home the airline counts among the transportation vendors, as on their page.
-  const listsAirline = !!flights && (!place || isAirlineHome(destination));
+  const listsAirline = !place || isAirlineHome(destination);
   const categories = (there ?? everywhere).map((c) => ({ ...c, vendorCount: c.vendorCount + (listsAirline && c.category === 'TRANSPORTATION' ? 1 : 0), coverImage: c.coverImage ?? usualCover.get(c.category) ?? null }));
   const byCategory = new Map(categories.map((c) => [c.category, c]));
   const venueCover = venues.data[0]?.coverImage ?? null;
@@ -42,16 +41,18 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
   const slides = tiles.filter((t) => t.cover).slice(0, 6).map((t) => ({ src: t.cover!.url, caption: t.label }));
   const vendorTotal = categories.reduce((n, c) => n + c.vendorCount, 0);
 
-  const gridTiles = flights
-    ? [tiles[0]!, { key: 'AIRLINE' as const, label: AIRLINE_VENDOR.name, href: links.flights, blurb: 'Flights for you and your guests', cover: AIRLINE_VENDOR.cover, note: '1 vendor' }, ...tiles.slice(1)]
-    : tiles;
+  const gridTiles = [
+    tiles[0]!,
+    { key: 'AIRLINE' as const, label: AIRLINE_VENDOR.name, href: links.flights, blurb: 'Flights for you and your guests', cover: AIRLINE_VENDOR.cover, note: '1 vendor' },
+    ...tiles.slice(1),
+  ];
   const showcase = [
-    ...(flights && listsAirline ? [airlineShowcaseItem(flights, base)] : []),
+    ...(listsAirline ? [airlineShowcaseItem(airline, base)] : []),
     ...featured.data.map((f) => vendorShowcaseItem(f, base)),
   ];
   const filter = <DestinationFilter key={place} destinations={destinations} value={destination} action={links.explore} />;
   const grid = (
-    <ul className="explore-tiles stagger" data-airline={flights ? true : undefined} data-testid="explore-categories">
+    <ul className="explore-tiles stagger" data-airline data-testid="explore-categories">
       {gridTiles.map((t, i) => (
         <li key={t.key} className="explore-tile" data-feature={i === 0 || undefined} data-bright={t.key === 'AIRLINE' || undefined}>
           <Link href={t.href} {...(links.inWorkspace ? { prefetch: false } : {})} className="explore-tile__link">
@@ -117,7 +118,7 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
       <Reveal className="container section" aria-labelledby="categories">
         <header className="section__header section__header--split">
           <div>
-            <p className="eyebrow">{flights ? 'Eleven' : 'Ten'} ways to plan</p>
+            <p className="eyebrow">Eleven ways to plan</p>
             <h2 id="categories" className="section__title">Choose where to begin</h2>
           </div>
           {vendorTotal > 0 && <p className="section__lede">{vendorTotal} {vendorTotal === 1 ? 'vendor' : 'vendors'}{place ? ` in ${place}` : ''} across nine categories, plus the venue collection.</p>}

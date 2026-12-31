@@ -9,13 +9,12 @@ import { WsImage } from './PlanBits';
 
 /**
  * The ten categories as photo cards, shown first when an event opens. Each opens that category's
- * listings inside the event; a badge says how much of it is already in the plan. With flights to
- * search (`airline`), the one airline stands beside the venues, as in Explore.
+ * listings inside the event; a badge says how much of it is already in the plan. The one
+ * airline stands beside the venues, as in Explore.
  */
-export function CategoryCards({ workspaceId, counts, airline = false, title = 'What would you like to plan?' }: {
+export function CategoryCards({ workspaceId, counts, title = 'What would you like to plan?' }: {
   workspaceId: string;
   counts: Partial<Record<PlanCategory, number>>;
-  airline?: boolean;
   title?: string;
 }) {
   return (
@@ -36,7 +35,7 @@ export function CategoryCards({ workspaceId, counts, airline = false, title = 'W
                 </span>
               </Link>
             </li>
-            {airline && c === 'VENUES' && (
+            {c === 'VENUES' && (
               <li className="ws-catgrid__item" data-bright="">
                 <Link prefetch={false} href={marketLinks(workspaceMarketBase(workspaceId)).flights} className="ws-catgrid__link">
                   <WsImage url={AIRLINE_VENDOR.cover.url} alt="" sizes="(max-width: 640px) 46vw, 20vw" className="ws-catgrid__image" />

@@ -6,7 +6,7 @@ import { AIRLINE_VENDOR, airlinePriceNote } from '@/lib/airline';
 import { marketLinks } from '@/lib/market-links';
 
 /** The airline among the vendors: the parts of `VendorCard` in the same places. */
-export function AirlineCard({ service, base = '' }: { service: FlightService; base?: string }) {
+export function AirlineCard({ service, base = '' }: { service: FlightService | null; base?: string }) {
   return (
     <article className="venue-card vendor-card">
       <Link prefetch={false} href={marketLinks(base).flights} className="venue-card__link">

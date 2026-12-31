@@ -23,7 +23,7 @@ Only the proxy is reachable from the internet. Web server, API and database are 
 
 **It takes no payments.** Bookings are made without any payment.
 
-**It sells no flights yet.** Ethiopian Airlines' booking service is not connected, so flights are off in production and the pages say that they cannot be booked yet. The made-up flights of the development setup are refused there. What is needed: [`ethiopian-airlines.md`](ethiopian-airlines.md).
+**It sells no flights yet.** Ethiopian Airlines' booking service is not connected, so flights are off in production: the airline is listed like a vendor, and its pages say that flights cannot be booked yet. The made-up flights of the development setup are refused there. What is needed: [`ethiopian-airlines.md`](ethiopian-airlines.md).
 
 ## 2. What you need
 

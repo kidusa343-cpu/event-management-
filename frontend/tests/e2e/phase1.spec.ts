@@ -44,8 +44,8 @@ test.describe('THEME-E2E appearance modes', () => {
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-theme', 'classic');
     for (const [label, value] of [['Dark', 'dark'], ['Light', 'light'], ['Classic', 'classic'], ['Dark', 'dark']] as const) {
-      // Users click the visible label; the native radio inside stays keyboard-accessible.
-      await page.getByRole('radiogroup', { name: 'Appearance' }).getByText(label, { exact: true }).click();
+      // Users click the icon; the native radio inside stays keyboard-accessible.
+      await page.getByRole('radiogroup', { name: 'Appearance' }).getByTitle(label, { exact: true }).click();
       await expect(page.getByRole('radio', { name: label })).toBeChecked();
       await expect(html).toHaveAttribute('data-theme', value);
     }
@@ -55,6 +55,38 @@ test.describe('THEME-E2E appearance modes', () => {
     expect((await context.cookies()).find((c) => c.name === 'theme')?.value).toBe('dark');
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(bg).toBe('rgb(17, 16, 14)');
+  });
+
+  test('THEME-E2E-02 icons only: every mode can be told apart, a change needs no reload, and it stays from page to page', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' }); // with the fade people see
+    await page.goto('/explore');
+    const html = page.locator('html');
+    const group = page.getByRole('radiogroup', { name: 'Appearance' });
+    const option = (name: string) => group.getByTitle(name, { exact: true });
+    for (const name of ['Classic', 'Dark', 'Light']) {
+      await expect(option(name).locator('svg')).toBeVisible();
+      const box = (await group.getByText(name, { exact: true }).boundingBox())!;
+      expect(box.width * box.height).toBeLessThanOrEqual(1); // its name is for screen readers only
+    }
+    await page.evaluate(() => { (window as { sameDocument?: boolean }).sameDocument = true; });
+    const look = (name: string) => option(name).evaluate((el) => { const s = getComputedStyle(el); return { background: s.backgroundColor, icon: s.color }; });
+
+    // One after the other, faster than a fade takes: the last choice counts.
+    for (const name of ['Dark', 'Light', 'Classic', 'Light', 'Dark']) await option(name).click();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
+    await expect.poll(async () => (await look('Dark')).background !== (await look('Light')).background).toBe(true);
+    await expect.poll(async () => (await look('Dark')).icon !== (await look('Light')).icon).toBe(true);
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(17, 16, 14)');
+
+    await page.getByTestId('explore-categories').getByRole('link', { name: /^Transportation/ }).click();
+    await expect(page).toHaveURL(/\/explore\/transportation$/);
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
+    expect(await page.evaluate(() => (window as { sameDocument?: boolean }).sameDocument)).toBe(true); // never reloaded
+    await page.reload();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
   });
 });
 

@@ -506,6 +506,28 @@ test.describe('VW-E2E vendor website', () => {
     await expect(message(page)).toContainText('Your profile is saved.');
   });
 
+  test('VW-E2E-09 the appearance chosen in the account menu holds on the marketplace and back, and is marked there', async ({ page }) => {
+    const html = page.locator('html');
+    const marked = (name: string) => expect(page.getByRole('radio', { name })).toBeChecked();
+    await signInAsVendor(page);
+    await page.getByRole('button', { name: /^Account menu/ }).click();
+    await marked('Classic');
+    await page.getByRole('radiogroup', { name: 'Appearance' }).getByTitle('Dark').click();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await marked('Dark');
+    await page.getByRole('link', { name: 'Visit the marketplace' }).click();
+    await expect(page).toHaveURL(/\/venues$/);
+    await marked('Dark');
+    await page.getByRole('radiogroup', { name: 'Appearance' }).getByTitle('Light').click();
+    await page.getByRole('link', { name: 'Manage' }).click();
+    await expect(page).toHaveURL(/\/vendor\/dashboard$/);
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    await page.getByRole('button', { name: /^Account menu/ }).click();
+    await marked('Light');
+    await page.reload();
+    await expect(html).toHaveAttribute('data-theme', 'light');
+  });
+
   test('VW-E2E-06 a strict content policy holds on every vendor page', async ({ page }) => {
     const problems = watchProblems(page);
     const check = async (path: string) => {

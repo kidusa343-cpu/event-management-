@@ -326,7 +326,7 @@ test.describe('NAV-E2E navigation bar', () => {
       await expect(nav).toBeHidden();
       await menu.click();
       for (const item of [...['Explore', 'My Planning', 'Manage', 'Account'].map((name) => nav.getByRole('link', { name })),
-        nav.getByRole('button', { name: 'Sign out' }), page.getByRole('radiogroup', { name: 'Appearance' }).getByText('Dark')]) {
+        nav.getByRole('button', { name: 'Sign out' }), page.getByRole('radiogroup', { name: 'Appearance' }).getByTitle('Dark')]) {
         await item.click({ trial: true }); // scrolls it into view and proves nothing covers it
         await expect(item).toBeInViewport({ ratio: 0.95 }); // allow sub-pixel rounding
       }

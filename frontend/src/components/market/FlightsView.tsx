@@ -1,10 +1,12 @@
 import { AIRLINE, CABIN_LABELS, SAMPLE_FLIGHT_NOTE, flightPriceLines, passengerCount, type FlightJourney, type FlightOffer, type PlanItem, type Workspace } from '@event-platform/shared';
 import { FlightOfferActions } from '@/components/booking/FlightOfferActions';
 import { MarketLink as Link } from '@/components/market/MarketLink';
+import { AIRLINE_VENDOR } from '@/lib/airline';
 import { bookableDates, cityOf, describeJourney, flightDefaults, isFlightField, placeOf, readFlightSearch } from '@/lib/flights';
 import { marketLinks } from '@/lib/market-links';
 import { getFlightService, searchFlights } from '@/lib/server-api';
 import { formatPrice } from '@/lib/vendor-format';
+import { AirlineFacts } from './AirlineFacts';
 import { FlightSearchForm } from './FlightSearchForm';
 
 function Journey({ label, journey }: { label: string; journey: FlightJourney }) {
@@ -64,14 +66,17 @@ export async function FlightsView({ base, event, items, params }: {
         <p className="eyebrow">Getting there</p>
         <h1 id="flights-title" className="section__title">Flights with {AIRLINE}</h1>
       </div>
-      <p className="section__lede">For you or your guests. Save an option to My Choices or Maybe and it counts with the rest of your event.</p>
+      <p className="section__lede">
+        {service?.available ? 'For you or your guests. Save an option to My Choices or Maybe and it counts with the rest of your event.' : `${AIRLINE_VENDOR.tagline}.`}
+      </p>
     </header>
   );
   if (!service?.available) {
     return (
       <section className="container section flights" aria-labelledby="flights-title">
         {head}
-        <p className="empty">Flight booking is not available yet. It opens here once {AIRLINE} is connected. <Link href={links.explore}>Back to all categories</Link></p>
+        <div className="venue__content"><AirlineFacts service={service} /></div>
+        <Link href={links.category('TRANSPORTATION')} className="button button--ghost button--arrow">More transportation</Link>
       </section>
     );
   }

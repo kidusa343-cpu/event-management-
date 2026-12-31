@@ -55,8 +55,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
   const [all, results, service] = await Promise.all([
     searchVendors({ category, ...destination, limit: '50' }),
     searching ? searchVendors({ ...query, ...destination, limit: '50' }) : Promise.resolve(null),
-    // For the vendors here, and for the category rail, which only the public pages have.
-    transport || !links.inWorkspace ? getFlightService() : Promise.resolve(null),
+    transport ? getFlightService() : Promise.resolve(null),
   ]);
   // An empty destination still opens with the category's own photos.
   const pictured = place && all.data.length === 0 ? (await searchVendors({ category, limit: '12' })).data : all.data;
@@ -75,11 +74,10 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
   const currencies = values.sort === 'price' && results ? [...new Set(results.data.map((v) => v.currency))] : [];
   // The one airline stands among the transportation vendors. A search finds it where it is at home; for other places, and for
   // questions it has no answer to (a date, a kind of car), a strip offers the flight there instead.
-  const flights = service?.available ? service : null;
-  const airline = transport && flights && (!place || isAirlineHome(destination))
-    && !(values.location || values.date || values.guests || values.tags?.length) ? flights : null;
+  const airline = transport && (!place || isAirlineHome(destination))
+    && !(values.location || values.date || values.guests || values.tags?.length);
   const countOf = (vendors: readonly unknown[]) => vendors.length + (airline ? 1 : 0);
-  const airlineCard = airline && <AirlineCard service={airline} base={base} />;
+  const airlineCard = airline && <AirlineCard service={service} base={base} />;
   const chosen = tagLabels(values.tags ?? [], category);
 
   return (
@@ -104,7 +102,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
             {exploreEntries().map((e) => (
               <Fragment key={e.key}>
                 <li><Link href={withDestination(e.href, destination)} className="chip" aria-current={e.key === category ? 'page' : undefined}>{e.label}</Link></li>
-                {e.key === 'VENUES' && flights && <li><Link prefetch={false} href={links.flights} className="chip">{AIRLINE_VENDOR.name}</Link></li>}
+                {e.key === 'VENUES' && <li><Link prefetch={false} href={links.flights} className="chip">{AIRLINE_VENDOR.name}</Link></li>}
               </Fragment>
             ))}
           </ul>
@@ -116,7 +114,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
         <DestinationFilter key={place} destinations={destinations} value={destination} action={links.category(category)} keep={keep} />
         <VendorFilters category={category} values={{ ...values, ...destination }} base={base} />
         {invalid && <p role="alert" className="notice notice--error">Some filters were not valid and were ignored.</p>}
-        {transport && !airline && <FlightsEntry service={flights} base={base} />}
+        {transport && !airline && <FlightsEntry service={service} base={base} />}
       </section>
 
       {results && (
@@ -157,7 +155,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
             <h2 id="cat-featured-heading" className="section__title">{look.featuredTitle}</h2>
           </div>
           <ShowcaseCarousel items={[
-            ...(airline ? [airlineShowcaseItem(airline, base)] : []),
+            ...(airline ? [airlineShowcaseItem(service, base)] : []),
             ...[...featured, ...all.data.filter((v) => !v.featured)].map((x) => vendorShowcaseItem(x, base)),
           ]} label={`${info.label} vendors`} />
         </section>

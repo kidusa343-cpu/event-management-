@@ -592,7 +592,7 @@ code {
   cursor: progress;
 }
 
-/* Theme switcher: segmented control */
+/* Theme switcher: three icons in one pill, the chosen one raised and filled in */
 .theme-switcher {
   margin: 0;
   padding: 0;
@@ -603,20 +603,19 @@ code {
 .theme-switcher__options {
   display: inline-flex;
   gap: 0.15rem;
-  padding: 0.22rem;
+  padding: 0.2rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--surface-2);
 }
 
 .theme-switcher__option {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.32rem 0.7rem;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
   border-radius: var(--radius-pill);
-  font-size: 0.78rem;
-  font-weight: 600;
   color: var(--ink-muted);
   cursor: pointer;
   transition: background-color 0.3s var(--ease-out), color 0.3s var(--ease-out), box-shadow 0.3s var(--ease-out);
@@ -628,7 +627,7 @@ code {
 
 .theme-switcher__option[data-active='true'] {
   background: var(--surface);
-  color: var(--ink);
+  color: var(--accent-ink);
   box-shadow: var(--shadow-sm);
 }
 
@@ -637,23 +636,39 @@ code {
   outline-offset: 2px;
 }
 
-.theme-swatch {
-  width: 0.8rem;
-  height: 0.8rem;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+.theme-switcher__icon {
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.theme-swatch--classic {
-  background: linear-gradient(135deg, #1b3a2f 50%, #c49a5a 50%);
+.theme-switcher__shape {
+  fill: currentColor;
+  fill-opacity: 0;
+  transition: fill-opacity 0.3s var(--ease-out);
 }
 
-.theme-swatch--dark {
-  background: linear-gradient(135deg, #11100e 50%, #d2ae74 50%);
+.theme-switcher__option[data-active='true'] .theme-switcher__shape {
+  fill-opacity: 1;
 }
 
-.theme-swatch--light {
-  background: linear-gradient(135deg, #ffffff 50%, #121212 50%);
+/* A change of mode: the whole page fades over at once (`applyTheme`), and can be used meanwhile. */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.3s;
+}
+
+/* The page's own, slower fade would run on top of it. */
+html:active-view-transition body {
+  transition: none;
 }
 
 /* ── Buttons ──────────────────────────────────────────────────────────────── */
@@ -3107,7 +3122,7 @@ input[type='radio'] {
 
   .theme-switcher__option {
     flex: 1;
-    justify-content: center;
+    height: 2.75rem;
   }
 
   .site-nav__links a[aria-current='page'] {

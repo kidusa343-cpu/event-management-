@@ -3,11 +3,12 @@ import { AIRLINE, MAX_FLIGHT_PASSENGERS, SAMPLE_FLIGHT_NOTE, type WorkspaceCard 
 import { Picture } from '@/components/Picture';
 import { Reveal } from '@/components/Reveal';
 import { VerificationBadge } from '@/components/VerificationBadge';
-import { AIRLINE_VENDOR } from '@/lib/airline';
-import { airportGroups, flightQuery } from '@/lib/flights';
+import { AIRLINE_VENDOR, airlinePriceNote } from '@/lib/airline';
+import { flightQuery } from '@/lib/flights';
 import { marketLinks, workspaceMarketBase } from '@/lib/market-links';
 import { getCurrentUser, getFlightService, getWorkspaces } from '@/lib/server-api';
 import { formatEventDates } from '@/lib/workspace-format';
+import { AirlineFacts } from './AirlineFacts';
 
 const links = marketLinks();
 
@@ -60,7 +61,7 @@ async function WhereTo({ query }: { query: string }) {
   return <ul className="flights__list">{events.map((e) => <EventChoice key={e.id} event={e} query={query} />)}</ul>;
 }
 
-/** The one airline on the marketplace, on a page made like every vendor's (`VendorProfile`). Searching and booking happen inside an event. */
+/** The one airline on the marketplace, on a page made like every vendor's (`VendorProfile`). Searching and booking happen inside an event, once the airline is connected. */
 export async function AirlineView({ params }: { params: Record<string, string | string[] | undefined> }) {
   const service = await getFlightService();
   const whereTo = service?.available ? await WhereTo({ query: flightQuery(params) }) : null;
@@ -85,13 +86,9 @@ export async function AirlineView({ params }: { params: Record<string, string | 
         </div>
       </header>
 
-      {!service?.available ? (
-        <section className="container section" aria-label="Flights">
-          <p className="empty">Flight booking is not available yet. It opens here once {AIRLINE} is connected. <Link prefetch={false} href={links.explore}>Back to all categories</Link></p>
-        </section>
-      ) : (
-        <div className="container venue__layout vendor-profile__layout">
-          <div className="venue__content">
+      <div className="container venue__layout vendor-profile__layout">
+        <div className="venue__content">
+          {service?.available && (
             <Reveal id="fly" aria-labelledby="fly-h">
               <header className="vendor-profile__section-head">
                 <p className="eyebrow">Search flights</p>
@@ -101,32 +98,11 @@ export async function AirlineView({ params }: { params: Record<string, string | 
               {service.sample && <p className="notice flights__sample"><strong>{SAMPLE_FLIGHT_NOTE}</strong></p>}
               {whereTo}
             </Reveal>
+          )}
 
-            <Reveal aria-labelledby="about-h">
-              <h2 id="about-h" className="section__title section__title--small">About {AIRLINE}</h2>
-              <p className="prose">
-                {AIRLINE} is the national airline of Ethiopia and flies from Addis Ababa. Here you find its flights for yourself or your
-                guests, compare the tickets, and keep the one you choose beside the venue, the cars and everything else you plan.
-                {service.sample && ' The airline is not connected yet: the flights you find are samples for testing.'}
-              </p>
-              <ul className="list list--columns">
-                <li>Economy and Business</li>
-                <li>One way or return</li>
-                <li>Up to {MAX_FLIGHT_PASSENGERS} passengers at once</li>
-                <li>Taxes included in the total</li>
-              </ul>
-            </Reveal>
+          <AirlineFacts service={service} />
 
-            <Reveal aria-labelledby="places-h">
-              <h2 id="places-h" className="section__title section__title--small">Where you can fly</h2>
-              <dl className="specs flights__places">
-                {airportGroups.map((g) => (
-                  <div key={g.country} className="specs__row"><dt>{g.country}</dt><dd>{[...new Set(g.airports.map((a) => a.city))].join(', ')}</dd></div>
-                ))}
-              </dl>
-              <p className="field-hint">Going somewhere {AIRLINE} does not fly, such as Reykjavik? Fly to Oslo, Copenhagen or London and continue from there with another airline.</p>
-            </Reveal>
-
+          {service?.available && (
             <Reveal aria-labelledby="policies-h">
               <h2 id="policies-h" className="section__title section__title--small">Booking terms</h2>
               <ul className="list">
@@ -135,23 +111,29 @@ export async function AirlineView({ params }: { params: Record<string, string | 
               </ul>
               <p><strong>Cancellation:</strong> In My Planning, until the flight leaves.</p>
             </Reveal>
+          )}
 
-            <Reveal aria-labelledby="reviews-h">
-              <h2 id="reviews-h" className="section__title section__title--small">Reviews</h2>
-              <p>{AIRLINE_VENDOR.rating}.</p>
-            </Reveal>
-          </div>
-
-          <aside className="venue__aside" aria-label={`About ${AIRLINE}’s prices`}>
-            <div className="venue__sticky">
-              <p className="venue__price">Fares by trip</p>
-              <p className="field-hint">A ticket’s price depends on the route, the dates and the class. You see the total, taxes included, before you choose.</p>
-              <a href="#fly" className="button button--primary">Search flights</a>
-              <Link prefetch={false} href={links.category('TRANSPORTATION')} className="button button--ghost button--arrow">More transportation</Link>
-            </div>
-          </aside>
+          <Reveal aria-labelledby="reviews-h">
+            <h2 id="reviews-h" className="section__title section__title--small">Reviews</h2>
+            <p>{AIRLINE_VENDOR.rating}.</p>
+          </Reveal>
         </div>
-      )}
+
+        <aside className="venue__aside" aria-label={`About ${AIRLINE}’s prices`}>
+          <div className="venue__sticky">
+            <p className="venue__price">Fares by trip</p>
+            {service?.available ? (
+              <>
+                <p className="field-hint">A ticket’s price depends on the route, the dates and the class. You see the total, taxes included, before you choose.</p>
+                <a href="#fly" className="button button--primary">Search flights</a>
+              </>
+            ) : (
+              <p className="field-hint">A ticket’s price depends on the route, the dates and the class. {airlinePriceNote(service)}.</p>
+            )}
+            <Link prefetch={false} href={links.category('TRANSPORTATION')} className="button button--ghost button--arrow">More transportation</Link>
+          </div>
+        </aside>
+      </div>
     </article>
   );
 }

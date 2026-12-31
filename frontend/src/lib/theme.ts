@@ -19,9 +19,21 @@ export function parseTheme(value: unknown): Theme {
 /**
  * Applies and persists the mode. The cookie lets the server render the right `data-theme`
  * on the first byte (no flash); localStorage mirrors it for client-only reads.
+ * Where the browser can, the whole page fades over in one short step; otherwise it changes at once.
  */
 export function applyTheme(theme: Theme, doc: Document = document): void {
-  doc.documentElement.dataset['theme'] = theme;
+  const root = doc.documentElement;
+  const show = () => { root.dataset['theme'] = theme; };
+  const lessMotion = doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (doc.startViewTransition && !lessMotion) {
+    const fade = doc.startViewTransition(show);
+    // A next choice cuts this fade short, and a hidden page has none: the mode is applied all the same.
+    fade.ready.catch(() => {});
+    // It begins once the browser has a picture of the page. If that takes long, the mode does not wait for it.
+    setTimeout(() => { if (root.dataset['theme'] !== theme) fade.skipTransition(); }, 150);
+  } else {
+    show();
+  }
   doc.cookie = `${THEME_COOKIE}=${theme}; path=/; max-age=31536000; samesite=lax`;
   try {
     doc.defaultView?.localStorage.setItem(THEME_STORAGE_KEY, theme);

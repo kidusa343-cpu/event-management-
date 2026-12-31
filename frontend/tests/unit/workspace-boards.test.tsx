@@ -507,23 +507,23 @@ describe('WS-API client helpers', () => {
 });
 
 describe('WS-UI-CATS the ten categories on the workspace landing', () => {
-  it('WS-UI-28 shows all ten categories as photo cards, each opening its listings inside the event', async () => {
+  it('WS-UI-28 shows all ten categories and the airline as photo cards, each opening its listings inside the event', async () => {
     const { CategoryCards } = await import('@/components/workspace/CategoryCards');
     render(<CategoryCards workspaceId={WS_ID} counts={{ VENUES: 1, TRANSPORTATION: 2 }} />);
     const links = within(screen.getByTestId('workspace-categories')).getAllByRole('link');
     expect(links.map((a) => a.querySelector('.ws-catgrid__name')?.textContent)).toEqual([
-      'Venues', 'Food & Catering', 'Transportation', 'Decoration & Setup', 'Photography & Media',
+      'Venues', 'Ethiopian Airlines', 'Food & Catering', 'Transportation', 'Decoration & Setup', 'Photography & Media',
       'Rentals & Equipment', 'Accommodation', 'Entertainment', 'Activities & Experiences', 'Other Services',
     ]);
     expect(links[0]).toHaveAttribute('href', `/my-events/${WS_ID}/explore/venues`);
-    expect(links[2]).toHaveAttribute('href', `/my-events/${WS_ID}/explore/transportation`);
-    expect(links[2]).toHaveTextContent('2 in your plan');
+    expect(links[3]).toHaveAttribute('href', `/my-events/${WS_ID}/explore/transportation`);
+    expect(links[3]).toHaveTextContent('2 in your plan');
     expect(links.every((a) => a.getAttribute('href')!.startsWith(`/my-events/${WS_ID}/explore`))).toBe(true);
   });
 
-  it('WS-UI-28b Ethiopian Airlines stands beside the venues, while there are flights', async () => {
+  it('WS-UI-28b Ethiopian Airlines stands beside the venues', async () => {
     const { CategoryCards } = await import('@/components/workspace/CategoryCards');
-    render(<CategoryCards workspaceId={WS_ID} counts={{}} airline />);
+    render(<CategoryCards workspaceId={WS_ID} counts={{}} />);
     const links = within(screen.getByTestId('workspace-categories')).getAllByRole('link');
     expect(links).toHaveLength(11);
     expect(links[1]!.querySelector('.ws-catgrid__name')).toHaveTextContent('Ethiopian Airlines');

@@ -53,13 +53,20 @@ describe('AIR-UI Ethiopian Airlines on the marketplace', () => {
     expect(api.getWorkspaces).not.toHaveBeenCalled();
   });
 
-  it('AIR-UI-04 promises nothing while the airline is not connected', async () => {
+  it('AIR-UI-04 is a full vendor page while the airline is not connected, and promises nothing it cannot do', async () => {
     for (const service of [null, { ...SERVICE, available: false, sample: false, discountPercent: 0 }]) {
       api.getFlightService.mockResolvedValueOnce(service);
-      const { unmount } = await view();
-      expect(screen.getByText(/not available yet/)).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: /Our wedding/ })).toBeNull();
-      expect(screen.queryByRole('heading', { name: 'Where you can fly' })).toBeNull();
+      const { container, unmount } = await view();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ethiopian Airlines');
+      for (const name of ['About Ethiopian Airlines', 'Where you can fly', 'Reviews']) expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
+      expect(screen.getByText(/Milan/)).toBeInTheDocument();
+      expect(screen.getByText(/Flight booking is not available yet/)).toBeInTheDocument();
+      // No way to a search, no terms of a booking, no tickets to compare and no prices.
+      expect(screen.queryByRole('link', { name: /Our wedding|Search flights|Sign in/ })).toBeNull();
+      expect(screen.queryByRole('heading', { name: /Booking terms|Which event/ })).toBeNull();
+      expect(container.textContent).not.toMatch(/sample|compare the tickets|taxes included|\$|USD/i);
+      expect(within(screen.getByRole('complementary')).getByRole('link', { name: 'More transportation' })).toHaveAttribute('href', '/explore/transportation');
+      expect(api.getWorkspaces).not.toHaveBeenCalled();
       unmount();
     }
   });
