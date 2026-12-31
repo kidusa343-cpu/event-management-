@@ -201,7 +201,7 @@ describe('DST-UI the country on every card', () => {
 
 describe('NAV-UI one way into the marketplace', () => {
   it('Explore is the only marketplace link and stays marked on venue and vendor pages', () => {
-    for (const pathname of ['/explore', '/venues', '/venues/lumiere-hotel', '/vendors/saba-table-catering']) {
+    for (const pathname of ['/explore', '/venues', '/venues/lumiere-hotel', '/vendors/saba-table-catering', '/flights']) {
       nav.pathname = pathname;
       const { unmount } = render(<SiteHeader user={{ ...sampleUser }} theme="classic" />);
       const links = within(screen.getByRole('navigation', { name: 'Main' }));

@@ -1,11 +1,9 @@
-import { AIRLINE } from '@event-platform/shared';
+import { AIRLINE, type FlightService } from '@event-platform/shared';
 import { MarketLink as Link } from '@/components/market/MarketLink';
 import { marketLinks } from '@/lib/market-links';
-import { getFlightService } from '@/lib/server-api';
 
-/** The way to the flights of an event, where there are any to search. */
-export async function FlightsEntry({ base }: { base: string }) {
-  const service = await getFlightService();
+/** The way to the flights, where there are any to search. */
+export function FlightsEntry({ service, base = '' }: { service: FlightService | null; base?: string }) {
   if (!service?.available) return null;
   return (
     <aside className="destination flights-entry" aria-label="Flights">

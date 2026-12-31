@@ -39,7 +39,7 @@ const itemsOf = async (s: LoggedIn, plan: string): Promise<PlanItem[]> => {
 beforeEach(() => clock.set(START));
 
 describe('FLT-API searching', () => {
-  it('FLT-API-01 says that its flights are samples, from the one airline, and only to people who signed in', async () => {
+  it('FLT-API-01 says who flies and that its flights are samples; the offers are for people who signed in', async () => {
     const { app, s } = await setup();
     const status = await s.agent.get('/api/v1/flights');
     expect(flightServiceSchema.parse(status.body.data)).toEqual({ available: true, airline: 'Ethiopian Airlines', sample: true, discountPercent: 10 });
@@ -47,7 +47,10 @@ describe('FLT-API searching', () => {
     expect(offers.length).toBeGreaterThanOrEqual(3);
     expect(offers.every((o) => o.sample && o.airline === 'Ethiopian Airlines' && o.passengers === 2)).toBe(true);
     const { default: request } = await import('supertest');
-    for (const path of ['/flights', '/flights/offers?from=ADD&to=MXP&departOn=2027-06-10']) expect((await request(app).get(`/api/v1${path}`)).status).toBe(401);
+    const visitor = await request(app).get('/api/v1/flights');
+    expect(visitor.status).toBe(200);
+    expect(visitor.body.data).toEqual(status.body.data);
+    expect((await request(app).get('/api/v1/flights/offers?from=ADD&to=MXP&departOn=2027-06-10')).status).toBe(401);
   });
 
   it('FLT-API-02 takes the partner discount off the fare, as set for the platform', async () => {

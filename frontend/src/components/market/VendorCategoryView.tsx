@@ -1,6 +1,7 @@
 import { MarketLink as Link } from '@/components/market/MarketLink';
-import { VENDOR_CATEGORY_INFO, vendorSearchQuerySchema, type VendorCategory } from '@event-platform/shared';
+import { AIRLINE, VENDOR_CATEGORY_INFO, vendorSearchQuerySchema, type VendorCategory } from '@event-platform/shared';
 import { CategoryShowcase } from '@/components/CategoryShowcase';
+import { AirlineCard } from '@/components/market/AirlineCard';
 import { FlightsEntry } from '@/components/market/FlightsEntry';
 import { DestinationFilter } from '@/components/DestinationFilter';
 import { HeroSlideshow } from '@/components/HeroSlideshow';
@@ -10,7 +11,7 @@ import { VendorCard } from '@/components/VendorCard';
 import { VendorFilters, type VendorFilterValues } from '@/components/VendorFilters';
 import { destinationLabel, readDestination, withDestination } from '@/lib/destination';
 import { marketLinks } from '@/lib/market-links';
-import { getDestinations, searchVendors, type VendorQuery } from '@/lib/server-api';
+import { getDestinations, getFlightService, searchVendors, type VendorQuery } from '@/lib/server-api';
 import { readTagParams, tagLabels } from '@/lib/vendor-format';
 import { vendorShowcaseItem } from '@/lib/vendor-items';
 import { CATEGORY_PRESENTATION, exploreEntries } from '@/lib/vendors';
@@ -67,7 +68,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
   const featured = all.data.filter((v) => v.featured);
   // Prices of several countries are not converted, so the order is only meaningful within one currency.
   const currencies = values.sort === 'price' && results ? [...new Set(results.data.map((v) => v.currency))] : [];
-  const flights = links.inWorkspace && category === 'TRANSPORTATION' ? await FlightsEntry({ base }) : null;
+  const airline = category === 'TRANSPORTATION' ? await getFlightService() : null;
   const chosen = tagLabels(values.tags ?? [], category);
 
   return (
@@ -103,7 +104,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
         <DestinationFilter key={place} destinations={destinations} value={destination} action={links.category(category)} keep={keep} />
         <VendorFilters category={category} values={{ ...values, ...destination }} base={base} />
         {invalid && <p role="alert" className="notice notice--error">Some filters were not valid and were ignored.</p>}
-        {flights}
+        <FlightsEntry service={airline} base={base} />
       </section>
 
       {results && (
@@ -151,10 +152,15 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
           <header className="section__header section__header--split">
             <div>
               <p className="eyebrow">Every vendor</p>
-              <h2 id="all-heading" className="section__title">{all.data.length} {info.label.toLowerCase()} {all.data.length === 1 ? 'vendor' : 'vendors'}</h2>
+              <h2 id="all-heading" className="section__title">
+                {all.data.length} {info.label.toLowerCase()} {all.data.length === 1 ? 'vendor' : 'vendors'}{airline?.available ? ` and ${AIRLINE}` : ''}
+              </h2>
             </div>
           </header>
-          <div className="venue-grid stagger">{all.data.map((v) => <VendorCard key={v.id} vendor={v} base={base} />)}</div>
+          <div className="venue-grid stagger">
+            {airline?.available && <AirlineCard sample={airline.sample} base={base} />}
+            {all.data.map((v) => <VendorCard key={v.id} vendor={v} base={base} />)}
+          </div>
         </Reveal>
       )}
 

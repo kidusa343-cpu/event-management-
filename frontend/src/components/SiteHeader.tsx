@@ -17,7 +17,7 @@ export function SiteHeader({ user, theme }: { user: PublicUser | null; theme: Th
         <SiteNav>
           <nav aria-label="Main" className="site-nav__links">
             <ul>
-              <li><NavLink href="/explore" also={['/venues', '/vendors']}>Explore</NavLink></li>
+              <li><NavLink href="/explore" also={['/venues', '/vendors', '/flights']}>Explore</NavLink></li>
               {user && <li><NavLink href="/my-events">My events</NavLink></li>}
               {user && <li><PlanningNavLink /></li>}
               {user && <li><NavLink href="/vendor">Manage</NavLink></li>}

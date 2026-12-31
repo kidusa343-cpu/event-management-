@@ -25,7 +25,7 @@ import { plannedListings, type PlanningEvent } from '@/lib/planning';
 import { itemBadges } from '@/lib/workspace-format';
 
 const BASE = `/my-events/${WS_ID}/explore`;
-const MOCK = { available: true, airline: 'Ethiopian Airlines', sample: true, discountPercent: 10 };
+const MOCK = { available: true, airline: 'Ethiopian Airlines' as const, sample: true, discountPercent: 10 };
 const OFFER: FlightOffer = {
   id: 'ADD.MXP.2027-03-19.2027-03-21.2.ECONOMY.0',
   airline: 'Ethiopian Airlines',
@@ -154,13 +154,13 @@ describe('FLT-UI searching', () => {
   });
 
   it('FLT-UI-09 the way in is only shown where flights can be searched', async () => {
-    const { container, unmount } = render(await FlightsEntry({ base: BASE }));
+    const { container, unmount } = render(<FlightsEntry service={MOCK} base={BASE} />);
     expect(screen.getByRole('link', { name: 'Search flights' })).toHaveAttribute('href', `${BASE}/flights`);
     expect(container).toHaveTextContent('Sample flights for testing');
     unmount();
     for (const service of [null, { ...MOCK, available: false }]) {
-      server.getFlightService.mockResolvedValueOnce(service);
-      expect(await FlightsEntry({ base: BASE })).toBeNull();
+      const { container: none } = render(<FlightsEntry service={service} base={BASE} />);
+      expect(none).toBeEmptyDOMElement();
     }
   });
 });

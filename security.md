@@ -231,7 +231,7 @@ Evidence:
 
 - **Sample flights cannot reach customers.** The API refuses to start in production with `FLIGHT_PROVIDER=mock`, and flights are off there unless set (FLT-ENV-01). The database itself refuses a sample booking with a reference that could pass for a real one (FLT-API-13).
 - **The server prices.** A client names an offer and nothing else; a price, a discount or an airline in the request is refused. The total the customer saw is only compared, and a difference books nothing (FLT-API-05, FLT-API-11).
-- **Who may.** Offers need a session. Saving and booking need the event's roles (FLT-API-06); a booking is found only by id and customer together, otherwise 404 (FLT-API-12).
+- **Who may.** Anybody may see which airline there is and whether flights can be searched (FLT-API-01); offers and prices need a session. Saving and booking need the event's roles (FLT-API-06); a booking is found only by id and customer together, otherwise 404 (FLT-API-12).
 - **Once.** An `Idempotency-Key` is required, a repeated key returns the same booking, and an advisory lock per event and offer decides between two windows (FLT-API-10, 10b).
 - **No passenger data.** Only the number of passengers is asked for. Names and passports come with the real connection and need encryption and a time limit first (`ethiopian-airlines.md` §3).
 - **Failures of the airline** are logged with the step, not with credentials, and answered with a plain 503.

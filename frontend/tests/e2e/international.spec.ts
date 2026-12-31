@@ -137,4 +137,38 @@ test.describe('INT-E2E planning abroad', () => {
     await expect(page.getByTestId('flight-offer').first()).toContainText('1 stop in Addis Ababa');
     await noHorizontalOverflow(page);
   });
+
+  test('INT-E2E-04 the airline is found like a vendor by anybody, and leads into the event of the person who signs in', async ({ page, browser }) => {
+    const { context, email, password } = await newMember(browser, 'Airline finder');
+    await context.close();
+    await page.goto('/explore');
+    await expect(page.getByRole('complementary', { name: 'Flights' }).getByRole('link', { name: 'Search flights' })).toHaveAttribute('href', '/flights');
+    await page.getByTestId('explore-categories').getByRole('link', { name: /^Transportation/ }).click();
+    await expect(page).toHaveURL(/\/explore\/transportation$/);
+    const cards = page.locator('section', { has: page.locator('#all-heading') }).locator('.venue-card');
+    await expect(cards.first()).toContainText('Ethiopian Airlines');
+    await expect(cards.first()).toContainText('Sample flights for testing: not real offers');
+    await expect(cards.filter({ hasText: 'Flights ·' })).toHaveCount(1); // the only airline
+    await cards.first().getByRole('link').click();
+
+    await expect(page).toHaveURL(/\/flights$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ethiopian Airlines' })).toBeVisible();
+    await expect(page.getByText(SAMPLE)).toBeVisible();
+    await noHorizontalOverflow(page);
+    await page.locator('#fly').getByRole('link', { name: 'Sign in' }).click();
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/\/flights$/);
+    await expect(page.getByRole('link', { name: 'Start planning an event' })).toBeVisible();
+
+    const id = await createEvent(page, 'A birthday in Paris');
+    await page.goto('/flights');
+    await page.getByRole('link', { name: 'Search flights for A birthday in Paris' }).click();
+    await expect(page).toHaveURL(new RegExp(`/my-events/${id}/explore/flights$`));
+    await expect(page.getByRole('search', { name: 'Search flights' })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/flights');
+    await noHorizontalOverflow(page);
+  });
 });

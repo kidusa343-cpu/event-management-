@@ -496,7 +496,7 @@ The row says why it is done, and says it honestly: "Booked: …", "Arranged by y
 |---|---|---|---|
 | GET | `/api/v1/destinations` | – | Countries and cities that have something published |
 | GET | `/api/v1/venues`, `/api/v1/vendors`, `/api/v1/vendors/categories` | – | take `country` and, with it, `city`; both optional |
-| GET | `/api/v1/flights` | session | Whether flights can be searched, and whether they are samples |
+| GET | `/api/v1/flights` | – | Which airline, whether flights can be searched, and whether they are samples; no offers or prices |
 | GET | `/api/v1/flights/offers?from&to&departOn&returnOn&passengers` | session | Ticket options with fare, discount, taxes and total |
 | POST | `/api/v1/bookings/flight` | session + CSRF + `Idempotency-Key`, planner of the event | Asks the airline for the price again; `expectedTotalMinor` only for drift detection |
 | POST | `/api/v1/bookings/flight/:id/cancel` | session + CSRF | Own booking, before departure |
@@ -509,7 +509,7 @@ The row says why it is done, and says it honestly: "Booked: …", "Arranged by y
 
 **Navigation.** "Venues" left the main navigation; Explore leads to them and stays marked there. The address `/venues` is unchanged.
 
-**Flights** live inside an event (`/my-events/<id>/explore/flights`), because a flight is planned for one. The only airline is Ethiopian Airlines, behind the interface `FlightProvider`; today only made-up sample flights exist, labelled everywhere and refused in production. Offers are named by id and priced by the server. Booking places the order outside any transaction, then keeps it in a short one under a lock per event and offer; an order that could not be kept is cancelled with the airline. A flight counts under Transportation but ticks nothing off the checklist: it is not the wedding car. Editors cannot suggest flights. What a real connection takes: [`ethiopian-airlines.md`](ethiopian-airlines.md).
+**Flights** are searched and booked inside an event (`/my-events/<id>/explore/flights`), because a flight is planned for one. The airline itself is public and looks like a vendor: a card at the head of Transportation (`AirlineCard`), a strip on Explore (`FlightsEntry`) and the page `/flights` (`AirlineView`), which asks which event you are flying for. It is not a row in `vendors`. The only airline is Ethiopian Airlines, behind the interface `FlightProvider`; today only made-up sample flights exist, labelled everywhere and refused in production. Offers are named by id and priced by the server. Booking places the order outside any transaction, then keeps it in a short one under a lock per event and offer; an order that could not be kept is cancelled with the airline. A flight counts under Transportation but ticks nothing off the checklist: it is not the wedding car. Editors cannot suggest flights. What a real connection takes: [`ethiopian-airlines.md`](ethiopian-airlines.md).
 
 **Sample listings abroad** (development seed only): nine vendors each in Italy, France, Norway and Iceland and eight venues (Milan, Como, Paris, Nice, Oslo, Bergen, Reykjavik, Selfoss). They are fictional, use photos the project already had, and are not featured, so the usual recommendations stay as they were.
 

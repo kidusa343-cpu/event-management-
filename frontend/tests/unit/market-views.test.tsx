@@ -99,21 +99,45 @@ describe('MKT-UI market views', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Some search filters were not valid');
   });
 
-  it('MKT-UI-08 flights are found from Explore and the cars, inside an event only', async () => {
+  it('MKT-UI-08 flights are found from Explore and the cars, on the marketplace and inside an event', async () => {
     const link = () => screen.queryByRole('link', { name: 'Search flights' });
     const pages = [
-      [() => ExploreHome({ base: BASE, eventName: 'Our wedding' }), true],
-      [() => VendorCategoryView({ category: 'TRANSPORTATION', params: {}, base: BASE }), true],
-      [() => VendorCategoryView({ category: 'FOOD_CATERING', params: {}, base: BASE }), false],
-      [() => VendorCategoryView({ category: 'TRANSPORTATION', params: {} }), false],
-      [() => ExploreHome({}), false],
+      [() => ExploreHome({ base: BASE, eventName: 'Our wedding' }), `${BASE}/flights`],
+      [() => VendorCategoryView({ category: 'TRANSPORTATION', params: {}, base: BASE }), `${BASE}/flights`],
+      [() => VendorCategoryView({ category: 'FOOD_CATERING', params: {}, base: BASE }), null],
+      [() => ExploreHome({}), '/flights'],
+      [() => VendorCategoryView({ category: 'TRANSPORTATION', params: {} }), '/flights'],
+      [() => VendorCategoryView({ category: 'FOOD_CATERING', params: {} }), null],
     ] as const;
-    for (const [view, shown] of pages) {
+    for (const [view, href] of pages) {
       const { unmount } = render(await view());
-      if (shown) expect(link()).toHaveAttribute('href', `${BASE}/flights`);
+      if (href) expect(link()).toHaveAttribute('href', href);
       else expect(link()).toBeNull();
       unmount();
     }
+  });
+
+  it('MKT-UI-09 Ethiopian Airlines has a card among the transportation vendors, the one airline there is', async () => {
+    const card = () => screen.queryByRole('link', { name: /Ethiopian Airlines/ });
+    for (const [base, href] of [['', '/flights'], [BASE, `${BASE}/flights`]] as const) {
+      const { unmount } = render(await VendorCategoryView({ category: 'TRANSPORTATION', params: {}, base }));
+      const section = screen.getByRole('heading', { name: '2 transportation vendors and Ethiopian Airlines' }).closest('section')!;
+      const cards = within(section).getAllByRole('article');
+      expect(cards).toHaveLength(3);
+      expect(cards[0]).toHaveTextContent('Ethiopian Airlines');
+      expect(within(cards[0]!).getByRole('link')).toHaveAttribute('href', href);
+      expect(cards[0]!.querySelector('.venue-card__country')).toHaveTextContent('Ethiopia');
+      expect(cards[0]).toHaveTextContent('Sample flights for testing');
+      expect(cards[0]!.textContent).not.toMatch(/\$|USD|from \d/i); // a made-up price is never advertised
+      unmount();
+    }
+    const { unmount } = render(await VendorCategoryView({ category: 'FOOD_CATERING', params: {} }));
+    expect(card()).toBeNull();
+    unmount();
+    api.getFlightService.mockResolvedValue({ available: false, airline: 'Ethiopian Airlines', sample: false, discountPercent: 0 });
+    render(await VendorCategoryView({ category: 'TRANSPORTATION', params: {} }));
+    expect(card()).toBeNull();
+    expect(screen.getByRole('heading', { name: '2 transportation vendors' })).toBeInTheDocument();
   });
 
   it('MKT-UI-07 empty collections say so', async () => {

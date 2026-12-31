@@ -20,8 +20,8 @@ export function marketLinks(base: MarketBase = '') {
     inWorkspace,
     explore,
     venues,
-    /** Only inside an event: a flight is booked for one. */
-    flights: `${explore}/flights`,
+    /** Flights are searched inside an event, because one is booked for it; the public page introduces the airline and leads there. */
+    flights: inWorkspace ? `${base}/flights` : '/flights',
     venue: (slug: string) => `${venues}/${enc(slug)}`,
     category: (c: PlanCategory) => (isVendorCategory(c) ? `${explore}/${VENDOR_CATEGORY_INFO[c].slug}` : venues),
     vendor: (slug: string) => (inWorkspace ? `${base}/vendor/${enc(slug)}` : `/vendors/${enc(slug)}`),

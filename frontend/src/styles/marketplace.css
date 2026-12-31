@@ -1037,6 +1037,14 @@
     linear-gradient(0deg, rgb(8 14 11 / 0.92) 0%, rgb(8 14 11 / 0.55) 38%, rgb(8 14 11 / 0) 72%);
 }
 
+/* A photo that is bright where the words stand: bright clouds behind a small gold line. */
+.vendor-hero__shade--bright {
+  background:
+    linear-gradient(180deg, rgb(8 14 11 / 0.55) 0%, rgb(8 14 11 / 0) 28%),
+    linear-gradient(0deg, rgb(8 14 11 / 0.92) 0%, rgb(8 14 11 / 0.45) 40%, rgb(8 14 11 / 0.1) 100%),
+    linear-gradient(90deg, rgb(8 14 11 / 0.72) 0%, rgb(8 14 11 / 0.64) max(24rem, 42%), rgb(8 14 11 / 0) max(56rem, 80%));
+}
+
 .vendor-hero__content {
   display: grid;
   justify-items: start;
@@ -1482,6 +1490,28 @@
 
 .flights-entry .field-hint {
   margin: 0.35rem 0 0;
+}
+
+.flights__list > .flights-entry {
+  margin: 0;
+}
+
+/* Many short rows: side by side where there is room for two. */
+.flights__places {
+  margin-bottom: 1.25rem;
+}
+
+@media (min-width: 60rem) {
+  .flights__places {
+    display: block;
+    columns: 2;
+    column-gap: 3rem;
+    border-top: 0;
+  }
+
+  .flights__places > .specs__row {
+    break-inside: avoid;
+  }
 }
 
 .flights__found {

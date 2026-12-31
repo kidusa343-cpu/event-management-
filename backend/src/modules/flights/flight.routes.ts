@@ -6,15 +6,17 @@ import { requestMeta } from '../auth/auth.routes.js';
 import type { FlightBookingService } from './flight-booking.service.js';
 import type { FlightDesk } from './flight-offers.js';
 
-/** Searching for flights: for people planning an event, so signed in. Never cached: fares move. */
+/**
+ * Everyone may know which airline flies here; its offers are for people planning an event, so signed in.
+ * Never cached: fares move.
+ */
 export function flightRouter(desk: FlightDesk): Router {
   const router = Router();
-  router.use(requireAuth);
   router.get('/', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     sendData(res, 200, desk.service());
   });
-  router.get('/offers', async (req, res) => {
+  router.get('/offers', requireAuth, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     sendData(res, 200, await desk.search(parseInput(flightSearchQuerySchema, req.query)));
   });

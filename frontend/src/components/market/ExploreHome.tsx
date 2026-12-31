@@ -6,7 +6,7 @@ import { Picture } from '@/components/Picture';
 import { Reveal } from '@/components/Reveal';
 import { ShowcaseCarousel } from '@/components/ShowcaseCarousel';
 import { destinationLabel, readDestination, withDestination } from '@/lib/destination';
-import { getDestinations, getVendorCategories, searchVendors, searchVenues } from '@/lib/server-api';
+import { getDestinations, getFlightService, getVendorCategories, searchVendors, searchVenues } from '@/lib/server-api';
 import { vendorShowcaseItem } from '@/lib/vendor-items';
 import { marketLinks } from '@/lib/market-links';
 import { exploreEntries } from '@/lib/vendors';
@@ -21,11 +21,12 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
   const destinations = await getDestinations();
   const destination = readDestination(params, destinations);
   const place = destinationLabel(destination);
-  const [everywhere, there, featured, venues] = await Promise.all([
+  const [everywhere, there, featured, venues, airline] = await Promise.all([
     getVendorCategories(),
     place ? getVendorCategories(destination) : null,
     searchVendors(place ? { ...destination, limit: '24' } : { featured: 'true', limit: '24' }),
     searchVenues({ featured: 'true', limit: '1' }),
+    getFlightService(),
   ]);
   const usualCover = new Map(everywhere.map((c) => [c.category, c.coverImage]));
   const categories = (there ?? everywhere).map((c) => ({ ...c, coverImage: c.coverImage ?? usualCover.get(c.category) ?? null }));
@@ -38,6 +39,7 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
   const slides = tiles.filter((t) => t.cover).slice(0, 6).map((t) => ({ src: t.cover!.url, caption: t.label }));
   const vendorTotal = categories.reduce((n, c) => n + c.vendorCount, 0);
 
+  const flights = <FlightsEntry service={airline} base={base} />;
   const filter = <DestinationFilter key={place} destinations={destinations} value={destination} action={links.explore} />;
   const grid = (
     <ul className="explore-tiles stagger" data-testid="explore-categories">
@@ -60,7 +62,6 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
   );
 
   if (links.inWorkspace) {
-    const flights = await FlightsEntry({ base });
     return (
       <>
         <section className="container section explore-start" aria-labelledby="categories">
@@ -115,6 +116,7 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
         </header>
         {filter}
         {grid}
+        {flights}
       </Reveal>
 
       {featured.data.length > 0 && (
