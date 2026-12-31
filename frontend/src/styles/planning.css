@@ -598,6 +598,11 @@
   background: linear-gradient(180deg, transparent 35%, rgb(10 16 13 / 0.78) 100%);
 }
 
+/* A bright sky behind the words (the airline): the shade starts higher. */
+.ws-catgrid__item[data-bright] > .ws-catgrid__link::after {
+  background: linear-gradient(180deg, rgb(8 14 22 / 0) 15%, rgb(8 14 22 / 0.6) 58%, rgb(8 14 22 / 0.82) 100%);
+}
+
 .ws-catgrid__link:hover img {
   transform: scale(1.06);
 }

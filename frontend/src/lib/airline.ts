@@ -1,6 +1,7 @@
 import { AIRLINE, FLIGHT_COUNTRIES, type FlightService } from '@event-platform/shared';
 import type { ShowcaseItem } from '@/components/ShowcaseCarousel';
 import type { DestinationValue } from './destination';
+import { formatRating } from './format';
 import { marketLinks } from './market-links';
 
 /** The one airline, as the marketplace shows a vendor. It is no row in `vendors`: nobody edits, reviews or copies it. */
@@ -10,10 +11,13 @@ export const AIRLINE_VENDOR = {
   city: 'Addis Ababa',
   eyebrow: 'Flights · Addis Ababa',
   tagline: 'Flights for you and your guests, planned with the rest of your event',
+  /** What is true today: nobody has verified it here, and nobody has reviewed it. */
+  verification: 'UNVERIFIED',
+  rating: formatRating(null, 0),
   coverage: `Flights to ${FLIGHT_COUNTRIES.length} countries`,
   /** A plane, any plane: no airline's name or logo. CC0, see public/vendors/CREDITS.md. */
   cover: { url: '/vendors/ethiopian-airlines/1.jpg', alt: 'A passenger plane seen from below in a blue sky', credit: null },
-};
+} as const;
 
 /** Stands where other vendors show their starting price: a fare depends on the trip, and a made-up one is never advertised. */
 export const airlinePriceNote = (service: FlightService) => (service.sample ? 'Sample flights for testing' : 'Fares by route and date');

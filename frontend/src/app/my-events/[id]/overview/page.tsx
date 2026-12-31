@@ -23,7 +23,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="ws-grid">
-      <CategoryCards workspaceId={id} counts={counts} />
+      <CategoryCards workspaceId={id} counts={counts} airline={!!flights?.available} />
       <ChecklistCard workspaceId={id} summary={o.checklist} />
       {o.nextSteps.length > 0 && (
         <section className="ws-card ws-span-8" aria-labelledby="next-title">

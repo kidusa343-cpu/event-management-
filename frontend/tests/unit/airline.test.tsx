@@ -64,6 +64,18 @@ describe('AIR-UI Ethiopian Airlines on the marketplace', () => {
     }
   });
 
+  it('AIR-UI-06 its page has the parts of every vendor page, and claims nothing it has not', async () => {
+    const { container } = await view();
+    const hero = container.querySelector('.vendor-hero')!;
+    expect(hero.querySelector('.verification-badge')).toHaveTextContent('Not yet verified');
+    expect(hero).toHaveTextContent('No reviews yet');
+    for (const name of ['About Ethiopian Airlines', 'Where you can fly', 'Booking terms', 'Reviews']) expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
+    const aside = screen.getByRole('complementary', { name: 'About Ethiopian Airlines’s prices' });
+    expect(aside).toHaveTextContent('Fares by trip');
+    expect(within(aside).getByRole('link', { name: 'More transportation' })).toHaveAttribute('href', '/explore/transportation');
+    expect(container.querySelector('.vendor-profile__layout .venue__content')).not.toBeNull();
+  });
+
   it('AIR-UI-05 a connected airline carries no sample label', async () => {
     api.getFlightService.mockResolvedValue({ ...SERVICE, sample: false });
     const { container } = await view();

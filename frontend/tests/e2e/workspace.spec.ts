@@ -92,8 +92,8 @@ test.describe('WS-E2E my event workspace', () => {
     const sections = page.getByRole('navigation', { name: 'Workspace sections' });
     await expect(sections.getByRole('link')).toHaveText(['Overview', 'Explore', 'Schedule', 'Budget', 'Checklist', 'Ideas', 'Guests', 'People & suggestions', 'My Records']);
     const cards = page.getByTestId('workspace-categories');
-    await expect(cards.locator('.ws-catgrid__name')).toHaveText(CATEGORIES);
-    await expect(cards.locator('img')).toHaveCount(10);
+    await expect(cards.locator('.ws-catgrid__name')).toHaveText(['Venues', 'Ethiopian Airlines', ...CATEGORIES.slice(1)]);
+    await expect(cards.locator('img')).toHaveCount(11);
     await cards.getByRole('link', { name: /Food & Catering/ }).click();
 
     // The category opens inside the event: the small browse bar, no separate Explore page.

@@ -4,7 +4,7 @@ import { HeroSlideshow } from '@/components/HeroSlideshow';
 import { Picture } from '@/components/Picture';
 import { Reveal } from '@/components/Reveal';
 import { ShowcaseCarousel } from '@/components/ShowcaseCarousel';
-import { AIRLINE_VENDOR, airlinePriceNote, airlineShowcaseItem, isAirlineHome } from '@/lib/airline';
+import { AIRLINE_VENDOR, airlineShowcaseItem, isAirlineHome } from '@/lib/airline';
 import { destinationLabel, readDestination, withDestination } from '@/lib/destination';
 import { getDestinations, getFlightService, getVendorCategories, searchVendors, searchVenues } from '@/lib/server-api';
 import { vendorShowcaseItem } from '@/lib/vendor-items';
@@ -29,7 +29,10 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
     getFlightService(),
   ]);
   const usualCover = new Map(everywhere.map((c) => [c.category, c.coverImage]));
-  const categories = (there ?? everywhere).map((c) => ({ ...c, coverImage: c.coverImage ?? usualCover.get(c.category) ?? null }));
+  const flights = airline?.available ? airline : null;
+  // Where it is at home the airline counts among the transportation vendors, as on their page.
+  const listsAirline = !!flights && (!place || isAirlineHome(destination));
+  const categories = (there ?? everywhere).map((c) => ({ ...c, vendorCount: c.vendorCount + (listsAirline && c.category === 'TRANSPORTATION' ? 1 : 0), coverImage: c.coverImage ?? usualCover.get(c.category) ?? null }));
   const byCategory = new Map(categories.map((c) => [c.category, c]));
   const venueCover = venues.data[0]?.coverImage ?? null;
   const tiles = exploreEntries(base).map((e) => {
@@ -39,12 +42,11 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
   const slides = tiles.filter((t) => t.cover).slice(0, 6).map((t) => ({ src: t.cover!.url, caption: t.label }));
   const vendorTotal = categories.reduce((n, c) => n + c.vendorCount, 0);
 
-  const flights = airline?.available ? airline : null;
   const gridTiles = flights
-    ? [tiles[0]!, { key: 'AIRLINE' as const, label: AIRLINE_VENDOR.name, href: links.flights, blurb: 'Flights for you and your guests', cover: AIRLINE_VENDOR.cover, note: airlinePriceNote(flights) }, ...tiles.slice(1)]
+    ? [tiles[0]!, { key: 'AIRLINE' as const, label: AIRLINE_VENDOR.name, href: links.flights, blurb: 'Flights for you and your guests', cover: AIRLINE_VENDOR.cover, note: '1 vendor' }, ...tiles.slice(1)]
     : tiles;
   const showcase = [
-    ...(flights && (!place || isAirlineHome(destination)) ? [airlineShowcaseItem(flights, base)] : []),
+    ...(flights && listsAirline ? [airlineShowcaseItem(flights, base)] : []),
     ...featured.data.map((f) => vendorShowcaseItem(f, base)),
   ];
   const filter = <DestinationFilter key={place} destinations={destinations} value={destination} action={links.explore} />;
