@@ -1,10 +1,10 @@
 import { MarketLink as Link } from '@/components/market/MarketLink';
-import { FlightsEntry } from '@/components/market/FlightsEntry';
 import { DestinationFilter } from '@/components/DestinationFilter';
 import { HeroSlideshow } from '@/components/HeroSlideshow';
 import { Picture } from '@/components/Picture';
 import { Reveal } from '@/components/Reveal';
 import { ShowcaseCarousel } from '@/components/ShowcaseCarousel';
+import { AIRLINE_VENDOR, airlinePriceNote, airlineShowcaseItem, isAirlineHome } from '@/lib/airline';
 import { destinationLabel, readDestination, withDestination } from '@/lib/destination';
 import { getDestinations, getFlightService, getVendorCategories, searchVendors, searchVenues } from '@/lib/server-api';
 import { vendorShowcaseItem } from '@/lib/vendor-items';
@@ -14,7 +14,7 @@ import { exploreEntries } from '@/lib/vendors';
 /**
  * The ten categories as photo tiles. On the public marketplace they follow a cinematic hero; inside
  * an event (`base` set) they come first, so planning starts with one click. A destination is optional:
- * with one, the tiles count and open what it has.
+ * with one, the tiles count and open what it has. The one airline has a tile of its own beside the venues.
  */
 export async function ExploreHome({ base = '', eventName, params = {} }: { base?: string; eventName?: string; params?: Record<string, string | string[] | undefined> }) {
   const links = marketLinks(base);
@@ -34,17 +34,24 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
   const venueCover = venues.data[0]?.coverImage ?? null;
   const tiles = exploreEntries(base).map((e) => {
     const overview = e.key === 'VENUES' ? null : byCategory.get(e.key);
-    return { ...e, href: withDestination(e.href, destination), cover: e.key === 'VENUES' ? venueCover : overview?.coverImage ?? null, count: overview?.vendorCount ?? null };
+    return { ...e, href: withDestination(e.href, destination), cover: e.key === 'VENUES' ? venueCover : overview?.coverImage ?? null, note: overview ? `${overview.vendorCount} ${overview.vendorCount === 1 ? 'vendor' : 'vendors'}` : null };
   });
   const slides = tiles.filter((t) => t.cover).slice(0, 6).map((t) => ({ src: t.cover!.url, caption: t.label }));
   const vendorTotal = categories.reduce((n, c) => n + c.vendorCount, 0);
 
-  const flights = <FlightsEntry service={airline} base={base} />;
+  const flights = airline?.available ? airline : null;
+  const gridTiles = flights
+    ? [tiles[0]!, { key: 'AIRLINE' as const, label: AIRLINE_VENDOR.name, href: links.flights, blurb: 'Flights for you and your guests', cover: AIRLINE_VENDOR.cover, note: airlinePriceNote(flights) }, ...tiles.slice(1)]
+    : tiles;
+  const showcase = [
+    ...(flights && (!place || isAirlineHome(destination)) ? [airlineShowcaseItem(flights, base)] : []),
+    ...featured.data.map((f) => vendorShowcaseItem(f, base)),
+  ];
   const filter = <DestinationFilter key={place} destinations={destinations} value={destination} action={links.explore} />;
   const grid = (
-    <ul className="explore-tiles stagger" data-testid="explore-categories">
-      {tiles.map((t, i) => (
-        <li key={t.key} className="explore-tile" data-feature={i === 0 || undefined}>
+    <ul className="explore-tiles stagger" data-airline={flights ? true : undefined} data-testid="explore-categories">
+      {gridTiles.map((t, i) => (
+        <li key={t.key} className="explore-tile" data-feature={i === 0 || undefined} data-bright={t.key === 'AIRLINE' || undefined}>
           <Link href={t.href} {...(links.inWorkspace ? { prefetch: false } : {})} className="explore-tile__link">
             {t.cover && (
               <Picture src={t.cover.url} alt="" priority={i < 4} className="explore-tile__image"
@@ -53,7 +60,7 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
             <span className="explore-tile__label">
               <span className="explore-tile__name">{t.label}</span>
               <span className="explore-tile__blurb">{t.blurb}</span>
-              {t.count !== null && <span className="explore-tile__count">{t.count} {t.count === 1 ? 'vendor' : 'vendors'}</span>}
+              {t.note && <span className="explore-tile__count">{t.note}</span>}
             </span>
           </Link>
         </li>
@@ -74,15 +81,14 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
           </header>
           {filter}
           {grid}
-          {flights}
         </section>
-        {featured.data.length > 0 && (
+        {showcase.length > 0 && (
           <section className="section section--stage" aria-labelledby="featured-vendors-heading">
             <div className="container section__header section__header--center">
               <p className="eyebrow eyebrow--light">Featured vendors</p>
               <h2 id="featured-vendors-heading" className="section__title">The people behind remarkable days</h2>
             </div>
-            <ShowcaseCarousel items={featured.data.map((f) => vendorShowcaseItem(f, base))} label="Featured vendors" />
+            <ShowcaseCarousel items={showcase} label="Featured vendors" />
           </section>
         )}
       </>
@@ -109,23 +115,22 @@ export async function ExploreHome({ base = '', eventName, params = {} }: { base?
       <Reveal className="container section" aria-labelledby="categories">
         <header className="section__header section__header--split">
           <div>
-            <p className="eyebrow">Ten ways to plan</p>
+            <p className="eyebrow">{flights ? 'Eleven' : 'Ten'} ways to plan</p>
             <h2 id="categories" className="section__title">Choose where to begin</h2>
           </div>
           {vendorTotal > 0 && <p className="section__lede">{vendorTotal} {vendorTotal === 1 ? 'vendor' : 'vendors'}{place ? ` in ${place}` : ''} across nine categories, plus the venue collection.</p>}
         </header>
         {filter}
         {grid}
-        {flights}
       </Reveal>
 
-      {featured.data.length > 0 && (
+      {showcase.length > 0 && (
         <section className="section section--stage" aria-labelledby="featured-vendors-heading">
           <div className="container section__header section__header--center">
             <p className="eyebrow eyebrow--light">Featured vendors</p>
             <h2 id="featured-vendors-heading" className="section__title">The people behind remarkable days</h2>
           </div>
-          <ShowcaseCarousel items={featured.data.map((f) => vendorShowcaseItem(f, base))} label="Featured vendors" />
+          <ShowcaseCarousel items={showcase} label="Featured vendors" />
         </section>
       )}
 

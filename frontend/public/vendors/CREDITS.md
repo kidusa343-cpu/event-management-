@@ -21,7 +21,7 @@ Photos added for the vendor website (2026-12-27), by their Unsplash photo id (`h
 | `../venues/blue-hour-pavilion/2.jpg` | `1550966871-3ed3cdb5ed0c` |
 | `../venues/blue-hour-pavilion/3.jpg` | `1549488344-1f9b8d2bd1f3` |
 
-The photo for flights, `ethiopian-airlines/1.jpg`, is "Sunset on plane" by Jacky Lo, [CC0](https://creativecommons.org/publicdomain/zero/1.0/), from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sunset_on_plane_(Unsplash).jpg), resized to 2400 × 1600. It shows no airline's logo; nobody has given permission to use Ethiopian Airlines' logo.
+The photo for flights, `ethiopian-airlines/1.jpg`, is "Passenger airplane" by Jordan Sanchez, [CC0](https://creativecommons.org/publicdomain/zero/1.0/), from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Passenger_airplane_(Unsplash).jpg), cropped and resized to 2400 × 1600. It shows no airline's name or logo; nobody has given permission to use Ethiopian Airlines' logo.
 
 Vehicle photos in `<vendor>/options/<vehicle>/N.jpg` are from [Wikimedia Commons](https://commons.wikimedia.org). Each one was cropped to 3:2 and resized to 1600 × 1067. They are used under the licence shown, and changes are shared under the same licence where it requires that.
 

@@ -31,6 +31,19 @@
   }
 }
 
+/* The airline makes eleven: beside the venues on a wide screen, and nobody left over in pairs on a narrow one. */
+@media (min-width: 900px) {
+  .explore-tiles[data-airline] > .explore-tile[data-feature] {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .explore-tiles[data-airline] > .explore-tile:last-child {
+    grid-column: auto;
+  }
+}
+
 .explore-tile__link {
   position: relative;
   display: block;
@@ -70,12 +83,36 @@
   }
 }
 
+@media (min-width: 900px) {
+  .explore-tiles[data-airline] > .explore-tile[data-feature] > .explore-tile__link {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .explore-tiles[data-airline] > .explore-tile:last-child > .explore-tile__link {
+    aspect-ratio: 4 / 3.4;
+  }
+}
+
+@media (max-width: 560px) {
+  .explore-tiles[data-airline] > .explore-tile:last-child > .explore-tile__link {
+    aspect-ratio: 3 / 4;
+  }
+}
+
 .explore-tile__link::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   background: linear-gradient(180deg, rgb(0 0 0 / 0.02) 30%, rgb(0 0 0 / 0.72) 100%);
+}
+
+/* A bright sky behind the words: the shade starts higher, so that they stay readable on a phone too. */
+.explore-tile[data-bright] > .explore-tile__link::after {
+  background: linear-gradient(180deg, rgb(8 14 22 / 0) 18%, rgb(8 14 22 / 0.58) 52%, rgb(8 14 22 / 0.82) 100%);
 }
 
 .explore-tile__image {

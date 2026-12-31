@@ -19,9 +19,6 @@ export type FlightProblems = Partial<Record<FlightField, string>>;
 const FIELDS: readonly FlightField[] = ['from', 'to', 'departOn', 'returnOn', 'passengers'];
 export const isFlightField = (path: string | null): path is FlightField => FIELDS.includes(path as FlightField);
 
-/** A flight, any flight: no airline's colours or logo. CC0, see public/vendors/CREDITS.md. */
-export const AIRLINE_PHOTO = { url: '/vendors/ethiopian-airlines/1.jpg', alt: 'The wing of an aircraft above the clouds at sunset' };
-
 /** The search fields of an address, to take along to another page; '' when there are none. */
 export function flightQuery(params: Record<string, string | string[] | undefined>): string {
   const query = new URLSearchParams(FIELDS.flatMap((f) => (typeof params[f] === 'string' && params[f] ? [[f, params[f].slice(0, 20)]] : []))).toString();

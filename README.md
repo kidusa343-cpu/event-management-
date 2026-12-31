@@ -136,7 +136,7 @@ Most bookings are confirmed at once and never wait for an answer. Only a venue r
 
 1. **Explore**, the venues and every category start with *Destination*. Leave it at *Anywhere* for the usual recommendations, or choose Italy, and Milan if you like. The choice stays when you change the category; *Show everywhere* clears it.
 2. Sample listings to try: Italy, France, Norway and Iceland (venues in Milan, Como, Paris, Nice, Oslo, Bergen, Reykjavik and Selfoss, and one vendor per category in each country).
-3. Inside an event, **Fly with Ethiopian Airlines** (Explore, Transportation or the overview) searches flights by airports, dates and passengers. Save one to My Choices or Maybe, or *Make a test booking*; it can be cancelled in My Planning. These flights are made up and say so everywhere.
+3. **Ethiopian Airlines** stands in Explore and Transportation like any vendor. Opened inside an event (or from its page `/flights`, where you choose the event) it searches flights by airports, dates and passengers. Save one to My Choices or Maybe, or *Make a test booking*; it can be cancelled in My Planning. These flights are made up and say so everywhere.
 
 ### Explore vendors (no account needed)
 

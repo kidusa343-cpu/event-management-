@@ -147,7 +147,7 @@ test.describe('WS-E2E my event workspace', () => {
     await page.getByTestId('browse-categories').click();
     await expect(page).toHaveURL(at(''));
     await expect(page.getByRole('heading', { level: 1, name: 'What would you like to plan?' })).toBeVisible();
-    await expect(page.getByTestId('explore-categories').locator('.explore-tile__name')).toHaveText(CATEGORIES);
+    await expect(page.getByTestId('explore-categories').locator('.explore-tile__name')).toHaveText(['Venues', 'Ethiopian Airlines', ...CATEGORIES.slice(1)]);
 
     // A venue goes to Maybe; its calendar shows free and unavailable days before any date is chosen.
     await page.getByTestId('explore-categories').getByRole('link', { name: /^Venues/ }).click();

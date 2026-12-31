@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { AIRLINE, SAMPLE_FLIGHT_NOTE, type WorkspaceCard } from '@event-platform/shared';
 import { Picture } from '@/components/Picture';
-import { AIRLINE_PHOTO, airportGroups, flightQuery } from '@/lib/flights';
+import { AIRLINE_VENDOR } from '@/lib/airline';
+import { airportGroups, flightQuery } from '@/lib/flights';
 import { marketLinks, workspaceMarketBase } from '@/lib/market-links';
 import { getCurrentUser, getFlightService, getWorkspaces } from '@/lib/server-api';
 import { formatEventDates } from '@/lib/workspace-format';
@@ -64,16 +65,16 @@ export async function AirlineView({ params }: { params: Record<string, string | 
   return (
     <article className="vendor-profile">
       <header className="vendor-hero">
-        <Picture src={AIRLINE_PHOTO.url} alt={AIRLINE_PHOTO.alt} priority sizes="100vw" className="vendor-hero__image" />
+        <Picture src={AIRLINE_VENDOR.cover.url} alt={AIRLINE_VENDOR.cover.alt} priority sizes="100vw" className="vendor-hero__image" />
         <div className="vendor-hero__shade vendor-hero__shade--bright" aria-hidden="true" />
         <div className="container vendor-hero__content">
           <nav aria-label="Breadcrumb" className="breadcrumb breadcrumb--light">
             <Link prefetch={false} href={links.explore}>Explore</Link> <span aria-hidden="true">/</span>{' '}
             <Link prefetch={false} href={links.category('TRANSPORTATION')}>Transportation</Link> <span aria-hidden="true">/</span> <span>{AIRLINE}</span>
           </nav>
-          <p className="eyebrow vendor-hero__eyebrow">Flights · Addis Ababa, Ethiopia</p>
+          <p className="eyebrow vendor-hero__eyebrow">{AIRLINE_VENDOR.eyebrow}, {AIRLINE_VENDOR.country}</p>
           <h1 className="display vendor-hero__title">{AIRLINE}</h1>
-          <p className="vendor-hero__tagline">Flights for you and your guests, planned with the rest of your event</p>
+          <p className="vendor-hero__tagline">{AIRLINE_VENDOR.tagline}</p>
           {service?.available && (
             <>
               <p className="vendor-hero__facts"><span>Economy and Business</span><span>One way or return</span><span>Up to 9 passengers</span></p>

@@ -142,12 +142,12 @@ test.describe('INT-E2E planning abroad', () => {
     const { context, email, password } = await newMember(browser, 'Airline finder');
     await context.close();
     await page.goto('/explore');
-    await expect(page.getByRole('complementary', { name: 'Flights' }).getByRole('link', { name: 'Search flights' })).toHaveAttribute('href', '/flights');
+    await expect(page.getByTestId('explore-categories').getByRole('link', { name: /^Ethiopian Airlines/ })).toHaveAttribute('href', '/flights');
     await page.getByTestId('explore-categories').getByRole('link', { name: /^Transportation/ }).click();
     await expect(page).toHaveURL(/\/explore\/transportation$/);
     const cards = page.locator('section', { has: page.locator('#all-heading') }).locator('.venue-card');
     await expect(cards.first()).toContainText('Ethiopian Airlines');
-    await expect(cards.first()).toContainText('Sample flights for testing: not real offers');
+    await expect(cards.first()).toContainText('Sample flights for testing');
     await expect(cards.filter({ hasText: 'Flights ·' })).toHaveCount(1); // the only airline
     await cards.first().getByRole('link').click();
 

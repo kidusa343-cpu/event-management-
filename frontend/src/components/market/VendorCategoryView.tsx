@@ -9,6 +9,7 @@ import { Reveal } from '@/components/Reveal';
 import { ShowcaseCarousel } from '@/components/ShowcaseCarousel';
 import { VendorCard } from '@/components/VendorCard';
 import { VendorFilters, type VendorFilterValues } from '@/components/VendorFilters';
+import { airlineShowcaseItem, isAirlineHome } from '@/lib/airline';
 import { destinationLabel, readDestination, withDestination } from '@/lib/destination';
 import { marketLinks } from '@/lib/market-links';
 import { getDestinations, getFlightService, searchVendors, type VendorQuery } from '@/lib/server-api';
@@ -68,7 +69,13 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
   const featured = all.data.filter((v) => v.featured);
   // Prices of several countries are not converted, so the order is only meaningful within one currency.
   const currencies = values.sort === 'price' && results ? [...new Set(results.data.map((v) => v.currency))] : [];
-  const airline = category === 'TRANSPORTATION' ? await getFlightService() : null;
+  // The one airline stands among the transportation vendors. A search finds it where it is at home; for other places, and for
+  // questions it has no answer to (a date, a kind of car), a strip offers the flight there instead.
+  const flights = category === 'TRANSPORTATION' ? await getFlightService() : null;
+  const airline = flights?.available && (!place || isAirlineHome(destination))
+    && !(values.location || values.date || values.guests || values.tags?.length) ? flights : null;
+  const andAirline = airline ? ` and ${AIRLINE}` : '';
+  const airlineCard = airline && <AirlineCard service={airline} base={base} />;
   const chosen = tagLabels(values.tags ?? [], category);
 
   return (
@@ -104,7 +111,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
         <DestinationFilter key={place} destinations={destinations} value={destination} action={links.category(category)} keep={keep} />
         <VendorFilters category={category} values={{ ...values, ...destination }} base={base} />
         {invalid && <p role="alert" className="notice notice--error">Some filters were not valid and were ignored.</p>}
-        <FlightsEntry service={airline} base={base} />
+        {!airline && <FlightsEntry service={flights} base={base} />}
       </section>
 
       {results && (
@@ -114,7 +121,7 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
             <h2 id="results-heading" className="section__title">
               {results.data.length} {results.data.length === 1 ? 'vendor' : 'vendors'}
               {values.location ? ` serving “${values.location}”` : ''}
-              {place ? ` in ${place}` : ''}
+              {place ? ` in ${place}` : ''}{andAirline}
             </h2>
             {(chosen.length > 0 || values.date || values.guests || currencies.length > 1) && (
               <p className="field-hint">
@@ -127,10 +134,13 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
               </p>
             )}
           </header>
-          {results.data.length === 0 ? (
+          {results.data.length === 0 && !airline ? (
             <p className="empty">{place ? `No vendors in ${place} match yet.` : 'No vendors match these filters yet.'} <Link href={links.category(category)}>Clear filters</Link></p>
           ) : (
-            <div className="venue-grid stagger">{results.data.map((v, i) => <VendorCard key={v.id} vendor={v} priority={i < 3} base={base} />)}</div>
+            <div className="venue-grid stagger">
+              {airlineCard}
+              {results.data.map((v, i) => <VendorCard key={v.id} vendor={v} priority={i < 3} base={base} />)}
+            </div>
           )}
         </section>
       )}
@@ -141,24 +151,27 @@ export async function VendorCategoryView({ category, params, base = '' }: { cate
             <p className="eyebrow eyebrow--light">{info.label}</p>
             <h2 id="cat-featured-heading" className="section__title">{look.featuredTitle}</h2>
           </div>
-          <ShowcaseCarousel items={[...featured, ...all.data.filter((v) => !v.featured)].map((x) => vendorShowcaseItem(x, base))} label={`${info.label} vendors`} />
+          <ShowcaseCarousel items={[
+            ...(airline ? [airlineShowcaseItem(airline, base)] : []),
+            ...[...featured, ...all.data.filter((v) => !v.featured)].map((x) => vendorShowcaseItem(x, base)),
+          ]} label={`${info.label} vendors`} />
         </section>
       )}
 
       {!searching && <CategoryShowcase category={category} vendors={all.data} base={base} />}
 
-      {!searching && all.data.length > 0 && (
+      {!searching && (all.data.length > 0 || airline) && (
         <Reveal className="container section" aria-labelledby="all-heading">
           <header className="section__header section__header--split">
             <div>
               <p className="eyebrow">Every vendor</p>
               <h2 id="all-heading" className="section__title">
-                {all.data.length} {info.label.toLowerCase()} {all.data.length === 1 ? 'vendor' : 'vendors'}{airline?.available ? ` and ${AIRLINE}` : ''}
+                {all.data.length === 0 ? `Fly with ${AIRLINE}` : `${all.data.length} ${info.label.toLowerCase()} ${all.data.length === 1 ? 'vendor' : 'vendors'}${andAirline}`}
               </h2>
             </div>
           </header>
           <div className="venue-grid stagger">
-            {airline?.available && <AirlineCard sample={airline.sample} base={base} />}
+            {airlineCard}
             {all.data.map((v) => <VendorCard key={v.id} vendor={v} base={base} />)}
           </div>
         </Reveal>

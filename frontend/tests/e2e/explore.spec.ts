@@ -37,7 +37,7 @@ test.describe('EXP-E2E vendor marketplace', () => {
     await expect(page).toHaveURL(/\/explore$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Everything your event needs, in one place');
     const tiles = page.locator('.explore-tile__name');
-    await expect(tiles).toHaveText(['Venues', 'Food & Catering', 'Transportation', 'Decoration & Setup', 'Photography & Media',
+    await expect(tiles).toHaveText(['Venues', 'Ethiopian Airlines', 'Food & Catering', 'Transportation', 'Decoration & Setup', 'Photography & Media',
       'Rentals & Equipment', 'Accommodation', 'Entertainment', 'Activities & Experiences', 'Other Services']);
     await everyImageLoads(page);
     await expect(page.getByRole('region', { name: 'Featured vendors' })).toBeVisible();
