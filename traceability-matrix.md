@@ -314,6 +314,19 @@ Numbers follow the brief "Vendor Platform — Final Integration, Verification & 
 | Ready for the real airline | A stand-in for a real provider: price asked again, no answer, an order that must be taken back, no airline connected | `BI/flights.test.ts` FLT-API-14..17 | ✅ |
 | Real flights, tickets, passenger details, payment | Needs an agreement and credentials: `ethiopian-airlines.md` | – | ⛔ |
 
+## 5j. Invitations and answers on the Guests page (2027-01-01)
+
+| ID | Requirement | Tests | Status |
+|---|---|---|---|
+| An invitation for the kind of event | Eleven kinds with 23 designs, each with drawings, words and a cover of its own; custom events recognised by their name; anniversary is an event type now; a long word in a title makes the title smaller instead of breaking | `S/invitation.test.ts` INV-CAT-01..06; `FU/invitation-card.test.tsx` INV-ART-01..05, INV-FIT-01; `BI/guest-invitation.test.ts` INV-API-01, 04, 05; `FE/invitation.spec.ts` INV-E2E-02 | ✅ |
+| Opening it | Arrives closed with the guest's name; opens at once for who asked for less movement | `FU/invitation-card.test.tsx` INV-OPEN-01, 02 | ✅ |
+| Editor | Design, words, picture, plus-ones, dietary needs; the event's own facts fill themselves in; live preview; a stale version is refused; roles | `S/invitation.test.ts` INV-TXT-01..05; `BI/guest-invitation.test.ts` INV-API-02, 03, 06..09; `FU/invitation-editor.test.tsx` INV-UI-01..08; `FE/invitation.spec.ts` INV-E2E-01 | ✅ |
+| Guests from contacts | The phone's own permission, several at once, names and numbers checked, Family / Friends / Other by hand; a contacts file where the browser has no way in; only chosen people are sent; nobody twice | `S/contacts.test.ts`; `BI/workspace-organize.test.ts` WS-GUEST-04; `FU/contact-chooser.test.tsx` CON-UI-01..05; `FE/invitation.spec.ts` INV-E2E-01 (file) | ✅ |
+| Contacts on a real Android phone | Chrome, https; only simulated here | – | ⛔ needs a phone |
+| Public invitation and answer (GST-04..07) | Personal and shared link; Accept, Decline, Maybe; plus-one limit; changes until the event is over; private; limited; keys not in the log | `BI/rsvp.test.ts` RSVP-API-01..13; `FU/rsvp.test.tsx` RSVP-UI-01..10; `FE/invitation.spec.ts` INV-E2E-01, 02 | ✅ |
+| Answers on the guest list | Coming, Not coming, Not sure, Awaiting response with counts; plus-ones and dietary needs; appears by itself on an open page; an edit never overwrites it | `BI/workspace-organize.test.ts` WS-GUEST-01, 05; `FU/guest-answers.test.tsx` GLIST-UI-01..08; `FE/invitation.spec.ts` INV-E2E-01 | ✅ |
+| Every screen | Guests page with long names, the cover and the opened invitation at 12 widths | `FE/responsive.spec.ts` RESP-E2E | ✅ |
+
 ## 6. Planned business modules (🕓 — feature-specific specs exist as `it.todo`)
 
 Requirement IDs implemented in Phase 1 were removed from these spec files; the remaining todos are still outstanding.
@@ -329,7 +342,7 @@ Requirement IDs implemented in Phase 1 were removed from these spec files; the r
 | Booking-linked event workspace (Phase 1 `/events`) collaboration + automatic checklist — the customer planning workspace is §5b | EVT-02, 03, 05..10 | `BS/events.todo.test.ts` |
 | Quote requests & quotations (VND-03 done, §5a; VND-01 done and VND-02 replaced, §5f) | VND-04..10 | `BS/vendors.todo.test.ts` |
 | Payments, ledger, budgets, financial tracking | PAY-01..12, BUD-01..05 | `BS/payments.todo.test.ts` |
-| Guests, invitations, schedules, seating | GST-01..10, SCH-01..04 | `BS/guests.todo.test.ts` |
+| Sending invitations in bulk, reminders, seating, larger guest imports; schedules shared with vendors (GST-04..07 done, GST-03 done with readable keys, §5j) | GST-01, 02, 08..10, SCH-01..04 | `BS/guests.todo.test.ts` |
 | 2D/3D floor planning | FLP-01..08 | `BS/floor-plans.todo.test.ts` |
 | Employees (invite, roles, removal) and dashboard speed under load (BIZ-06, 07 done, §5f) | BIZ-01..05, 08 | `BS/business.todo.test.ts` |
 | Notifications & messaging | NTF-01..06, MSG-01..06 | `BS/communications.todo.test.ts` |

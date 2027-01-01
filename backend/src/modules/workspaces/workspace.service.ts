@@ -234,6 +234,7 @@ export class WorkspaceService {
         collections: true,
         ideas: { where: { kind: { not: 'UPLOAD' } } },
         guests: true,
+        guestInvitation: true,
       },
     });
     // Recommendations that were removed are not wanted in the copy either; there too they can be put back.
@@ -364,6 +365,10 @@ export class WorkspaceService {
           await tx.guest.createMany({
             data: src.guests.map((g) => ({ workspaceId: copy.id, name: g.name, email: g.email, phone: g.phone, group: g.group, plusOnes: g.plusOnes, dietary: g.dietary, notes: g.notes })),
           });
+        }
+        if (src.guestInvitation) {
+          const { design, title, intro, greeting, message, time, place, maxPlusOnes, askDietary } = src.guestInvitation; // files and links stay with the original
+          await tx.guestInvitation.create({ data: { workspaceId: copy.id, design, title, intro, greeting, message, time, place, maxPlusOnes, askDietary } });
         }
         await logActivity(tx, copy.id, access.userId, 'workspace.duplicated', `Started from a copy of ${src.name}`);
         return copy.id;

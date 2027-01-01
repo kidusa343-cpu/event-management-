@@ -45,7 +45,7 @@ describe('AUTH-05 / SEC-AUTH-09 email verification', () => {
   });
 
   it('rejects expired tokens (24 h boundary)', async () => {
-    const clock = controllableClock(new Date('2027-01-01T00:00:00Z'));
+    const clock = controllableClock();
     const ctx = createTestApp({ clock });
     const token = await registerAndGetToken(ctx);
     clock.advance(24 * 3_600_000);
@@ -53,7 +53,7 @@ describe('AUTH-05 / SEC-AUTH-09 email verification', () => {
   });
 
   it('accepts a token just before expiry', async () => {
-    const clock = controllableClock(new Date('2027-01-01T00:00:00Z'));
+    const clock = controllableClock();
     const ctx = createTestApp({ clock });
     const token = await registerAndGetToken(ctx);
     clock.advance(24 * 3_600_000 - 1);
@@ -137,7 +137,7 @@ describe('AUTH-06 / SEC-AUTH-08 password reset', () => {
   });
 
   it('expires after 30 minutes', async () => {
-    const clock = controllableClock(new Date('2027-01-01T00:00:00Z'));
+    const clock = controllableClock();
     const ctx = createTestApp({ clock });
     const user = await createUser(ctx.prisma);
     await forgot(ctx, user.email);

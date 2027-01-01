@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  CONTACT_GROUPS,
   GUEST_INVITATION_STATUSES,
   GUEST_RSVPS,
   IDEA_KINDS,
@@ -8,6 +9,7 @@ import {
   INVITATION_CHANNELS,
   LISTING_STATES,
   LOCATION_KINDS,
+  MAX_CONTACTS,
   MANUAL_RECORD_KINDS,
   NOTIFICATION_KINDS,
   PLAN_CATEGORIES,
@@ -322,6 +324,18 @@ export const createGuestSchema = z.object(guestFields).strict();
 export type CreateGuestInput = z.infer<typeof createGuestSchema>;
 export const updateGuestSchema = z.object({ ...z.object(guestFields).partial().shape, version: versionSchema }).strict();
 export type UpdateGuestInput = z.infer<typeof updateGuestSchema>;
+/** What a planner sends after choosing people from their contacts: these people, and nothing else about them. */
+export const addContactsSchema = z
+  .object({
+    contacts: z
+      .array(z.object({ name: text(120), phone: phoneNumberSchema.nullable(), group: z.enum(CONTACT_GROUPS) }).strict())
+      .min(1)
+      .max(MAX_CONTACTS),
+  })
+  .strict();
+export type AddContactsInput = z.infer<typeof addContactsSchema>;
+/** `already`: names that were left out because they are on the list. */
+export const contactsAddedSchema = z.object({ added: z.number().int(), already: z.array(z.string()) });
 export const importGuestsSchema = z.object({ csv: z.string().min(1).max(90_000) }).strict();
 
 // ── People ─────────────────────────────────────────────────────────────────────────────────
@@ -623,6 +637,12 @@ export const guestSchema = z.object({
   plusOnes: z.number().int(),
   dietary: z.string().nullable(),
   notes: z.string().nullable(),
+  /** Key of the guest's own invitation link; null for members who may not invite guests. */
+  inviteToken: z.string().nullable(),
+  /** When the guest last answered through an invitation link. */
+  respondedAt: isoDateTimeSchema.nullable(),
+  /** They put themselves on the list, through the shared link. */
+  joinedByLink: z.boolean(),
   version: z.number().int(),
 });
 export type Guest = z.infer<typeof guestSchema>;
@@ -630,6 +650,11 @@ export const guestSummarySchema = z.object({
   invited: z.number().int(),
   attending: z.number().int(),
   declined: z.number().int(),
+  /** Answered that they are not sure. */
+  maybe: z.number().int(),
+  /** No answer yet. */
+  awaiting: z.number().int(),
+  /** Not settled: `maybe` and `awaiting` together. */
   pending: z.number().int(),
   /** Attending guests plus their plus-ones. */
   expectedAttendance: z.number().int(),

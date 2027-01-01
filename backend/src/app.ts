@@ -50,10 +50,13 @@ import { ListingService } from './modules/business/listing.service.js';
 import { PhotoService } from './modules/business/photo.service.js';
 import { ProfileService } from './modules/business/profile.service.js';
 import { requireWorkspace } from './modules/workspaces/access.js';
+import { GuestInvitationService } from './modules/workspaces/guest-invitation.service.js';
 import { NotificationService } from './modules/workspaces/notification.service.js';
 import { OrganizeService } from './modules/workspaces/organize.service.js';
 import { PeopleService } from './modules/workspaces/people.service.js';
 import { PlanService } from './modules/workspaces/plan.service.js';
+import { RsvpService } from './modules/workspaces/rsvp.service.js';
+import { rsvpRouter } from './modules/workspaces/rsvp.routes.js';
 import { SuggestionService } from './modules/workspaces/suggestion.service.js';
 import { WorkspaceService } from './modules/workspaces/workspace.service.js';
 import { invitationRouter, meRouter, workspaceRouter, type WorkspaceServices } from './modules/workspaces/workspace.routes.js';
@@ -67,6 +70,12 @@ export interface AppDeps {
   /** Used instead of the configured flight provider. */
   flights?: FlightProvider;
 }
+
+/** At most this many answers to invitations per visitor and window: plenty for a family on one phone. */
+const MAX_ANSWERS = 60;
+
+/** The address as it may be logged: without the query, and without the key of an invitation link, which is a way in. */
+const loggedPath = (url: string) => url.split('?')[0]!.replace(new RegExp(`^(${API_PREFIX}/(?:rsvp|invitations)/)(?!accept$)[^/]+`), '$1[key]');
 
 /** Pure composition root: builds the Express app without binding a port (testable). */
 export function createApp({ config, prisma, logger, mailer, clock = systemClock, flights }: AppDeps): Express {
@@ -100,6 +109,7 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock,
     workspaces: new WorkspaceService(prisma, plan, clock),
     plan,
     organize,
+    guestInvitation: new GuestInvitationService(prisma),
     people: new PeopleService(prisma, clock, config),
     suggestions: new SuggestionService(prisma, plan, organize, clock),
     notifications: new NotificationService(prisma, clock),
@@ -124,7 +134,7 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock,
         req: (req: { id: unknown; method: string; url: string }) => ({
           id: req.id,
           method: req.method,
-          path: req.url.split('?')[0],
+          path: loggedPath(req.url),
         }),
         res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
       },
@@ -204,6 +214,8 @@ export function createApp({ config, prisma, logger, mailer, clock = systemClock,
   api.use('/admin', adminRouter(prisma));
   api.use('/workspaces', workspaceRouter(prisma, workspaceServices));
   api.use('/invitations', invitationRouter(workspaceServices));
+  // Guests answer from a phone network that may share one address among many: the limit is their own, or the larger shared one.
+  api.use('/rsvp', rsvpRouter(new RsvpService(prisma, clock), createRateLimiter({ windowMs, limit: Math.min(max, MAX_ANSWERS), sharedLimit: addressMax, by: 'visitor', headers: false })));
   api.use('/me', meRouter(workspaceServices));
 
   app.use(API_PREFIX, api);

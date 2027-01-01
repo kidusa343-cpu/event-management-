@@ -6,12 +6,13 @@ import { VENDOR_CATEGORIES, VENDOR_CATEGORY_INFO, type VendorCategory } from './
  * solely to hide controls a member cannot use.
  */
 
-export const WORKSPACE_EVENT_TYPES = ['WEDDING', 'ENGAGEMENT', 'BIRTHDAY', 'GRADUATION', 'TRIP', 'CORPORATE', 'FESTIVAL', 'FAMILY', 'PRIVATE_PARTY', 'CUSTOM'] as const;
+export const WORKSPACE_EVENT_TYPES = ['WEDDING', 'ENGAGEMENT', 'ANNIVERSARY', 'BIRTHDAY', 'GRADUATION', 'TRIP', 'CORPORATE', 'FESTIVAL', 'FAMILY', 'PRIVATE_PARTY', 'CUSTOM'] as const;
 export type WorkspaceEventType = (typeof WORKSPACE_EVENT_TYPES)[number];
 
 export const WORKSPACE_EVENT_TYPE_LABELS: Readonly<Record<WorkspaceEventType, string>> = {
   WEDDING: 'Wedding',
   ENGAGEMENT: 'Engagement',
+  ANNIVERSARY: 'Anniversary',
   BIRTHDAY: 'Birthday',
   GRADUATION: 'Graduation',
   TRIP: 'Vacation or trip',
@@ -187,7 +188,12 @@ export type IdeaKind = (typeof IDEA_KINDS)[number];
 export const GUEST_INVITATION_STATUSES = ['NOT_INVITED', 'INVITED'] as const;
 export const GUEST_RSVPS = ['PENDING', 'ATTENDING', 'DECLINED', 'MAYBE'] as const;
 export type GuestRsvp = (typeof GUEST_RSVPS)[number];
-export const GUEST_GROUP_PRESETS = ['Family', 'Friends', 'Colleagues'] as const;
+export const GUEST_GROUP_PRESETS = ['Family', 'Friends', 'Colleagues', 'Other'] as const;
+/** Where people chosen from a contact list go. Nobody is sorted by a guess: everyone starts under Other. */
+export const CONTACT_GROUPS = ['Family', 'Friends', 'Other'] as const;
+export type ContactGroup = (typeof CONTACT_GROUPS)[number];
+/** At most this many people at once. */
+export const MAX_CONTACTS = 500;
 
 export const SUGGESTION_KINDS = ['PLACE', 'VENDOR', 'TRANSPORT', 'SCHEDULE', 'BUDGET', 'TASK', 'ACTIVITY', 'INSPIRATION', 'GENERAL'] as const;
 export type SuggestionKind = (typeof SUGGESTION_KINDS)[number];

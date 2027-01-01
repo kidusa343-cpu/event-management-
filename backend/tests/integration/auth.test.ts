@@ -142,7 +142,7 @@ describe('AUTH-02 login', () => {
   describe('SEC-AUTH-03 lockout', () => {
     let clock: ReturnType<typeof controllableClock>;
     beforeEach(() => {
-      clock = controllableClock(new Date('2027-01-01T00:00:00Z'));
+      clock = controllableClock();
     });
 
     it('locks after N consecutive failures, rejects the correct password while locked, unlocks after the window', async () => {
@@ -152,8 +152,9 @@ describe('AUTH-02 login', () => {
         request(app).post('/api/v1/auth/login').send({ email: 'bob@example.com', password });
 
       for (let i = 0; i < config.loginMaxFailedAttempts; i += 1) expect((await attempt('bad password')).status).toBe(401);
+      const unlocksAt = new Date(clock().getTime() + 15 * 60_000);
       const locked = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
-      expect(locked.lockedUntil?.toISOString()).toBe('2027-01-01T00:15:00.000Z');
+      expect(locked.lockedUntil).toEqual(unlocksAt);
 
       const whileLocked = await attempt(DEFAULT_PASSWORD);
       expect(whileLocked.status).toBe(401);

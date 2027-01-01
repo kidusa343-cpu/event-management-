@@ -262,7 +262,8 @@ export function toIdea(i: Prisma.IdeaGetPayload<{ include: typeof IDEA_INCLUDE }
   };
 }
 
-export function toGuest(g: Prisma.GuestGetPayload<object>): Guest {
+/** `withLink` only for members who may invite: whoever has the link can answer for the guest. */
+export function toGuest(g: Prisma.GuestGetPayload<object>, withLink: boolean): Guest {
   return {
     id: g.id,
     name: g.name,
@@ -274,6 +275,9 @@ export function toGuest(g: Prisma.GuestGetPayload<object>): Guest {
     plusOnes: g.plusOnes,
     dietary: g.dietary,
     notes: g.notes,
+    inviteToken: withLink ? g.inviteToken : null,
+    respondedAt: g.respondedAt?.toISOString() ?? null,
+    joinedByLink: g.joinedByLink,
     version: g.version,
   };
 }

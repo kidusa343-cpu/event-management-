@@ -27,6 +27,8 @@ import {
   vendorSummarySchema,
   venueDetailSchema,
   activitySchema,
+  guestInvitationSchema,
+  publicInvitationSchema,
   guestListSchema,
   ideaSchema,
   collectionSchema,
@@ -219,6 +221,7 @@ export const getTaskSuggestions = (id: string) =>
   get(W.taskSuggestions(id), data(z.array(z.object({ key: z.string(), title: z.string(), daysBefore: z.number(), category: z.string().optional(), dueDate: z.string().nullable() }))));
 export const getIdeas = (id: string) => get(W.ideas(id), data(z.object({ ideas: z.array(ideaSchema), collections: z.array(collectionSchema) })));
 export const getGuests = (id: string) => get(W.guests(id), data(guestListSchema));
+export const getGuestInvitation = (id: string) => get(W.guestInvitation(id), data(guestInvitationSchema));
 export const getPeople = (id: string) => get(W.people(id), data(peopleSchema));
 export const getSuggestions = (id: string) => get(W.suggestions(id), data(z.array(suggestionSchema)));
 export const getSuggestion = (id: string, sid: string) => orNull(() => get(W.suggestion(id, sid), data(suggestionDetailSchema)));
@@ -232,4 +235,6 @@ export const getWorkspaceBookings = (id: string) =>
 export const getMyInvitations = () => get(ROUTES.invitations.mine, data(z.array(myInvitationSchema)));
 export const getNotifications = () => get(ROUTES.notifications.collection, data(notificationListSchema));
 export const getNotificationPreferences = () => get(ROUTES.notifications.preferences, data(notificationPreferencesSchema));
+/** An invitation as its guest sees it. Asked once per page, for the page and its title. */
+export const getPublicInvitation = cache((token: string) => orNull(() => get(ROUTES.rsvp.invitation(token), data(publicInvitationSchema), { auth: false })));
 export const getInvitationPreview = (token: string) => orNull(() => get(ROUTES.invitations.preview(token), data(invitationPreviewSchema), { auth: false }));

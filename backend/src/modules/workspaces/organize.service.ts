@@ -5,9 +5,11 @@ import {
   addDays,
   completedBy,
   importGuests,
+  phoneKey,
   recommendedFor,
   toCsv,
   type AttachmentMimeType,
+  type AddContactsInput,
   type CreateGuestInput,
   type CreateIdeaInput,
   type CreateRecordInput,
@@ -383,9 +385,9 @@ export class OrganizeService {
 
   // ── Guests ───────────────────────────────────────────────────────────────────────────────
 
-  async guests(workspaceId: string) {
+  async guests(workspaceId: string, withLinks: boolean) {
     const rows = await this.prisma.guest.findMany({ where: { workspaceId }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: LIMITS.guests });
-    const guests = rows.map(toGuest);
+    const guests = rows.map((g) => toGuest(g, withLinks));
     const attending = guests.filter((g) => g.rsvp === 'ATTENDING');
     return {
       guests,
@@ -393,6 +395,8 @@ export class OrganizeService {
         invited: guests.filter((g) => g.invitationStatus === 'INVITED').length,
         attending: attending.length,
         declined: guests.filter((g) => g.rsvp === 'DECLINED').length,
+        maybe: guests.filter((g) => g.rsvp === 'MAYBE').length,
+        awaiting: guests.filter((g) => g.rsvp === 'PENDING').length,
         pending: guests.filter((g) => g.rsvp === 'PENDING' || g.rsvp === 'MAYBE').length,
         expectedAttendance: attending.reduce((n, g) => n + 1 + g.plusOnes, 0),
         total: guests.length,
@@ -417,7 +421,7 @@ export class OrganizeService {
         notes: input.notes ?? null,
       },
     });
-    return toGuest(row);
+    return toGuest(row, true);
   }
 
   async updateGuest(access: WorkspaceAccess, id: string, input: UpdateGuestInput): Promise<Guest> {
@@ -428,7 +432,7 @@ export class OrganizeService {
     for (const [k, v] of Object.entries(rest)) if (v !== undefined) data[k] = k === 'email' && typeof v === 'string' ? v.toLowerCase() : v;
     const { count } = await this.prisma.guest.updateMany({ where: { id, version }, data });
     if (count === 0) throw Errors.versionConflict('This guest');
-    return toGuest(await this.prisma.guest.findUniqueOrThrow({ where: { id } }));
+    return toGuest(await this.prisma.guest.findUniqueOrThrow({ where: { id } }), true);
   }
 
   async removeGuest(access: WorkspaceAccess, id: string): Promise<void> {
@@ -456,8 +460,37 @@ export class OrganizeService {
     return { added: fresh.length, skipped: parsed.guests.length - fresh.length, errors: parsed.errors };
   }
 
+  /**
+   * Puts the people a planner chose from their contacts on the list. Somebody who is on it already is left
+   * as they are and named in the answer: the same number, or the same name when there is no number.
+   */
+  async addContacts(access: WorkspaceAccess, { contacts }: AddContactsInput) {
+    return this.prisma.$transaction(async (tx) => {
+      // One at a time per event: two of these together would both find the list without the other's people.
+      await tx.$queryRaw`SELECT id FROM workspaces WHERE id = ${access.workspaceId}::uuid FOR UPDATE`;
+      const existing = await tx.guest.findMany({ where: { workspaceId: access.workspaceId }, select: { name: true, phone: true } });
+      const key = (g: { name: string; phone: string | null }) => (g.phone ? phoneKey(g.phone) : g.name.toLowerCase());
+      const seen = new Set(existing.flatMap((g) => [key(g), g.name.toLowerCase()]));
+      const fresh: typeof contacts = [];
+      const already: string[] = [];
+      for (const c of contacts) {
+        if (seen.has(key(c))) already.push(c.name);
+        else {
+          seen.add(key(c));
+          fresh.push(c);
+        }
+      }
+      if (existing.length + fresh.length > LIMITS.guests) throw Errors.conflict(`A guest list can hold up to ${LIMITS.guests} guests.`);
+      if (fresh.length) {
+        await tx.guest.createMany({ data: fresh.map((c) => ({ workspaceId: access.workspaceId, ...c })) });
+        await logActivity(tx, access.workspaceId, access.userId, 'guests.imported', `Added ${fresh.length} guest${fresh.length === 1 ? '' : 's'} from their contacts`);
+      }
+      return { added: fresh.length, already };
+    });
+  }
+
   async exportGuests(workspaceId: string): Promise<string> {
-    const { guests } = await this.guests(workspaceId);
+    const { guests } = await this.guests(workspaceId, false);
     return toCsv(
       ['Name', 'Email', 'Phone', 'Group', 'Invitation', 'RSVP', 'Plus ones', 'Dietary', 'Notes'],
       guests.map((g) => [g.name, g.email, g.phone, g.group, g.invitationStatus === 'INVITED' ? 'Invited' : 'Not invited', g.rsvp.charAt(0) + g.rsvp.slice(1).toLowerCase(), g.plusOnes, g.dietary, g.notes]),

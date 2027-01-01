@@ -209,6 +209,14 @@ Two event types (`ENGAGEMENT`, `GRADUATION`), `workspaces.checklist_started_at` 
 | `workspace_items` | source `FLIGHT`, `flight_booking_id`; the table's CHECKs extended to it | a saved or booked flight is an item of the plan like any other |
 | `flight_bookings` (new) | trip, passengers, fare, discount, taxes, total, the airline's reference, `is_sample` | CHECKs: the total is fare − discount + taxes; a sample has a reference that starts with `TEST-`, and nothing else has. UNIQUE (`customer_id`, `idempotency_key`) |
 
+### 5.1h Invitations for guests (migrations `anniversary_event_type`, `guest_invitations`, additive)
+
+| Table | Change | Why |
+|---|---|---|
+| `workspaces` | event type `ANNIVERSARY` | anniversaries have a checklist and an invitation of their own |
+| `guest_invitations` (new) | one per event: design, the planner's own words, picture, how many people each guest may bring, whether to ask about dietary needs, the shared link's key | a word that is left empty follows the event, so a new date or venue needs no second edit |
+| `workspace_guests` | `invite_token` (UNIQUE, made by the database, also for guests who were there before), `responded_at`, `plus_ones_allowed`, `joined_by_link` | every guest has a link and an answer of their own |
+
 ### 5.2 Planned tables and relationships
 
 ```
@@ -514,6 +522,27 @@ The row says why it is done, and says it honestly: "Booked: …", "Arranged by y
 **Flights** are searched and booked inside an event (`/my-events/<id>/explore/flights`), because a flight is planned for one. The airline itself is public and looks like a vendor: a tile in the Explore grid and among an event's category cards, a chip in the bar of categories, a card at the head of Transportation (`AirlineCard`, the parts of `VendorCard` in the same places, counted with the others), an item in both showcases and the page `/flights` (`AirlineView`, laid out like `VendorProfile`), which asks which event you are flying for. A search in Transportation lists it for Ethiopia and Addis Ababa; for other places a strip offers the flight there (`FlightsEntry`). What it shows is in `lib/airline.ts`. It is listed whether or not flights are on (`FlightService.available`); that decides only the search, the booking terms and the strip. It is not a row in `vendors`. The only airline is Ethiopian Airlines, behind the interface `FlightProvider`; today only made-up sample flights exist, labelled everywhere and refused in production. Offers are named by id and priced by the server. Booking places the order outside any transaction, then keeps it in a short one under a lock per event and offer; an order that could not be kept is cancelled with the airline. A flight counts under Transportation but ticks nothing off the checklist: it is not the wedding car. Editors cannot suggest flights. What a real connection takes: [`ethiopian-airlines.md`](ethiopian-airlines.md).
 
 **Sample listings abroad** (development seed only): nine vendors each in Italy, France, Norway and Iceland and eight venues (Milan, Como, Paris, Nice, Oslo, Bergen, Reykjavik, Selfoss). They are fictional, use photos the project already had, and are not featured, so the usual recommendations stay as they were.
+
+### 6.1k Invitations and answers on the Guests page (2027-01-01)
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET/PUT | `/api/v1/workspaces/:id/guest-invitation` | members / `guests:manage` | the event's invitation; `version` against overwriting each other |
+| PUT | `…/guest-invitation/link` | `guests:manage` | turns the shared link on or off; on again makes a new one |
+| POST | `…/guests/contacts` | `guests:manage` | up to 500 chosen people: name, number, group; a number already on the list is not added twice |
+| GET | `/api/v1/rsvp/:token` | the key in the address | the invitation, with this guest's own answer and nobody else's |
+| POST | `/api/v1/rsvp/:token` | the key + this site's own page | Accept, Decline or Maybe, plus-ones, dietary needs; as often as needed until the event is over |
+| GET | `/api/v1/rsvp/:token/picture` | the key in the address | the picture on the invitation |
+
+**The kind comes from the event** (`shared/src/catalog/invitation.ts`). Eleven kinds, 23 designs, each with its own drawing, layout, typefaces, words and movement (`frontend/src/components/invitation/art`). A custom event is recognised by what it is called; a type the owner chose is never overridden. Everything is drawn in SVG and CSS: no faces, no photos, no 3D library. Each kind arrives in its own object (an envelope, a gift, a ticket, a record sleeve…) which the guest opens. With reduced motion it opens at once.
+
+**One place.** The invitation stands at the top of My Event → Guests; the editor, the preview and the contact chooser are dialogs of that page. There is no second guest or invitation area.
+
+**Contacts.** Websites can open a phone's contact list only in Chrome on Android (Contact Picker API, https). There the phone itself asks for permission and hands over only the people who were ticked. Everywhere else the page says so and takes a contacts file (`.vcf`), which is read in the browser. Either way nothing leaves the device before "Add guests", and then only the people chosen. Everyone starts in the group Other: the platform does not guess who is family.
+
+**Links.** Every guest has their own (`/rsvp/<key>`), sent with the phone's share menu or copied. The shared link for a group chat is off until asked for; whoever answers there gives a name, is added to the list and goes on with a link of their own. The platform sends no messages itself.
+
+**The list follows by itself.** While the Guests page is open and visible it asks every 20 seconds whether anything changed and redraws only then. Editing a guest sends only the fields that were changed, so an answer that arrives meanwhile stays.
 
 ### 6.2 Planned endpoint groups
 

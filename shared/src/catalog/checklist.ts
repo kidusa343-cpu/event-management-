@@ -45,6 +45,7 @@ const R = {
 export const RECOMMENDATIONS: Readonly<Record<WorkspaceEventType, readonly Recommendation[]>> = {
   WEDDING: [R.venue, R.food, R.cake, R.decoration, R.photography, R.makeup, R.transport, R.entertainment, R.invitations, R.guests, R.budget],
   ENGAGEMENT: [R.venue, R.food, R.decoration, R.photography, R.makeup, R.entertainment, R.transport, R.guests],
+  ANNIVERSARY: [R.venue, R.food, R.cake, R.decoration, R.photography, R.entertainment, R.invitations, R.guests],
   BIRTHDAY: [R.venue, R.cake, R.food, R.decoration, R.entertainment, R.photography, R.guests],
   GRADUATION: [R.venue, R.food, R.cake, R.decoration, R.photography, R.makeup, R.entertainment, R.guests],
   TRIP: [R.transport, R.stay, R.activities, R.documents, R.budget],

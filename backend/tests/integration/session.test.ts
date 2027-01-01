@@ -8,7 +8,7 @@ const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
 async function setup(env: Record<string, string> = {}) {
-  const clock = controllableClock(new Date('2027-01-01T00:00:00Z'));
+  const clock = controllableClock();
   const ctx = createTestApp({ clock, env });
   const user = await createUser(ctx.prisma);
   const session = await loginAs(ctx.app, user.email);

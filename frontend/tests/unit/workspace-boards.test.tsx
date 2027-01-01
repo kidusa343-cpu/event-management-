@@ -269,9 +269,9 @@ describe('WS-UI-SCHED schedule', () => {
 });
 
 const guest = (o: Partial<Guest> = {}): Guest => ({
-  id: uuid(9), name: 'Sara Bekele', email: 'sara@example.com', phone: null, group: 'Family', invitationStatus: 'NOT_INVITED', rsvp: 'PENDING', plusOnes: 1, dietary: 'Vegetarian', notes: null, version: 2, ...o,
+  id: uuid(9), name: 'Sara Bekele', email: 'sara@example.com', phone: null, group: 'Family', invitationStatus: 'NOT_INVITED', rsvp: 'PENDING', plusOnes: 1, dietary: 'Vegetarian', notes: null, inviteToken: null, respondedAt: null, joinedByLink: false, version: 2, ...o,
 });
-const guestList = (guests: Guest[]) => ({ guests, groups: ['Family'], summary: { invited: 0, attending: 0, declined: 0, pending: guests.length, expectedAttendance: 0, total: guests.length } });
+const guestList = (guests: Guest[]) => ({ guests, groups: ['Family'], summary: { invited: 0, attending: 0, declined: 0, maybe: 0, awaiting: guests.length, pending: guests.length, expectedAttendance: 0, total: guests.length } });
 
 describe('WS-UI-GUEST guests', () => {
   it('WS-UI-34 adds a guest, updates attendance inline and links the CSV export', async () => {
@@ -302,7 +302,7 @@ describe('WS-UI-GUEST guests', () => {
     renderInWorkspace(<GuestBoard list={guestList([guest()])} />, 'EDITOR');
     expect(screen.queryByRole('button', { name: 'Add a guest' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Attendance of Sara Bekele')).not.toBeInTheDocument();
-    expect(screen.getByText('No reply yet')).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Sara Bekele/ })).toHaveTextContent('Awaiting response');
   });
 });
 

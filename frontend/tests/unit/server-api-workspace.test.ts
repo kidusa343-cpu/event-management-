@@ -32,7 +32,7 @@ describe('SSR-WS server-side workspace reads', () => {
       ok([]),
       ok([{ key: 'cake', title: 'Order the cake', daysBefore: 14, dueDate: null }]),
       ok({ ideas: [], collections: [] }),
-      ok({ guests: [], summary: { invited: 0, attending: 0, declined: 0, pending: 0, expectedAttendance: 0, total: 0 }, groups: [] }),
+      ok({ guests: [], summary: { invited: 0, attending: 0, declined: 0, maybe: 0, awaiting: 0, pending: 0, expectedAttendance: 0, total: 0 }, groups: [] }),
       ok({ members: [], invitations: [] }),
       ok([]),
       ok([]),

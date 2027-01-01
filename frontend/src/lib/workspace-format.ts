@@ -18,6 +18,7 @@ import { formatPrice } from './vendor-format';
 export const EVENT_TYPE_PHOTOS: Readonly<Record<WorkspaceEventType, { url: string; alt: string }>> = {
   WEDDING: { url: '/vendors/golden-hour-studio/1.jpg', alt: 'Wedding guests throwing petals over a kissing couple' },
   ENGAGEMENT: { url: '/vendors/golden-hour-studio/5.jpg', alt: 'Two rings resting on pale roses' },
+  ANNIVERSARY: { url: '/vendors/bloom-atelier/2.jpg', alt: 'Peach and white roses in a bouquet' },
   BIRTHDAY: { url: '/vendors/gala-light-and-balloon-studio/3.jpg', alt: 'A ceiling of colourful helium balloons' },
   GRADUATION: { url: '/vendors/lumen-and-linen-events/2.jpg', alt: 'A candlelit dinner table with orange balloons' },
   TRIP: { url: '/vendors/savanna-horizon-expeditions/1.jpg', alt: 'A safari vehicle in tall grass at sunset' },
@@ -31,6 +32,7 @@ export const EVENT_TYPE_PHOTOS: Readonly<Record<WorkspaceEventType, { url: strin
 export const EVENT_TYPE_BLURBS: Readonly<Record<WorkspaceEventType, string>> = {
   WEDDING: 'Ceremony, reception and every detail in between',
   ENGAGEMENT: 'The yes, the rings and both families together',
+  ANNIVERSARY: 'The years together, celebrated properly',
   BIRTHDAY: 'A milestone, a surprise or a simple celebration',
   GRADUATION: 'Years of work, celebrated with everyone who helped',
   TRIP: 'A getaway, an excursion or a group adventure',

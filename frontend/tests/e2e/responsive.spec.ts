@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { VENDOR_CATEGORIES, VENDOR_CATEGORY_INFO } from '@event-platform/shared';
+import { VENDOR_CATEGORIES, VENDOR_CATEGORY_INFO, type Guest } from '@event-platform/shared';
 import { test } from './test';
 import { firstOpenDay, pickDay } from './calendar';
 import { callApi, signInAsVendor } from './vendor';
@@ -116,6 +116,7 @@ async function layoutProblems(page: Page): Promise<string[]> {
       }
       return [...problems];
     }
+    if (document.querySelector('.inv-room--guest')) return [...problems]; // an invitation stands alone, without the site's header
     const toggle = document.querySelector('.site-nav__toggle')!;
     const items = shown(toggle) ? [toggle] : [...document.querySelectorAll('.site-nav__links a, .site-nav__links button, .theme-switcher__option')];
     checkBar(document.querySelector('.site-header')!, [document.querySelector('.wordmark')!, ...items]);
@@ -231,6 +232,10 @@ test.describe('RESP-E2E layout fits every screen', () => {
       await post(`/workspaces/${id}/items`, { source: 'VENDOR_OPTION', vendorSlug: slug, optionSlug: option.slug, packageId: choice.id, status });
     }
     await post(`/workspaces/${id}/items`, { source: 'CUSTOM', category: 'DECORATION_SETUP', title: 'Flowers from the family garden', amountMinor: 1_250_000, status: 'SELECTED' });
+    // Guests with long names and answers, and the invitation as one of them sees it.
+    for (const guest of [{ name: 'Alemayehu Woldegebriel Haileselassie', phone: '+251911000001', dietary: 'Fasting food, and no peanuts or sesame please', plusOnes: 3, group: 'Family' }, { name: 'Liya' }]) await post(`/workspaces/${id}/guests`, guest);
+    const list = (await callApi(page, 'GET', `/workspaces/${id}/guests`)).body as { data: { guests: Guest[] } };
+    await checkInvitation(page, `/rsvp/${list.data.guests.find((g) => g.plusOnes > 0)!.inviteToken}`);
     await checkPages(page, [
       `/planning/${id}`,
       '/my-events',
@@ -268,6 +273,16 @@ test.describe('RESP-E2E layout fits every screen', () => {
       '/notifications',
     ]);
   });
+
+  /** A guest's page has no site header: the cover, then the card with the form for the answer. */
+  async function checkInvitation(page: Page, path: string) {
+    await page.goto(path);
+    await checkAllWidths(page, '/rsvp, the cover');
+    await page.getByRole('button', { name: /Open the invitation/ }).click();
+    await page.getByRole('radio', { name: /^Accept/ }).check();
+    await expect(page.getByLabel('Who is coming with you?')).toBeVisible();
+    await checkAllWidths(page, '/rsvp, the card');
+  }
 
   /** Opens each page once and checks it at every width; a function finds the address on the page that is open. */
   async function checkPages(page: Page, paths: readonly (string | (() => Promise<string>))[]) {

@@ -938,6 +938,7 @@ model VendorBookingSlot {
 enum WorkspaceEventType {
   WEDDING
   ENGAGEMENT
+  ANNIVERSARY
   BIRTHDAY
   GRADUATION
   TRIP
@@ -1136,22 +1137,23 @@ model Workspace {
   createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  owner          User                  @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  members        WorkspaceMember[]
-  invitations    WorkspaceInvitation[]
-  items          PlanItem[]
-  schedule       ScheduleEntry[]
-  tasks          WorkspaceTask[]
-  collections    IdeaCollection[]
-  ideas          Idea[]
-  guests         Guest[]
-  suggestions    Suggestion[]
-  files          WorkspaceFile[]
-  records        WorkspaceRecord[]
-  activity       WorkspaceActivity[]
-  notifications  Notification[]
-  vendorBookings VendorBooking[]
-  flightBookings FlightBooking[]
+  owner           User                  @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members         WorkspaceMember[]
+  invitations     WorkspaceInvitation[]
+  items           PlanItem[]
+  schedule        ScheduleEntry[]
+  tasks           WorkspaceTask[]
+  collections     IdeaCollection[]
+  ideas           Idea[]
+  guests          Guest[]
+  guestInvitation GuestInvitation?
+  suggestions     Suggestion[]
+  files           WorkspaceFile[]
+  records         WorkspaceRecord[]
+  activity        WorkspaceActivity[]
+  notifications   Notification[]
+  vendorBookings  VendorBooking[]
+  flightBookings  FlightBooking[]
 
   @@index([ownerId, status])
   @@map("workspaces")
@@ -1371,6 +1373,15 @@ model Guest {
   plusOnes         Int                   @default(0) @map("plus_ones")
   dietary          String?               @db.VarChar(300)
   notes            String?               @db.VarChar(1000)
+  /// The guest's own link (/rsvp/…): whoever holds it sees this invitation and may answer for this guest.
+  /// Kept readable because the planner copies it again whenever needed; 122 random bits from the database.
+  inviteToken      String                @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)")) @map("invite_token") @db.VarChar(64)
+  /// When the guest last answered through an invitation link.
+  respondedAt      DateTime?             @map("responded_at") @db.Timestamptz(3)
+  /// How many people the planner let this guest bring, when that is more than the event allows everyone.
+  plusOnesAllowed  Int                   @default(0) @map("plus_ones_allowed")
+  /// Put on the list by answering the event's shared link, not by the planner.
+  joinedByLink     Boolean               @default(false) @map("joined_by_link")
   version          Int                   @default(1)
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1379,6 +1390,32 @@ model Guest {
 
   @@index([workspaceId, name])
   @@map("workspace_guests")
+}
+
+/// The invitation guests receive: one per event, personalised for each guest when it is shown. Words left
+/// null follow the event (its name, dates, place) and the kind of event; an empty text leaves a line out.
+model GuestInvitation {
+  workspaceId String   @id @map("workspace_id") @db.Uuid
+  design      String?  @db.VarChar(40)
+  title       String?  @db.VarChar(120)
+  intro       String?  @db.VarChar(160)
+  greeting    String?  @db.VarChar(60)
+  message     String?  @db.VarChar(1200)
+  time        String?  @db.VarChar(80)
+  place       String?  @db.VarChar(200)
+  pictureId   String?  @unique @map("picture_id") @db.Uuid
+  maxPlusOnes Int      @default(1) @map("max_plus_ones")
+  askDietary  Boolean  @default(true) @map("ask_dietary")
+  /// One link for everybody, when the planner turned it on: whoever answers it joins the guest list.
+  openToken   String?  @unique @map("open_token") @db.VarChar(64)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  picture   WorkspaceFile? @relation(fields: [pictureId], references: [id], onDelete: SetNull)
+
+  @@map("guest_invitations")
 }
 
 model Suggestion {
@@ -1472,6 +1509,7 @@ model WorkspaceFile {
   ideas       Idea[]
   records     WorkspaceRecord[]
   attachments SuggestionAttachment[]
+  invitation  GuestInvitation?
 
   @@index([workspaceId, createdAt])
   @@map("workspace_files")

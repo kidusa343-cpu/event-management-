@@ -31,8 +31,8 @@ import {
 } from '../src/index.js';
 
 describe('WS-CAT workspace catalogue', () => {
-  it('WS-CAT-01 offers the eight agreed event types', () => {
-    expect(WORKSPACE_EVENT_TYPES).toEqual(['WEDDING', 'ENGAGEMENT', 'BIRTHDAY', 'GRADUATION', 'TRIP', 'CORPORATE', 'FESTIVAL', 'FAMILY', 'PRIVATE_PARTY', 'CUSTOM']);
+  it('WS-CAT-01 offers the agreed event types', () => {
+    expect(WORKSPACE_EVENT_TYPES).toEqual(['WEDDING', 'ENGAGEMENT', 'ANNIVERSARY', 'BIRTHDAY', 'GRADUATION', 'TRIP', 'CORPORATE', 'FESTIVAL', 'FAMILY', 'PRIVATE_PARTY', 'CUSTOM']);
   });
 
   it('WS-CAT-02 location choices are home, office, venue, other and undecided — no destination', () => {

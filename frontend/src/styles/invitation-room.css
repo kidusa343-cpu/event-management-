@@ -1,0 +1,278 @@
+/*
+ * The room an opened invitation stands in: the guest's own page (/rsvp/…) and "See it as a guest". One light
+ * per kind of event, in the colours of its cover, so nothing of the site's own theme is in the picture.
+ */
+.inv-light {
+  --room: #e9dfe2;
+  --room-deep: #cdb9be;
+  --room-ink: #3a1724;
+  background: radial-gradient(120% 70vh at 50% 0, var(--room), var(--room-deep)) var(--room-deep);
+  color: var(--room-ink);
+}
+
+.inv-room {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: clamp(1.25rem, 4vh, 2.5rem);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(0.75rem, 3vw, 2.5rem) clamp(0.75rem, 3vw, 2.5rem) 3rem;
+}
+
+.inv-light[data-kind='WEDDING'] { --room: #fbf3f2; --room-deep: #dcc4c8; }
+.inv-light[data-kind='ENGAGEMENT'] { --room: #ece6f8; --room-deep: #c3b6e0; --room-ink: #2b2150; }
+.inv-light[data-kind='ANNIVERSARY'] { --room: #f8e6d4; --room-deep: #ddb596; --room-ink: #42223a; }
+.inv-light[data-kind='BIRTHDAY'] { --room: #ffe27d; --room-deep: #ffc63a; --room-ink: #2a1a5e; }
+.inv-light[data-kind='GRADUATION'] { --room: #d9f5e6; --room-deep: #a3d7c0; --room-ink: #16264f; }
+.inv-light[data-kind='CONCERT'] { --room: #2c1456; --room-deep: #0c0520; --room-ink: #ffe9a8; }
+.inv-light[data-kind='CORPORATE'] { --room: #1d3f6c; --room-deep: #081a34; --room-ink: #eef4fb; }
+.inv-light[data-kind='GATHERING'] { --room: #f9ead2; --room-deep: #e5bd8a; --room-ink: #6a2412; }
+.inv-light[data-kind='PARTY'] { --room: #6a1a70; --room-deep: #26062b; --room-ink: #ffe3f6; }
+.inv-light[data-kind='TRIP'] { --room: #e7edf1; --room-deep: #b3c9d6; --room-ink: #0b3c5d; }
+.inv-light[data-kind='OCCASION'] { --room: #eef6e0; --room-deep: #c4d8a4; --room-ink: #1c2c6b; }
+
+/* Designs of the night keep the lights low around them. */
+.inv-light[data-design='moonlit-waltz'] { --room: #33407e; --room-deep: #0a0f28; --room-ink: #f3ecd9; }
+.inv-light[data-design='gilded-wreath'] { --room: #6d3149; --room-deep: #1f0912; --room-ink: #f6e6d2; }
+.inv-light[data-design='table-for-two'] { --room: #5b2f24; --room-deep: #150a0b; --room-ink: #f8e3c4; }
+
+.inv-room__bar {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 70; /* above the closed cover */
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  pointer-events: none;
+}
+
+.inv-room__bar > * {
+  pointer-events: auto;
+}
+
+.inv-room__card {
+  width: min(100%, 30rem);
+}
+
+/* ---- The guest's page: the card, and the answer beside or below it ---- */
+.page-enter:has(> .inv-room),
+.page-enter:has(> div > .inv-room) {
+  animation: none; /* the cover is fixed to the screen; a moving page would carry it along */
+}
+
+/* The reply card takes the colours of the room, whichever theme this browser has for the site. */
+.inv-light {
+  --reply: #fffdfb;
+  --reply-alert: #8a1c1c;
+}
+
+.inv-light:is([data-kind='CONCERT'], [data-kind='CORPORATE'], [data-kind='PARTY'], [data-design='moonlit-waltz'], [data-design='gilded-wreath'], [data-design='table-for-two']) {
+  --reply: color-mix(in srgb, var(--room) 62%, var(--room-deep));
+  --reply-alert: #ffc4b8;
+}
+
+.inv-reply {
+  --surface: var(--reply);
+  --ink: var(--room-ink);
+  --ink-muted: color-mix(in srgb, var(--room-ink) 78%, var(--reply));
+  --line-strong: color-mix(in srgb, var(--room-ink) 50%, var(--reply));
+  --accent: var(--room-ink);
+  --focus: var(--room-ink);
+  --danger-ink: var(--reply-alert);
+  --button-bg: var(--room-ink);
+  --button-hover: color-mix(in srgb, var(--room-ink) 86%, var(--reply));
+  --button-ink: var(--reply);
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1.4rem, 5vw, 2.25rem);
+  border-radius: 0.4rem;
+  background: var(--reply);
+  color: var(--room-ink);
+  box-shadow: 0 30px 70px -34px rgb(10 12 30 / 0.6);
+}
+
+.inv-reply form,
+.inv-reply fieldset {
+  display: grid;
+  gap: 1.1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.inv-reply :is(h2, legend) {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-display), 'Noto Serif Ethiopic', Georgia, serif;
+  font-size: clamp(1.7rem, 5vw, 2.15rem);
+  font-weight: 500;
+  line-height: 1.12;
+  text-wrap: balance;
+  outline: none;
+}
+
+.inv-reply legend {
+  margin-bottom: 1.1rem;
+}
+
+.inv-reply p {
+  margin: 0;
+}
+
+.inv-reply__note {
+  color: var(--ink-muted);
+  font-size: 0.93rem;
+}
+
+.inv-reply a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.inv-reply dl {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.inv-reply dt {
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+}
+
+.inv-reply dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.inv-reply__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.inv-reply__answers {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.inv-reply__answers label {
+  position: relative;
+  cursor: pointer;
+}
+
+.inv-reply__answers input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.inv-reply__answers span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding: 0.95rem 1.1rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0.4rem;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.inv-reply__answers b {
+  font-size: 1.1rem;
+}
+
+.inv-reply__answers small {
+  font-size: 0.92rem;
+}
+
+.inv-reply__answers label:hover span {
+  border-color: var(--room-ink);
+}
+
+.inv-reply__answers input:checked + span {
+  border-color: var(--room-ink);
+  background: var(--room-ink);
+  color: var(--reply);
+}
+
+.inv-reply__answers input:focus-visible + span {
+  outline: 3px solid var(--room-ink);
+  outline-offset: 3px;
+}
+
+.inv-room__reply {
+  width: min(100%, 30rem);
+  scroll-margin-top: 1rem;
+}
+
+.inv-room__answer {
+  position: fixed;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 5;
+  padding: 0.95rem 1.7rem;
+  border-radius: 99px;
+  background: var(--room-ink);
+  color: var(--reply);
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 14px 34px -10px rgb(10 12 30 / 0.55);
+  animation: inv-answer-in 0.5s ease-out;
+}
+
+.inv-room__answer:focus-visible {
+  outline: 3px solid var(--room-ink);
+  outline-offset: 3px;
+}
+
+@keyframes inv-answer-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+
+.inv-room--empty {
+  align-content: center;
+  text-align: center;
+}
+
+.inv-room--empty h1 {
+  margin: 0;
+  max-width: 20ch;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(2rem, 7vw, 3.2rem);
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.inv-room--empty p {
+  margin: 0;
+  max-width: 34rem;
+}
+
+@media (min-width: 62rem) {
+  .inv-room--guest {
+    grid-template-columns: minmax(0, 30rem) minmax(0, 27rem);
+    justify-content: center;
+    align-items: start;
+    gap: clamp(2rem, 6vw, 6rem);
+    padding-block: 3.5rem;
+  }
+
+  .inv-room--guest .inv-room__reply {
+    position: sticky;
+    top: 3.5rem;
+  }
+
+  .inv-room__answer {
+    display: none;
+  }
+}

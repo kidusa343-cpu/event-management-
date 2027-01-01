@@ -74,7 +74,8 @@ export function itemFixture(overrides: Partial<PlanItem> = {}): PlanItem {
 }
 
 export function renderInWorkspace(ui: ReactElement, role: WorkspaceRole = 'OWNER', userId = role === 'OWNER' ? OWNER_ID : EDITOR_ID, overrides: Partial<Workspace> = {}) {
-  return render(<WorkspaceProvider workspace={workspaceFixture(role, overrides)} userId={userId}>{ui}</WorkspaceProvider>);
+  const workspace = workspaceFixture(role, overrides);
+  return render(ui, { wrapper: ({ children }) => <WorkspaceProvider workspace={workspace} userId={userId}>{children}</WorkspaceProvider> });
 }
 
 export const ok = (data: unknown, status = 200) => ({ status, body: { data } });

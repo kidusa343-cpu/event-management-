@@ -1,0 +1,761 @@
+/* The invitation in My Event → Guests: its place on the page, and the full-screen editor. */
+
+/* A task that takes the whole screen (components/invitation/FullDialog.tsx). */
+.fd {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 6.5rem; /* what gets the focus is not left under the bars at the top and bottom */
+  border: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+html:has(.fd[open]) {
+  overflow: hidden;
+}
+
+/* ---- On the Guests page ---- */
+.ig {
+  display: grid;
+  grid-template-columns: clamp(8rem, 30vw, 18rem) minmax(0, 1fr);
+  overflow: hidden;
+  margin-bottom: 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+/* The card stands in the light of its own event and is cut off by the edge: a look, not the whole letter. */
+.ig__window {
+  position: relative;
+  min-height: 15.5rem;
+  overflow: hidden;
+}
+
+.ig__card {
+  position: absolute;
+  inset: 1.4rem 0 auto;
+  width: min(74%, 11.5rem);
+  margin-inline: auto;
+  transform: rotate(-3deg);
+  filter: drop-shadow(0 14px 18px rgb(10 12 30 / 0.32));
+}
+
+.ig__text {
+  align-self: center;
+  padding: clamp(1.1rem, 3vw, 2rem);
+}
+
+.ig__text h3 {
+  margin: 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(1.45rem, 2.6vw, 2rem);
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.ig__text p {
+  margin: 0.5rem 0 1.1rem;
+  max-width: 34rem;
+  color: var(--ink-muted);
+}
+
+/* The shared link: a quieter second way, under the invitation itself. */
+.ig-link {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.6rem;
+  padding: clamp(1.1rem, 3vw, 1.6rem) clamp(1.1rem, 3vw, 2rem);
+  border-top: 1px solid var(--line);
+}
+
+.ig-link h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.ig-link p {
+  margin: 0;
+  max-width: 46rem;
+  color: var(--ink-muted);
+  font-size: 0.93rem;
+}
+
+.ig-link .ws-link-box {
+  max-width: 38rem;
+}
+
+.ig-link .ws-link-box .button {
+  flex: none;
+}
+
+@media (max-width: 34rem) {
+  .ig {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ig__window {
+    min-height: 13rem;
+  }
+
+  .ig__text .button {
+    flex: 1 1 auto;
+  }
+}
+
+/* ---- The editor ---- */
+.ie__form {
+  display: grid;
+  grid-template:
+    'bar' auto
+    'designs' auto
+    'preview' auto
+    'fields' auto / minmax(0, 1fr);
+  min-height: 100%;
+}
+
+.ie__bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  grid-area: bar;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  min-height: 3.75rem;
+  padding: 0.6rem clamp(1rem, 3vw, 2rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.ie__bar h2 {
+  margin: 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+
+.ie__bar .field-error {
+  flex-basis: 100%;
+}
+
+.ie__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ie__fields {
+  grid-area: fields;
+  display: grid;
+  align-content: start;
+  gap: 2rem;
+  padding: 1.5rem clamp(1rem, 3vw, 2rem) 3rem;
+}
+
+.ie fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ie legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.ie .field-hint {
+  margin: 0;
+}
+
+.ie fieldset.ie__designs {
+  grid-area: designs;
+  padding: 1.25rem clamp(1rem, 3vw, 2rem) 0;
+}
+
+.ie__choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0.7rem, 2vw, 1.1rem);
+}
+
+.ie-choice {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  cursor: pointer;
+}
+
+/* The card is the control; the real radio button keeps the keyboard and the focus. */
+.ie-choice input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ie-choice__card {
+  display: block;
+  aspect-ratio: 10 / 16;
+  margin-bottom: 0.35rem;
+  overflow: hidden;
+  border-radius: 0.3rem;
+  outline: 2px solid transparent;
+  outline-offset: 4px;
+  transition: outline-color 0.2s var(--ease-out), transform 0.25s var(--ease-out);
+}
+
+.ie-choice:hover .ie-choice__card {
+  transform: translateY(-3px);
+}
+
+.ie-choice input:checked + .ie-choice__card {
+  outline-color: var(--brand);
+}
+
+.ie-choice input:focus-visible + .ie-choice__card {
+  outline: 3px solid var(--focus);
+}
+
+.ie-choice__name {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.ie-choice__blurb {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.ie__picture {
+  width: min(100%, 14rem);
+  border-radius: var(--radius-sm);
+}
+
+/* A label drawn as a button: it shows the focus of the file field inside it. */
+.ie__file:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ie-preview {
+  grid-area: preview;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+
+.ie-preview .inv {
+  width: min(100%, 27rem);
+}
+
+.ie-preview .inv__page {
+  box-shadow: 0 30px 70px -28px rgb(10 12 30 / 0.55);
+}
+
+@media (min-width: 62rem) {
+  .ie__form {
+    grid-template:
+      'bar bar' auto
+      'designs preview' auto
+      'fields preview' 1fr / minmax(24rem, 34rem) minmax(0, 1fr);
+  }
+
+  .ie-preview {
+    position: sticky;
+    top: 3.75rem;
+    height: calc(100dvh - 3.75rem);
+    overflow: auto;
+    background: var(--bg-tint);
+  }
+}
+
+@media (max-width: 40rem) {
+  /* Title and Close on one line, the two things to do under them. */
+  .ie__bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ie__bar h2 {
+    font-size: 1.3rem;
+  }
+
+  .ie__actions {
+    display: contents;
+  }
+
+  .ie__actions > :first-child {
+    justify-self: end;
+  }
+
+  .ie__bar .field-error {
+    grid-column: 1 / -1;
+  }
+
+  .ie-choice__blurb {
+    display: none;
+  }
+
+  .ie__form .field-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Guests from your contacts ---- */
+.cc__page {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  width: min(100%, 46rem);
+  margin-inline: auto;
+  padding: 1.5rem clamp(1rem, 3vw, 2rem) 0;
+}
+
+.cc h3 {
+  margin: 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+
+.cc p {
+  margin: 0;
+}
+
+.cc__way {
+  display: grid;
+  gap: 1rem;
+  padding-bottom: 2rem;
+}
+
+.cc__way > .ws-row + h3,
+.cc__way > .notice + h3 {
+  margin-top: 1rem;
+}
+
+.cc__how {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0.8rem 0 0;
+}
+
+.cc__how dt {
+  font-weight: 600;
+}
+
+.cc__how dd {
+  margin: 0.1rem 0 0;
+  color: var(--ink-muted);
+}
+
+.cc__sum {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.cc__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cc__list li {
+  border-bottom: 1px solid var(--line);
+  content-visibility: auto; /* a phone's whole contact list may be in here */
+  contain-intrinsic-size: auto 3.6rem;
+}
+
+.cc__list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem 0.9rem;
+  min-height: 3.5rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.cc__list input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--brand);
+}
+
+.cc__list label:has(:checked) {
+  font-weight: 600;
+}
+
+/* What is chosen and the button that goes on stay in reach under a long list. */
+.cc__foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-block: 0.9rem max(0.9rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.cc__all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cc__all span {
+  margin-right: 0.3rem;
+}
+
+.cc__people {
+  display: grid;
+}
+
+.cc-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 0.7rem 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1.1rem 0 1.25rem;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* A legend would sit on the line above; the name is in the field below for everyone to see. */
+.cc-person legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.cc-person__phone {
+  align-self: end;
+  padding-bottom: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.cc-person__groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.cc-person > .link-button {
+  justify-self: end;
+  align-self: center;
+}
+
+.cc-pill {
+  position: relative;
+  cursor: pointer;
+}
+
+.cc-pill input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cc-pill span {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.cc-pill input:checked + span {
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--button-ink);
+}
+
+.cc-pill input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 34rem) {
+  .cc .ie__bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cc__all span {
+    flex-basis: 100%;
+  }
+
+  .cc-pill span {
+    padding-inline: 0.8rem;
+  }
+
+  .cc__foot {
+    font-size: 0.9rem;
+  }
+
+  .cc__foot .button {
+    padding-inline: 1.1rem;
+  }
+
+  .cc-person {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cc-person > .field:first-of-type,
+  .cc-person__groups {
+    grid-column: 1 / -1;
+  }
+
+  .cc-person__groups {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    order: 1;
+  }
+
+  .cc-person__phone {
+    align-self: center;
+    padding-bottom: 0;
+  }
+
+  .cc__foot span {
+    flex: 1;
+    text-wrap: balance;
+  }
+}
+
+/* ---- Answers: the counts choose who is shown ---- */
+.gs {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.gs > p {
+  margin: 0;
+}
+
+.gs__answers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.gs__answers button {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 0.1rem;
+  padding: 1rem 1.2rem 1.05rem;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 4px var(--dot);
+}
+
+.gs__answers button:first-child {
+  border-left: 0;
+}
+
+.gs__answers button:hover {
+  background: var(--surface-2);
+}
+
+.gs__answers button[aria-pressed='true'] {
+  background: var(--button-bg);
+  color: var(--button-ink);
+}
+
+.gs__answers button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.gs__answers strong {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 2.1rem;
+  font-weight: 600;
+  line-height: 1.05;
+  font-variant-numeric: lining-nums;
+}
+
+.gs__answers span {
+  font-size: 0.93rem;
+  font-weight: 500;
+}
+
+.gs__answers small {
+  font-size: 0.82rem;
+  opacity: 0.82;
+}
+
+/* The word always says it too: the colour only helps to find it. */
+[data-rsvp='ATTENDING'] { --dot: #2f8a57; }
+[data-rsvp='DECLINED'] { --dot: #b4523c; }
+[data-rsvp='MAYBE'] { --dot: #d09a2e; }
+[data-rsvp='PENDING'] { --dot: var(--line-strong); }
+
+.gs-table th[scope='row'] {
+  box-shadow: inset 3px 0 var(--dot);
+}
+
+.gs-table :is(th[scope='row'], td) > span.ws-muted {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.83rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.gs-table tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.gs-table .ws-row {
+  flex-wrap: nowrap;
+}
+
+/* On phones text buttons are full-width rows by default, as in the menu; here they stand side by side. */
+:is(.gs-table, .ig-link, .cc, .ie) .link-button {
+  width: auto;
+  white-space: nowrap;
+}
+
+.gs-invite {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+/* On a phone every guest is a card of their own instead of a table to push sideways. */
+@media (max-width: 52rem) {
+  .gs-table {
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+
+  .gs-table table {
+    min-width: 0;
+  }
+
+  .gs-table :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+
+  .gs-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .gs-table tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .gs-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.8rem 1rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: inset 3px 0 var(--dot);
+  }
+
+  .gs-table :is(tbody th, tbody td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .gs-table th[scope='row'],
+  .gs-table td:is([data-label='Invitation'], [colspan], :last-child) {
+    grid-column: 1 / -1;
+  }
+
+  .gs-table th[scope='row'] {
+    box-shadow: none;
+    font-size: 1.05rem;
+  }
+
+  .gs-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.2rem;
+    color: var(--ink-muted);
+    font-size: 0.82rem;
+  }
+
+  .gs-table select {
+    width: 100%;
+    min-height: 2.75rem;
+  }
+
+  .gs-invite {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+@media (max-width: 40rem) {
+  .gs__answers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gs__answers button:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .gs__answers button:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}

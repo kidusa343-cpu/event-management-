@@ -177,6 +177,8 @@ DATABASE_URL='<owner URL>' npm run db:deploy        # 3. the migrations
 systemctl restart event-api event-web               # 4. saves in progress are finished first
 ```
 
+**The version with invitations (2027-01-01)** brings two migrations, `20270101090000_anniversary_event_type` and `20270101091000_guest_invitations`. They only add, so the old version keeps working with them: run step 3 before the new version starts. Without them the Guests page fails.
+
 Building replaces the files the running website uses, so visitors can see errors until step 4. To avoid that, build in a second folder and switch.
 
 Go back if `/health/ready` does not answer `ok`, if signing in or booking fails, or if the API's log fills with `"level":50`. Check out the previous commit, repeat step 2 and restart. Never undo a migration by hand; if the data must go back too, restore the backup into a new database and point `DATABASE_URL` at it:

@@ -7,7 +7,10 @@ import { isVenueMarketplace } from '@/lib/navigation';
 /** The vendor website (/vendor/…) has its own navigation. Vendor listings customers browse (/vendors/…) do not. */
 export const isVendorSite = (pathname: string) => pathname === '/vendor' || pathname.startsWith('/vendor/');
 
-/** Frames customer pages with the site header and footer; the vendor website frames its own pages. */
+/** An invitation is the host's, and a guest has no use for the site around it. */
+const isGuestInvitation = (pathname: string) => pathname.startsWith('/rsvp/');
+
+/** Frames customer pages with the site header and footer; the vendor website frames its own pages, and invitations stand alone. */
 export function SiteChrome({ header, footer, children }: { header: ReactNode; footer: ReactNode; children: ReactNode }) {
   const pathname = usePathname();
 
@@ -21,6 +24,7 @@ export function SiteChrome({ header, footer, children }: { header: ReactNode; fo
   }, [pathname]);
 
   if (isVendorSite(pathname)) return <>{children}</>;
+  if (isGuestInvitation(pathname)) return <main id="main">{children}</main>;
   return (
     <>
       {header}

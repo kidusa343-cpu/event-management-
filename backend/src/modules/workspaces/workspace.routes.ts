@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import {
+  addContactsSchema,
   acceptInvitationSchema,
   addPlanItemSchema,
   addSuggestedTasksSchema,
@@ -15,9 +16,11 @@ import {
   createWorkspaceSchema,
   decideSuggestionSchema,
   importGuestsSchema,
+  openLinkSchema,
   notificationListQuerySchema,
   replacePlanItemSchema,
   reviseSuggestionSchema,
+  saveGuestInvitationSchema,
   suggestionListQuerySchema,
   updateGuestSchema,
   updateIdeaSchema,
@@ -37,7 +40,8 @@ import { z } from 'zod';
 import { parseInput, sendData } from '../../lib/http.js';
 import type { PrismaClient } from '../../lib/prisma.js';
 import { requireAuth } from '../../middleware/authorize.js';
-import { requireWorkspace } from './access.js';
+import { can, requireWorkspace } from './access.js';
+import type { GuestInvitationService } from './guest-invitation.service.js';
 import type { NotificationService } from './notification.service.js';
 import type { OrganizeService } from './organize.service.js';
 import type { PeopleService } from './people.service.js';
@@ -49,6 +53,7 @@ export interface WorkspaceServices {
   workspaces: WorkspaceService;
   plan: PlanService;
   organize: OrganizeService;
+  guestInvitation: GuestInvitationService;
   people: PeopleService;
   suggestions: SuggestionService;
   notifications: NotificationService;
@@ -190,7 +195,7 @@ export function workspaceRouter(prisma: PrismaClient, s: WorkspaceServices): Rou
   });
 
   // ── Guests ───────────────────────────────────────────────────────────────────────────────
-  router.get('/:workspaceId/guests', ws('workspace:view'), async (req, res) => sendData(res, 200, await s.organize.guests(req.workspace!.workspaceId)));
+  router.get('/:workspaceId/guests', ws('workspace:view'), async (req, res) => sendData(res, 200, await s.organize.guests(req.workspace!.workspaceId, can(req.workspace!, 'guests:manage'))));
   router.get('/:workspaceId/guests/export.csv', ws('guests:manage', { write: false }), async (req, res) => {
     const csv = await s.organize.exportGuests(req.workspace!.workspaceId);
     res
@@ -200,6 +205,9 @@ export function workspaceRouter(prisma: PrismaClient, s: WorkspaceServices): Rou
   });
   router.post('/:workspaceId/guests/import', ws('guests:manage'), async (req, res) => {
     sendData(res, 200, await s.organize.importGuests(req.workspace!, parseInput(importGuestsSchema, req.body).csv));
+  });
+  router.post('/:workspaceId/guests/contacts', ws('guests:manage'), async (req, res) => {
+    sendData(res, 200, await s.organize.addContacts(req.workspace!, parseInput(addContactsSchema, req.body)));
   });
   router.post('/:workspaceId/guests', ws('guests:manage'), async (req, res) => sendData(res, 201, await s.organize.addGuest(req.workspace!, parseInput(createGuestSchema, req.body))));
   router.patch('/:workspaceId/guests/:id', ws('guests:manage'), async (req, res) => {
@@ -253,6 +261,15 @@ export function workspaceRouter(prisma: PrismaClient, s: WorkspaceServices): Rou
     const { decision, note, version } = parseInput(decideSuggestionSchema, req.body);
     sendData(res, 200, await s.suggestions.decide(req.workspace!, childId(req), decision, note ?? null, version));
   });
+
+  // ── The invitation guests receive ────────────────────────────────────────────────────────
+  router.get('/:workspaceId/guest-invitation', ws('workspace:view'), async (req, res) => sendData(res, 200, await s.guestInvitation.get(req.workspace!)));
+  router.put('/:workspaceId/guest-invitation', ws('guests:manage'), async (req, res) =>
+    sendData(res, 200, await s.guestInvitation.save(req.workspace!, parseInput(saveGuestInvitationSchema, req.body))),
+  );
+  router.put('/:workspaceId/guest-invitation/link', ws('guests:manage'), async (req, res) =>
+    sendData(res, 200, await s.guestInvitation.setLink(req.workspace!, parseInput(openLinkSchema, req.body))),
+  );
 
   // ── Records, activity, files ─────────────────────────────────────────────────────────────
   router.get('/:workspaceId/records', ws('workspace:view'), async (req, res) => sendData(res, 200, await s.organize.records(req.workspace!.workspaceId)));

@@ -1710,6 +1710,7 @@ details.ws-more[open] > :not(summary) {
 }
 
 .ws-table {
+  position: relative; /* hidden labels in the cells scroll with the table instead of widening the page */
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius);

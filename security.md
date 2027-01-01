@@ -237,6 +237,17 @@ Evidence:
 - **Failures of the airline** are logged with the step, not with credentials, and answered with a plain 503.
 - **A destination is data.** Country and city are bound parameters of at most 100 characters (DST-API-06).
 
+## 6f. Invitations and answers (2027-01-01)
+
+- **The key in the address is the permission.** A guest's key has 122 random bits, the shared link's 128. Wrong, removed, renewed and archived ones all answer the same 404 (RSVP-API-06, 11).
+- **Keys are stored readable, on purpose.** Sessions and planners' invitations are stored as hashes; these are not, because the planner must be able to copy a guest's link again at any time. Whoever could read the database could answer for guests, and would already see the guest list. A key opens one invitation and one answer, never an account.
+- **What a guest sees.** The invitation and their own answer. No guest list, counts, contact details, notes, budget or internal ids (RSVP-API-01, INV-E2E-01).
+- **Who gets the links.** Owner and admins. Editors and viewers see the list without them (WS-GUEST-05).
+- **What a guest can change.** Their answer, the number of people with them up to what the planner allows, and dietary needs if asked. A personal link cannot rename its guest (RSVP-API-04, 05). After the event nothing (RSVP-API-07).
+- **Limits.** 60 answers per visitor in each window, besides the general limits (RSVP-API-09); at most 1,000 people per event can join through the shared link (RSVP-API-13). An answer must come from this site's own page.
+- **Keys stay out of sight.** The log shows `[key]` instead (RSVP-API-10); invitation pages are `noindex`, answers `no-store`, and the preview that messaging apps show does not name the guest.
+- **Contacts.** Only chosen people are sent, and only name, number and group. A contacts file is never uploaded.
+
 ## 7. Payments, webhooks, idempotency, ledger [PLANNED]
 
 * Webhook endpoint uses raw body; verifies HMAC signature + timestamp tolerance (5 min); rejects unsigned/invalid with `400` and logs.

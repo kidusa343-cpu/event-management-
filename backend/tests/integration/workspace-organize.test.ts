@@ -133,7 +133,10 @@ describe('WS-GUEST guests', () => {
     await add({ name: 'Sara', group: 'Friends', rsvp: 'DECLINED' });
     await add({ name: 'Liya', group: 'Colleagues', invitationStatus: 'INVITED' });
     const list = guestListSchema.parse((await owner.agent.get(`${WS}/${ws.id}/guests`)).body.data);
-    expect(list.summary).toEqual({ invited: 1, attending: 1, declined: 1, pending: 1, expectedAttendance: 3, total: 3 });
+    await add({ name: 'Noah', rsvp: 'MAYBE' });
+    expect(list.summary).toEqual({ invited: 1, attending: 1, declined: 1, maybe: 0, awaiting: 1, pending: 1, expectedAttendance: 3, total: 3 });
+    const later = guestListSchema.parse((await owner.agent.get(`${WS}/${ws.id}/guests`)).body.data);
+    expect(later.summary).toMatchObject({ maybe: 1, awaiting: 1, pending: 2, total: 4 });
     expect(list.groups).toEqual(['Colleagues', 'Family', 'Friends']);
   });
 
@@ -148,6 +151,44 @@ describe('WS-GUEST guests', () => {
     expect(exported.headers['content-disposition']).toContain('attachment');
     expect(exported.text).toContain(`"'=HYPERLINK(""http://evil"")"`);
     expect(exported.text).not.toMatch(/(^|,)=HYPERLINK/m);
+  });
+
+  it('WS-GUEST-05 a guest’s link is given to those who may invite, and to nobody else who helps planning', async () => {
+    const { ws, owner, admin, editor, viewer } = await setup();
+    const url = `${WS}/${ws.id}/guests`;
+    const added = (await owner.agent.post(url).set(withCsrf(owner)).send({ name: 'Abebe' })).body.data;
+    expect(added).toMatchObject({ inviteToken: expect.stringMatching(/^[0-9a-f]{32}$/), respondedAt: null, joinedByLink: false });
+    for (const s of [owner, admin.s]) expect((await s.agent.get(url)).body.data.guests[0].inviteToken).toBe(added.inviteToken);
+    for (const s of [editor.s, viewer.s]) {
+      const res = await s.agent.get(url);
+      expect(guestListSchema.parse(res.body.data).guests[0]).toMatchObject({ name: 'Abebe', inviteToken: null });
+      expect(res.text).not.toContain(added.inviteToken);
+    }
+  });
+
+  it('WS-GUEST-04 puts people chosen from a contact list on the list once, in the group the planner gave them', async () => {
+    const { ws, owner, editor } = await setup();
+    const url = `${WS}/${ws.id}/guests/contacts`;
+    await owner.agent.post(`${WS}/${ws.id}/guests`).set(withCsrf(owner)).send({ name: 'Abebe', phone: '0911 22 33 44', group: 'Colleagues' });
+    const res = await owner.agent.post(url).set(withCsrf(owner)).send({
+      contacts: [
+        { name: 'Abebe Work', phone: '+251911223344', group: 'Friends' }, // the same line, written another way
+        { name: 'Sara', phone: '+251 922 33 44 55', group: 'Family' },
+        { name: 'Sara again', phone: '0922334455', group: 'Friends' },
+        { name: 'Liya', phone: null, group: 'Other' },
+        { name: 'liya', phone: null, group: 'Other' },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ added: 2, already: ['Abebe Work', 'Sara again', 'liya'] });
+    const list = guestListSchema.parse((await owner.agent.get(`${WS}/${ws.id}/guests`)).body.data);
+    expect(list.guests.map((g) => [g.name, g.phone, g.group, g.rsvp, g.invitationStatus])).toEqual([
+      ['Abebe', '0911 22 33 44', 'Colleagues', 'PENDING', 'NOT_INVITED'],
+      ['Liya', null, 'Other', 'PENDING', 'NOT_INVITED'],
+      ['Sara', '+251 922 33 44 55', 'Family', 'PENDING', 'NOT_INVITED'],
+    ]);
+    expect((await editor.s.agent.post(url).set(withCsrf(editor.s)).send({ contacts: [{ name: 'x', phone: null, group: 'Other' }] })).status).toBe(403);
+    expect((await owner.agent.post(url).set(withCsrf(owner)).send({ contacts: [{ name: 'x', phone: null, group: 'Other', birthday: '1990-01-01' }] })).status).toBe(400);
   });
 
   it('WS-GUEST-03 editors and viewers see the list but cannot change or export it', async () => {

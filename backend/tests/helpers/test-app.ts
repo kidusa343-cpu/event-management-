@@ -51,7 +51,10 @@ export function testConfig(overrides: Record<string, string> = {}): AppConfig {
   });
 }
 
-/** Mutable clock for expiry/lockout tests. */
+/**
+ * Mutable clock for expiry/lockout tests. Starts now unless the test needs a date: the database stamps rows with
+ * its own time and refuses a session or link that ends before it was made, so a start that has passed breaks sign-in.
+ */
 export function controllableClock(start = new Date()): Clock & { advance: (ms: number) => void; set: (d: Date) => void } {
   let now = start.getTime();
   const clock = (() => new Date(now)) as Clock & { advance: (ms: number) => void; set: (d: Date) => void };

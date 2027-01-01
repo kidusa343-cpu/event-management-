@@ -148,6 +148,9 @@ export const ROUTES = {
     guest: (id: string, guestId: string) => `${ws(id)}/guests/${encodeURIComponent(guestId)}`,
     guestImport: (id: string) => `${ws(id)}/guests/import`,
     guestExport: (id: string) => `${ws(id)}/guests/export.csv`,
+    guestContacts: (id: string) => `${ws(id)}/guests/contacts`,
+    guestInvitation: (id: string) => `${ws(id)}/guest-invitation`,
+    guestInvitationLink: (id: string) => `${ws(id)}/guest-invitation/link`,
     people: (id: string) => `${ws(id)}/people`,
     invitations: (id: string) => `${ws(id)}/invitations`,
     invitation: (id: string, invitationId: string) => `${ws(id)}/invitations/${encodeURIComponent(invitationId)}`,
@@ -168,6 +171,11 @@ export const ROUTES = {
     preview: (token: string) => `/invitations/${encodeURIComponent(token)}`,
     accept: '/invitations/accept',
     mine: '/me/invitations',
+  },
+  /** Invitations as guests open them: no account, the key in the link is the permission. */
+  rsvp: {
+    invitation: (token: string) => `/rsvp/${encodeURIComponent(token)}`,
+    picture: (token: string) => `/rsvp/${encodeURIComponent(token)}/picture`,
   },
   notifications: {
     collection: '/me/notifications',
