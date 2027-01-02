@@ -25,7 +25,7 @@ describe('INV-API the invitation of an event', () => {
     const { ws, owner } = await setup();
     expect(await read(owner, ws.id)).toMatchObject({
       kind: 'WEDDING',
-      design: 'garden-vows',
+      design: 'cathedral-veil',
       own: NOTHING,
       automatic: { title: 'Selam & Dawit', greeting: 'Dear', time: null, place: 'Bole, house 12' },
       startDate: '2027-03-20',

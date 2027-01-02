@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import { ROUTES, invitationAnswerSchema, type GuestAnswer, type PublicInvitation } from '@event-platform/shared';
 import { ApiError, apiRequest, userMessageFor } from '@/lib/api-client';
 import { copyText } from '@/lib/copy';
+import { lookOf } from '@/lib/invitation-art';
 import { rememberedAnswer } from '@/lib/remembered-answer';
+import { Seal } from './Seal';
 
 const ANSWERS: readonly { value: GuestAnswer; label: string; means: string; noted: string }[] = [
-  { value: 'ATTENDING', label: 'Accept', means: 'I will be there', noted: 'You are coming' },
-  { value: 'MAYBE', label: 'Maybe', means: 'I am not sure yet', noted: 'You are not sure yet' },
-  { value: 'DECLINED', label: 'Decline', means: 'I cannot come', noted: 'You cannot come' },
+  { value: 'ATTENDING', label: 'Accept', means: 'with pleasure', noted: 'You are coming' },
+  { value: 'MAYBE', label: 'Maybe', means: 'not sure yet', noted: 'You are not sure yet' },
+  { value: 'DECLINED', label: 'Decline', means: 'with regret', noted: 'You cannot come' },
 ];
 const others = (n: number) => (n === 0 ? 'Just me' : n === 1 ? 'One more person' : `${n} more people`);
 
@@ -30,7 +32,7 @@ interface Props {
   onAnswered: (next: { token: string; invitation: PublicInvitation }) => void;
 }
 
-/** The card that comes with the invitation: accept, maybe or decline, and what the host needs to know. */
+/** The answer at the foot of the letter: accept, maybe or decline, and what the host needs to know. */
 export function ReplyCard({ token, invitation, joined, onAnswered }: Props) {
   const { guest, closed } = invitation;
   const noted = ANSWERS.find((a) => a.value === guest?.rsvp);
@@ -52,6 +54,7 @@ export function ReplyCard({ token, invitation, joined, onAnswered }: Props) {
         </>
       ) : noted && guest && !changing ? (
         <>
+          <Seal key={noted.value} design={invitation.design} title={invitation.title} />
           <h2 ref={heading} tabIndex={-1}>{noted.noted}</h2>
           <p>{noted.value === 'DECLINED' ? `Thank you for letting your host know, ${guest.name}.` : `Thank you, ${guest.name}. Your host can see your answer.`}</p>
           {(guest.plusOnes > 0 || guest.dietary) && (
@@ -112,7 +115,7 @@ function ReplyForm({ token, invitation, onSent }: { token: string; invitation: P
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate>
+    <form onSubmit={onSubmit} noValidate data-wax={lookOf(invitation.design).seal}>
       {before && <p className="inv-reply__note">You have answered from this device before. <a href={`/rsvp/${before}`}>See or change that answer</a>, or answer for somebody else here.</p>}
       <fieldset>
         <legend>{question}</legend>
@@ -120,7 +123,7 @@ function ReplyForm({ token, invitation, onSent }: { token: string; invitation: P
           {ANSWERS.map((a) => (
             <label key={a.value}>
               <input type="radio" name="answer" value={a.value} checked={answer === a.value} onChange={() => { setAnswer(a.value); setError(null); }} />
-              <span><b>{a.label}</b> <small>{a.means}</small></span>
+              <span><b>{a.label}</b> <small>{a.means}</small><i aria-hidden="true" /></span>
             </label>
           ))}
         </div>
@@ -134,7 +137,7 @@ function ReplyForm({ token, invitation, onSent }: { token: string; invitation: P
           </select>
         </div>
       )}
-      {coming && askDietary && <div className="field"><label htmlFor="rsvp-diet">Dietary needs (if any)</label><input id="rsvp-diet" value={dietary} maxLength={300} placeholder="Fasting, vegetarian, an allergy…" onChange={(e) => setDietary(e.target.value)} /></div>}
+      {coming && askDietary && <div className="field"><label htmlFor="rsvp-diet">Dietary needs (if any)</label><input id="rsvp-diet" value={dietary} maxLength={300} placeholder="Vegetarian, halal, an allergy…" onChange={(e) => setDietary(e.target.value)} /></div>}
       {error && <p className="field-error" role="alert">{error}</p>}
       <button type="submit" className="button button--primary" disabled={busy}>{busy ? 'Sending…' : 'Send my answer'}</button>
     </form>

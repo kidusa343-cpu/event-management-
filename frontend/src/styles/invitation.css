@@ -1,67 +1,97 @@
 /*
- * Invitations. Every size on the card comes from the card's own width (cqi), so one design works as a
- * thumbnail, as the editor's preview and full size. Drawings: components/invitation/art. No style attributes
- * (production CSP); pointer depth arrives as --px / --py (-1…1), set from script on the surrounding stage.
+ * Invitations. A design is one picture (public/invitations), one lettering and one family of colours; the blocks at
+ * the end of this file name them. On the front everything is measured from the front itself (--u), so a design works
+ * as a thumbnail, as the editor's preview and as the first screen of a guest's page. No style attributes
+ * (production CSP); the pointer arrives as --px / --py (-1…1), set from script on the surrounding stage.
  */
-.inv {
-  --px: inherit;
-  --py: inherit;
-  --i-ink: #2b2331;
-  --i-display: var(--font-display);
-  --i-text: var(--font-display);
-  container-type: inline-size;
-  width: 100%;
-  color: var(--i-ink);
+.inv,
+.inv-stage,
+.inv-room {
+  --room: #cfc3b1;
+  --paper: #f7f2e9;
+  --ink-on-paper: #3d3329;
+  --gilt: #9b7745;
+  --on-art: #4a3b2d;
+  --fold: #eee5d6;
+  --fold-deep: #d3c5af;
+  --on-room: var(--ink-on-paper);
+  --alert: #8f2318;
+  --gloss: 1; /* how much light the paper of the envelope throws back */
+  --u: min(1cqw, 0.52cqh); /* the unit of the lettering on a front */
+  --gold-foil: linear-gradient(104deg, #8f6c36 0%, #d8b673 18%, #fbf0cd 33%, #cda25a 47%, #a87f41 60%, #f0dba4 78%, #98733d 100%);
 }
 
-.inv__page {
+.inv {
   position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  min-height: 158cqi;
-  overflow: hidden;
-  border-radius: 1.2cqi;
-  background: var(--i-paper, #fff);
-  font-family: var(--i-text), 'Noto Serif Ethiopic', 'Abyssinica SIL', 'Noto Sans Ethiopic', Kefa, Nyala, Ebrima, Georgia, serif;
-  text-align: center;
+  width: 100%;
+  background: var(--paper);
+  color: var(--ink-on-paper);
+  font-family: var(--font-display), 'Noto Serif Ethiopic', 'Abyssinica SIL', 'Noto Sans Ethiopic', Kefa, Nyala, Ebrima, Georgia, serif;
   overflow-wrap: break-word;
 }
 
-.inv__back {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
+.inv p,
+.inv :is(h1, h2),
+.inv :is(dl, dd, figure) {
+  margin: 0;
 }
 
-.inv__back svg,
-.inv__art svg,
-.inv__foot svg {
+/* ── The front ─────────────────────────────────────────────────────────────────────────── */
+.inv__front {
+  position: relative;
+  isolation: isolate;
+  container-type: size;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  background: var(--room);
+  color: var(--on-art);
+}
+
+/* The picture keeps its own shape and covers the front; --hold is the part that stays when the front is wider. */
+.inv__plate {
+  --plate: max(100cqw, 66.667cqh);
+  position: absolute;
+  top: calc((100cqh - var(--plate) * 1.5) * var(--hold, 0.5));
+  left: calc((100cqw - var(--plate)) / 2);
+  z-index: -1;
+  width: var(--plate);
+  height: calc(var(--plate) * 1.5);
+  transform: translate(calc(var(--px, 0) * -0.7%), calc(var(--py, 0) * -0.5%)) scale(1.03);
+  transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.inv__plate img {
   display: block;
   width: 100%;
-  height: auto;
-  overflow: visible;
-}
-
-.inv__back svg {
   height: 100%;
+  object-fit: cover;
 }
 
-.inv__foot {
-  margin-top: auto;
+/* A wreath is a frame and is never cut: it is the middle of a larger picture, and its leather or paper goes on around it. */
+.inv:is([data-design='gilded-wreath'], [data-design='laurel-seal']) .inv__plate {
+  --plate: calc(var(--wreath) * 1.3333);
+  top: calc((100cqh - var(--plate) * 1.6875) / 2);
+  height: calc(var(--plate) * 1.6875);
 }
 
-/* These two end in a floor: nothing of the drawing reaches under the words. */
-.inv:is([data-design='caps-in-the-air'], [data-design='atrium']) .inv__art svg {
-  overflow: hidden;
+.inv:is([data-design='gilded-wreath'], [data-design='laurel-seal']) .inv__head {
+  right: calc((100cqw - var(--wreath)) / 2 + var(--wreath) * 0.2);
+  left: calc((100cqw - var(--wreath)) / 2 + var(--wreath) * 0.2);
 }
 
-.inv__head,
-.inv__letter,
-.inv__facts,
-.inv__picture {
-  margin: 0;
-  padding: 0 9cqi;
+.inv__head {
+  position: absolute;
+  top: var(--head, 8%);
+  right: var(--side, 8%);
+  left: var(--side, 8%);
+  text-align: var(--set, center);
+}
+
+.inv__intro,
+.inv__when {
+  font-size: calc(4.5 * var(--u));
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
 /*
@@ -81,1086 +111,607 @@
 .inv[data-word='20'] { --word: 20; }
 .inv[data-word='24'] { --word: 24; }
 
-.inv__intro,
-.inv__title,
-.inv__greeting,
-.inv__message {
-  margin: 0;
-}
-
-.inv__intro {
-  font-size: 4.3cqi;
-  line-height: 1.3;
-}
-
-.inv__title {
-  font-family: var(--i-display), 'Noto Serif Ethiopic', 'Abyssinica SIL', 'Noto Sans Ethiopic', Kefa, Nyala, Ebrima, Georgia, serif;
-  --size: 11.5cqi;
-  --line: 140cqi;
-  font-size: min(var(--size), var(--line) / var(--word));
-  font-weight: 400;
-  line-height: 1.08;
-  letter-spacing: 0;
+.inv .inv__title {
+  margin-block: calc(2.2 * var(--u)) calc(3 * var(--u));
+  font-family: var(--face, var(--font-inv-roman)), var(--font-display), 'Noto Serif Ethiopic', 'Abyssinica SIL', 'Noto Sans Ethiopic', Kefa, Nyala, Ebrima, Georgia, serif;
+  font-size: calc(min(var(--size, 13), var(--line, 140) / var(--word)) * var(--u));
+  font-weight: var(--weight, 400);
+  font-style: var(--slant, normal);
+  line-height: var(--lead, 1.06);
+  letter-spacing: var(--track, 0);
   text-wrap: balance;
 }
 
 .inv[data-long] .inv__title {
-  --size: 8.6cqi;
+  font-size: calc(min(var(--size, 13) * 0.76, var(--line, 140) / var(--word)) * var(--u));
 }
 
-.inv__letter {
-  margin-top: 6cqi;
+/* Titles in any language: a typeface without these letters gives way as a whole, never letter by letter; scripts with marks above and below get room and stand upright. */
+.inv[data-letters='extended'] {
+  --font-inv-roman: var(--font-display);
+}
+
+.inv[data-letters='other'] .inv__title {
+  font-style: normal;
+  line-height: 1.34;
+  letter-spacing: 0;
+}
+
+/* Leaf gold: the light in it follows the pointer. Room around the letters, so that no flourish is cut off. */
+.inv[data-design]:is([data-design='moonlit-waltz'], [data-design='gilded-wreath'], [data-design='table-for-two'], [data-design='caps-in-the-air'], [data-design='laurel-seal'], [data-design='on-the-record'], [data-design='mirror-ball'], [data-design='cocktail-hour'], [data-design='paper-lanterns']) .inv__title {
+  padding: 0.16em 0.22em;
+  margin-inline: -0.22em;
+  background: var(--foil, var(--gold-foil)) calc(42% + var(--px, 0) * 34%) 0 / 240% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/* Points of light cross these words. */
+.inv:is([data-design='mirror-ball'], [data-design='long-table']) :is(.inv__intro, .inv__when) {
+  text-shadow: 0 0 0.25em var(--room), 0 0 0.6em var(--room);
+}
+
+/* On light paper and stone the letters are pressed in. */
+.inv:is([data-design='cathedral-veil'], [data-design='garden-vows'], [data-design='the-ring'], [data-design='balloon-lift'], [data-design='atrium'], [data-design='silk-ribbon'], [data-design='two-trees'], [data-design='make-a-wish']) .inv__head {
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+/* ── The one thing that moves in a picture ─────────────────────────────────────────────── */
+.inv__light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.inv__light--leaves {
+  inset: -8% -14% auto -10%;
+  aspect-ratio: 2 / 3;
+  background: url('/invitations/leaves.webp') center / cover no-repeat;
+  opacity: var(--shade, 0.34);
+  transform-origin: 0 0;
+  animation: inv-sway 11s ease-in-out infinite alternate;
+}
+
+.inv__light--haze {
+  inset: var(--haze, 48% -30% 4%);
+  background: url('/invitations/haze.webp') center / 100% 100% no-repeat;
+  opacity: 0.3;
+  animation: inv-drift 26s ease-in-out infinite alternate;
+}
+
+.inv__light--glow {
+  background: radial-gradient(circle at var(--at, 50% 50%), rgb(255 190 110 / 0.42), rgb(255 150 70 / 0.14) 16%, transparent 34%);
+  mix-blend-mode: screen;
+  animation: inv-flicker 5.2s ease-in-out infinite;
+}
+
+.inv__light--glint {
+  background: linear-gradient(112deg, transparent 42%, rgb(255 246 222 / 0.34) 49%, rgb(255 246 222 / 0.08) 54%, transparent 60%) 130% 0 / 300% 100% no-repeat;
+  mix-blend-mode: soft-light;
+  animation: inv-glint 9s ease-in-out 1s infinite;
+}
+
+@keyframes inv-sway { from { transform: rotate(-1.6deg) skewX(-1deg); } to { transform: translate(1.5%, 1%) rotate(2.2deg) skewX(1.6deg); } }
+@keyframes inv-drift { from { transform: translateX(-9%) scaleY(0.94); } to { transform: translateX(11%) scaleY(1.06); } }
+@keyframes inv-flicker { 0%, 100% { opacity: 0.72; } 13% { opacity: 0.95; } 24% { opacity: 0.8; } 41% { opacity: 1; } 58% { opacity: 0.84; } 76% { opacity: 0.97; } }
+@keyframes inv-glint { 0%, 42% { background-position: 130% 0; } 78%, 100% { background-position: -40% 0; } }
+
+/* ── The letter inside ─────────────────────────────────────────────────────────────────── */
+.inv__inside {
+  background: url('/invitations/paper.webp') 0 0 / 220px, var(--paper);
+}
+
+.inv__sheet {
+  display: grid;
+  gap: 2.75rem;
+  max-width: 31rem;
+  margin-inline: auto;
+  padding: 3.5rem clamp(1.4rem, 7%, 2.5rem);
+  text-align: center;
 }
 
 .inv__greeting {
-  font-size: 5.6cqi;
-  line-height: 1.25;
+  font-size: 2rem;
+  font-style: italic;
+  line-height: 1.2;
 }
 
-.inv__message {
-  margin-top: 2cqi;
-  font-size: 4.5cqi;
-  line-height: 1.45;
+.inv .inv__message {
+  margin-top: 1rem;
+  font-size: 1.32rem;
+  line-height: 1.58;
   white-space: pre-line;
   text-wrap: pretty;
 }
 
+/* A print laid on the page: a pale border and its own shadow. */
 .inv__picture {
-  margin-top: 6cqi;
+  justify-self: center;
+  padding: 0.6rem;
+  background: #fffdf9;
+  box-shadow: 0 1px 2px rgb(20 12 6 / 0.25), 0 22px 40px -22px rgb(20 12 6 / 0.55);
 }
 
 .inv__picture img {
   display: block;
-  width: 100%;
-  max-height: 90cqi;
-  object-fit: cover;
-  border-radius: 1cqi;
+  max-width: 100%;
+  max-height: 30rem;
 }
 
 .inv__facts {
   display: grid;
-  gap: 2.6cqi;
-  margin-top: 6.5cqi;
-  padding-bottom: 9cqi;
-  font-size: 4.5cqi;
-  line-height: 1.3;
+  justify-items: center;
+  gap: 1.15rem;
+}
+
+.inv__facts > div + div::before {
+  content: '';
+  display: block;
+  width: 2.5rem;
+  margin: 0 auto 1.15rem;
+  border-top: 1px solid var(--gilt);
+  opacity: 0.7;
 }
 
 .inv__facts dt {
-  font-size: 3.5cqi;
-  opacity: 0.78;
-}
-
-.inv__facts dd {
-  margin: 0;
-  font-weight: 600;
-}
-
-/* Where date and time stand side by side, a date alone takes the whole line. */
-.inv__facts:not(:has([data-fact='Time'])) [data-fact='Date'] {
-  grid-column: 1 / -1;
-}
-
-/* ── Movement of the drawings ──────────────────────────────────────────────────────────── */
-.ia-far,
-.ia-near,
-.ia-nearer {
-  transition: transform 0.35s ease-out;
-}
-
-.ia-far {
-  transform: translate(calc(var(--px, 0) * -5px), calc(var(--py, 0) * -4px));
-}
-
-.ia-near {
-  transform: translate(calc(var(--px, 0) * 5px), calc(var(--py, 0) * 3px));
-}
-
-.ia-nearer {
-  transform: translate(calc(var(--px, 0) * 11px), calc(var(--py, 0) * 7px));
-}
-
-.inv svg [class*='ia-']:not(.ia-far, .ia-near, .ia-nearer) {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.ia-veil { transform-origin: 90% 0% !important; animation: ia-veil 6s ease-in-out infinite alternate; }
-.ia-petal { animation: ia-petal 9s linear infinite; }
-.ia-twinkle { animation: ia-twinkle 3.2s ease-in-out infinite alternate; }
-.ia-waltz { transform-origin: 55% 100% !important; animation: ia-waltz 5s ease-in-out infinite alternate; }
-.ia-ripple { animation: ia-ripple 4s ease-in-out infinite alternate; }
-.ia-flicker { transform-origin: 50% 100% !important; animation: ia-flicker 1.3s ease-in-out infinite alternate; }
-.ia-draw { stroke-dasharray: 1; animation: ia-draw 2.4s 0.3s cubic-bezier(0.5, 0, 0.2, 1) backwards; }
-.ia-leafin { animation: ia-leafin 1s backwards; }
-
-.ia-facet { opacity: 0; animation: ia-facet 3.6s ease-in-out infinite; }
-.ia-beams { transform-box: view-box !important; transform-origin: 50% 22% !important; animation: ia-beams 16s ease-in-out infinite alternate; }
-.ia-fizz { animation: ia-fizz 2.4s linear infinite; }
-.ia-rise { animation: ia-rise 10s linear infinite; }
-.ia-clink-l { transform-origin: 50% 100% !important; animation: ia-clink-l 4.5s ease-in-out infinite; }
-.ia-clink-r { transform-origin: 50% 100% !important; animation: ia-clink-r 4.5s ease-in-out infinite; }
-.ia-clink-spark { animation: ia-clink-spark 4.5s ease-out infinite; }
-.ia-glow { animation: ia-glow 2.8s ease-in-out infinite alternate; }
-.ia-flag { transform-origin: 50% 0% !important; animation: ia-flag 3s ease-in-out infinite alternate; }
-.ia-confetti { animation: ia-confetti 5s ease-in-out infinite alternate; }
-.ia-bob { transform-box: view-box !important; transform-origin: 50% 100% !important; animation: ia-bob 5.5s ease-in-out infinite alternate; }
-.ia-drift { animation: ia-drift 14s ease-in-out infinite alternate; }
-
-.ia-toss { animation: ia-toss 4.6s ease-in-out infinite alternate; }
-.ia-slowspin { transform-box: view-box !important; transform-origin: 0 0 !important; animation: ia-spin 90s linear infinite; }
-.ia-slowspin.ia-back { animation-direction: reverse; }
-.ia-spin { transform-box: view-box !important; transform-origin: 0 0 !important; animation: ia-spin 7s linear infinite; }
-.ia-beam { mix-blend-mode: screen; transform-box: view-box !important; transform-origin: 0 0 !important; animation: ia-beam 6s ease-in-out infinite alternate; }
-.ia-jump { animation: ia-jump 0.9s ease-in-out infinite alternate; }
-.ia-level { transform-origin: 50% 100% !important; animation: ia-level 0.8s ease-in-out infinite alternate; }
-.ia-fan { transform-box: view-box !important; transform-origin: 0 0 !important; animation: ia-fan 7s ease-in-out infinite alternate; }
-.ia-steam { animation: ia-steam 5s ease-in-out infinite alternate; }
-.ia-pour { transform-box: view-box !important; transform-origin: 62% 42% !important; animation: ia-pour 6s ease-in-out infinite alternate; }
-.ia-facet-on { animation: ia-facet-on 2.6s ease-in-out infinite alternate; }
-.ia-spot { animation: ia-spot 7s ease-in-out infinite alternate; }
-.ia-flight { transform-box: view-box !important; transform-origin: 50% 131% !important; animation: ia-flight 9s ease-in-out infinite alternate; }
-.ia-float { animation: ia-float 7s ease-in-out infinite alternate; }
-.ia-bow { transform-origin: 50% 70% !important; animation: ia-bow 1.1s 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
-
-.w1 { animation-delay: -0.4s; }
-.w2 { animation-delay: -1.7s; }
-.w3 { animation-delay: -3.1s; }
-.w4 { animation-delay: -4.6s; }
-.w5 { animation-delay: -5.2s; }
-.w6 { animation-delay: -6.5s; }
-.w7 { animation-delay: -7.3s; }
-.w8 { animation-delay: -8.2s; }
-.w9 { animation-delay: -2.4s; }
-
-@keyframes ia-veil { from { transform: skewX(-1.5deg); } to { transform: skewX(4deg) scaleX(1.05); } }
-@keyframes ia-petal {
-  0% { opacity: 0; transform: translate(0, -20px) rotate(0); }
-  12%, 80% { opacity: 1; }
-  100% { opacity: 0; transform: translate(-46px, 250px) rotate(400deg); }
-}
-@keyframes ia-twinkle { from { opacity: 0.15; transform: scale(0.7); } }
-@keyframes ia-waltz { from { transform: rotate(-2.4deg); } to { transform: rotate(2.4deg) translateX(3px); } }
-@keyframes ia-ripple { from { transform: scaleX(0.72) translateX(-4px); } to { transform: scaleX(1.08) translateX(4px); } }
-@keyframes ia-flicker { from { transform: scale(0.94, 0.92) rotate(-3deg); } 45% { transform: scale(1, 1.06) rotate(1.5deg); } to { transform: scale(0.97, 1) rotate(3deg); } }
-@keyframes ia-draw { from { stroke-dashoffset: 1; } }
-@keyframes ia-leafin { from { opacity: 0; transform: scale(0.2); } }
-
-@keyframes ia-facet { 0%, 55%, 100% { opacity: 0; } 72% { opacity: 0.95; } }
-@keyframes ia-beams { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
-@keyframes ia-fizz { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-86px); } }
-@keyframes ia-rise { 0% { opacity: 0; transform: translateY(40px); } 20%, 75% { opacity: 0.75; } 100% { opacity: 0; transform: translateY(-240px) translateX(12px); } }
-@keyframes ia-clink-l { 0%, 30%, 100% { transform: rotate(-5deg) translateX(-7px); } 46%, 60% { transform: none; } }
-@keyframes ia-clink-r { 0%, 30%, 100% { transform: rotate(5deg) translateX(7px); } 46%, 60% { transform: none; } }
-@keyframes ia-clink-spark { 0%, 42% { opacity: 0; transform: scale(0.2); } 52% { opacity: 1; transform: none; } 80%, 100% { opacity: 0; transform: scale(1.3); } }
-@keyframes ia-glow { from { opacity: 0.72; transform: scale(0.96); } }
-@keyframes ia-flag { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
-@keyframes ia-confetti { from { transform: rotate(-25deg) translateY(-6px); } to { transform: rotate(35deg) translateY(8px); } }
-@keyframes ia-bob { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
-@keyframes ia-drift { from { transform: translateX(-12px); } to { transform: translateX(18px); } }
-
-@keyframes ia-toss { from { transform: translateY(12px) rotate(-10deg); } to { transform: translateY(-12px) rotate(10deg); } }
-@keyframes ia-spin { to { transform: rotate(360deg); } }
-@keyframes ia-beam { from { transform: rotate(-11deg); } to { transform: rotate(11deg); } }
-@keyframes ia-jump { from { transform: translateY(5px); } to { transform: translateY(-4px); } }
-@keyframes ia-level { from { transform: scaleY(0.35); } }
-@keyframes ia-fan { from { transform: rotate(3deg); } to { transform: rotate(-3deg); } }
-@keyframes ia-steam { from { opacity: 0.15; transform: translateY(10px) scaleX(0.8); } to { transform: translateY(-8px) scaleX(1.25); } }
-@keyframes ia-pour { from { transform: rotate(1.5deg); } to { transform: rotate(-1.5deg); } }
-@keyframes ia-facet-on { from { opacity: 0.2; } }
-@keyframes ia-spot { from { transform: translate(-16px, 8px); } to { transform: translate(18px, -10px); } }
-@keyframes ia-flight { from { transform: rotate(-38deg); } to { transform: rotate(38deg); } }
-@keyframes ia-float { from { transform: translateY(7px) rotate(-2deg); } to { transform: translateY(-9px) rotate(2deg); } }
-@keyframes ia-bow { from { opacity: 0; transform: scale(0.3); } }
-
-/* A card in the list of designs is a picture of the finished drawing. */
-.inv--still * {
-  animation: none !important;
-  transition: none !important;
-}
-
-/* ── Wedding: Garden vows ──────────────────────────────────────────────────────────────── */
-.inv[data-design='garden-vows'] {
-  --i-paper: linear-gradient(#dfe9e1, #f4f2ef 46%, #f3e4e2);
-  --i-ink: #47202d;
-  --i-display: var(--font-inv-script);
-}
-
-.inv[data-design='garden-vows'] .inv__head {
-  margin-top: 2cqi;
-}
-
-.inv[data-design='garden-vows'] .inv__title {
-  margin-top: 1cqi;
-  --size: 13.4cqi;
-  --line: 162cqi;
-  line-height: 1.02;
-}
-
-.inv[data-design='garden-vows'][data-long] .inv__title {
-  --size: 11cqi;
-}
-
-/* ── Wedding: Moonlit waltz ────────────────────────────────────────────────────────────── */
-.inv[data-design='moonlit-waltz'] {
-  --i-paper: linear-gradient(#0c1230, #25306b 60cqi, #6272b8 125cqi);
-  --i-ink: #f3ecd9;
-  --i-display: var(--font-inv-roman);
-}
-
-.inv[data-design='moonlit-waltz'] .inv__page {
-  padding-top: 9cqi;
-}
-
-.inv[data-design='moonlit-waltz'] .inv__head {
-  order: -1;
-}
-
-.inv[data-design='moonlit-waltz'] .inv__title {
-  margin-top: 2cqi;
-  --size: 11cqi;
-  --line: 143cqi;
-}
-
-.inv[data-design='moonlit-waltz'] .inv__art {
-  margin-top: -4cqi;
-}
-
-.inv[data-design='moonlit-waltz'] .inv__facts {
-  grid-template-columns: auto auto;
-  justify-content: center;
-  column-gap: 7cqi;
-}
-
-.inv[data-design='moonlit-waltz'] [data-fact='Place'] {
-  grid-column: 1 / -1;
-}
-
-/* ── Wedding: Gilded wreath ────────────────────────────────────────────────────────────── */
-.inv[data-design='gilded-wreath'] {
-  --i-paper: radial-gradient(120% 90% at 20% 0%, #5a1c34, #34101f 70%);
-  --i-ink: #f6e6d2;
-  text-align: left;
-}
-
-.inv[data-design='gilded-wreath'] .inv__page {
-  text-align: left;
-}
-
-.inv[data-design='gilded-wreath'] .inv__art {
-  width: 74cqi;
-  margin: -7cqi -12cqi 0 auto;
-}
-
-.inv[data-design='gilded-wreath'] .inv__title {
-  margin-top: 1.5cqi;
-  color: #f0d48a;
-  --size: 13cqi;
-  --line: 172cqi;
+  color: color-mix(in srgb, var(--gilt) 64%, var(--ink-on-paper));
+  font-size: 1.05rem;
   font-style: italic;
-  line-height: 0.98;
 }
 
-.inv[data-design='gilded-wreath'] .inv__facts {
-  grid-template-columns: repeat(2, auto);
-  justify-content: start;
-  column-gap: 8cqi;
-}
-
-.inv[data-design='gilded-wreath'] [data-fact='Place'] {
-  grid-column: 1 / -1;
-}
-
-.inv-monogram {
-  font-family: var(--font-display), 'Noto Serif Ethiopic', 'Noto Sans Ethiopic', Kefa, Nyala, Georgia, serif;
+.inv .inv__facts dd {
+  font-size: 1.55rem;
   font-weight: 500;
-}
-
-/* ── Engagement: The ring (the title stands inside the band) ───────────────────────────── */
-.inv[data-design='the-ring'] {
-  --i-paper: linear-gradient(160deg, #e6e0f6, #f9f0f4 45%, #dbe8f8);
-  --i-ink: #2b2150;
-  --i-display: var(--font-display);
-}
-
-.inv[data-design='the-ring'] .inv__page {
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
-}
-
-.inv[data-design='the-ring'] .inv__art,
-.inv[data-design='the-ring'] .inv__head {
-  grid-area: 1 / 1;
-}
-
-.inv[data-design='the-ring'] .inv__head {
-  align-self: end;
-  display: grid;
-  align-content: center;
-  justify-self: center;
-  width: 62cqi;
-  height: 62cqi;
-  margin-bottom: 10.3cqi;
-  padding: 9cqi 2cqi 0;
-}
-
-.inv[data-design='the-ring'] .inv__title {
-  margin-top: 1cqi;
-  --size: 11.5cqi;
-  --line: 118cqi;
-  font-style: italic;
-  font-weight: 500;
-  line-height: 0.98;
-}
-
-.inv[data-design='the-ring'][data-long] .inv__title {
-  --size: 7cqi;
-}
-
-.inv[data-design='the-ring'] .inv__letter {
-  margin-top: 1cqi;
-}
-
-/* ── Engagement: First toast ───────────────────────────────────────────────────────────── */
-.inv[data-design='first-toast'] {
-  --i-paper: linear-gradient(#ffd9cf, #ffb3ae);
-  --i-ink: #6d1034;
-  --i-display: var(--font-inv-slab);
-}
-
-.inv[data-design='first-toast'] .inv__page {
-  padding-top: 10cqi;
-  text-align: left;
-}
-
-.inv[data-design='first-toast'] .inv__title {
-  margin-top: 1.6cqi;
-  --size: 14cqi;
-  --line: 116cqi;
-  line-height: 1;
-}
-
-.inv[data-design='first-toast'][data-long] .inv__title {
-  --size: 9.5cqi;
-}
-
-.inv[data-design='first-toast'] .inv__letter {
-  padding-right: 18cqi;
-}
-
-.inv[data-design='first-toast'] .inv__facts {
-  padding-bottom: 2cqi;
-}
-
-/* ── Anniversary: Two trees ────────────────────────────────────────────────────────────── */
-.inv[data-design='two-trees'] {
-  --i-paper: linear-gradient(#e7cfd0, #f6dfc4 48%, #f8ecd9);
-  --i-ink: #42223a;
-  --i-display: var(--font-inv-roman);
-}
-
-.inv[data-design='two-trees'] .inv__head {
-  margin-top: 3cqi;
-}
-
-.inv[data-design='two-trees'] .inv__intro {
-  font-style: italic;
-}
-
-.inv[data-design='two-trees'] .inv__title {
-  margin-top: 1cqi;
-  --size: 10cqi;
-  --line: 148cqi;
-}
-
-/* ── Anniversary: Table for two ────────────────────────────────────────────────────────── */
-.inv[data-design='table-for-two'] {
-  --i-paper: linear-gradient(#1c1013, #3a1a17 50%, #1c1013);
-  --i-ink: #f8e3c4;
-  --i-display: var(--font-display);
-}
-
-.inv[data-design='table-for-two'] .inv__page {
-  padding-top: 9cqi;
-}
-
-.inv[data-design='table-for-two'] .inv__head {
-  order: -1;
-}
-
-.inv[data-design='table-for-two'] .inv__title {
-  margin-top: 1.5cqi;
-  --size: 12cqi;
-  --line: 171cqi;
-  font-style: italic;
-  line-height: 1;
-}
-
-.inv[data-design='table-for-two'][data-long] .inv__title {
-  --size: 9cqi;
-}
-
-/* ── Birthday: Make a wish ─────────────────────────────────────────────────────────────── */
-.inv[data-design='make-a-wish'] {
-  --i-paper: #ffd84d;
-  --i-ink: #2a1a5e;
-  --i-display: var(--font-inv-round);
-  --i-text: var(--font-body);
-}
-
-.inv[data-design='make-a-wish'] .inv__title {
-  margin-top: 1.5cqi;
-  color: #d3205a;
-  --size: 16cqi;
-  --line: 130cqi;
-  line-height: 0.95;
-}
-
-.inv[data-design='make-a-wish'][data-long] .inv__title {
-  --size: 11cqi;
-}
-
-.inv[data-design='make-a-wish'] .inv__head {
-  transform: rotate(-3deg);
-}
-
-.inv[data-design='make-a-wish'] .inv__greeting {
-  font-weight: 700;
-}
-
-.inv[data-design='make-a-wish'] .inv__letter {
-  padding: 0 14cqi;
-}
-
-.inv[data-design='make-a-wish'] .inv__message,
-.inv[data-design='make-a-wish'] .inv__facts {
-  font-size: 4cqi;
-}
-
-.inv[data-design='make-a-wish'] .inv__facts {
-  padding-bottom: 4cqi;
-}
-
-/* ── Birthday: Balloon lift (the words are on a card that hangs from the balloons) ─────── */
-.inv[data-design='balloon-lift'] {
-  --i-paper: linear-gradient(#8fd3ff, #d9f1ff 55%, #ffe9d2);
-  --i-ink: #1f3b63;
-  --i-display: var(--font-inv-round);
-  --i-text: var(--font-body);
-}
-
-.inv[data-design='balloon-lift'] .inv__page {
-  padding-bottom: 7cqi;
-}
-
-.inv[data-design='balloon-lift'] .inv__head,
-.inv[data-design='balloon-lift'] .inv__letter,
-.inv[data-design='balloon-lift'] .inv__picture,
-.inv[data-design='balloon-lift'] .inv__facts {
-  margin: 0 7cqi;
-  padding: 0 7cqi 5cqi;
-  background: #fffdf8;
-}
-
-.inv[data-design='balloon-lift'] .inv__head {
-  padding-top: 8cqi;
-  border-radius: 5cqi 5cqi 0 0;
-  background: radial-gradient(circle at 50% 3.4cqi, #8fb7d6 1.3cqi, transparent 1.4cqi), #fffdf8;
-}
-
-.inv[data-design='balloon-lift'] .inv__facts {
-  flex: 1;
-  align-content: start;
-  padding-bottom: 7cqi;
-  border-radius: 0 0 5cqi 5cqi;
-}
-
-.inv[data-design='balloon-lift'] .inv__title {
-  margin-top: 1cqi;
-  color: #c4214f;
-  --size: 11.5cqi;
-  --line: 114cqi;
-  line-height: 1;
-}
-
-.inv[data-design='balloon-lift'] .inv__message,
-.inv[data-design='balloon-lift'] .inv__facts {
-  font-size: 4cqi;
-}
-
-/* ── Graduation: Caps in the air ───────────────────────────────────────────────────────── */
-.inv[data-design='caps-in-the-air'] {
-  --i-paper: linear-gradient(#8edcc8, #d9f5e6 88cqi, #f4fbf4);
-  --i-ink: #16264f;
-  --i-display: var(--font-inv-slab);
-  --i-text: var(--font-body);
-}
-
-.inv[data-design='caps-in-the-air'] .inv__head {
-  padding-top: 6cqi;
-}
-
-.inv[data-design='caps-in-the-air'] .inv__title {
-  margin-top: 1cqi;
-  --size: 11cqi;
-  --line: 115cqi;
-  line-height: 1.02;
-}
-
-.inv[data-design='caps-in-the-air'] .inv__message,
-.inv[data-design='caps-in-the-air'] .inv__facts {
-  font-size: 4cqi;
-}
-
-/* ── Graduation: Laurel seal ───────────────────────────────────────────────────────────── */
-.inv[data-design='laurel-seal'] {
-  --i-paper: #f3f7ee;
-  --i-ink: #17392c;
-  --i-display: var(--font-inv-engraved);
-}
-
-.inv[data-design='laurel-seal'] .inv__page {
-  padding: 8cqi 4cqi 6cqi;
-}
-
-.inv[data-design='laurel-seal'] .inv__page::before {
-  content: '';
-  position: absolute;
-  inset: 2.6cqi;
-  border: 1.5cqi double #1f5a43;
-  outline: 0.3cqi solid #b8862f;
-  outline-offset: -2.6cqi;
-}
-
-.inv[data-design='laurel-seal'] .inv__art {
-  width: 78cqi;
-  margin: 0 auto;
-}
-
-.inv[data-design='laurel-seal'] .inv__intro {
-  font-style: italic;
-}
-
-.inv[data-design='laurel-seal'] .inv__title {
-  margin-top: 1.5cqi;
-  --size: 9.4cqi;
-  --line: 99cqi;
-  line-height: 1.1;
-}
-
-.inv[data-design='laurel-seal'][data-long] .inv__title {
-  --size: 7.4cqi;
-}
-
-.inv[data-design='laurel-seal'] .inv__facts {
-  padding-bottom: 2cqi;
-}
-
-/* ── Concert: Main stage ───────────────────────────────────────────────────────────────── */
-.inv[data-design='main-stage'] {
-  --i-paper: linear-gradient(#0b0716, #2a0f52 70%, #5b1f8f);
-  --i-ink: #fff;
-  --i-display: var(--font-inv-poster);
-  --i-text: var(--font-body);
-}
-
-.inv[data-design='main-stage'] .inv__page {
-  padding-top: 20cqi;
-  text-align: left;
-}
-
-.inv[data-design='main-stage'] .inv__back svg {
-  height: auto;
-}
-
-.inv[data-design='main-stage'] :is(.inv__head, .inv__letter, .inv__facts, .inv__picture) {
-  padding-inline: 7cqi;
-}
-
-.inv[data-design='main-stage'] .inv__title {
-  margin-top: 1cqi;
-  --size: 24cqi;
-  --line: 147cqi;
-  font-weight: 900;
-  line-height: 0.82;
-  text-transform: uppercase;
-}
-
-.inv[data-design='main-stage'][data-long] .inv__title {
-  --size: 15cqi;
-}
-
-.inv[data-design='main-stage'] .inv__facts {
-  order: 1;
-  grid-template-columns: auto auto;
-  justify-content: start;
-  column-gap: 8cqi;
-  margin-top: 6cqi;
-  padding-bottom: 3cqi;
-  font-size: 4.2cqi;
-}
-
-.inv[data-design='main-stage'] [data-fact='Place'] {
-  grid-column: 1 / -1;
-}
-
-.inv[data-design='main-stage'] .inv__letter {
-  order: 2;
-  margin-top: 3cqi;
-}
-
-.inv[data-design='main-stage'] .inv__picture {
-  order: 3;
-}
-
-.inv[data-design='main-stage'] .inv__foot {
-  order: 4;
-}
-
-.inv[data-design='main-stage'] .inv__greeting {
-  font-weight: 700;
-}
-
-.inv[data-design='main-stage'] .inv__message {
-  font-size: 4cqi;
-}
-
-/* ── Concert: On the record ────────────────────────────────────────────────────────────── */
-.inv[data-design='on-the-record'] {
-  --i-paper: #eda93a;
-  --i-ink: #3d1a12;
-  --i-display: var(--font-inv-round);
-  --i-text: var(--font-body);
-}
-
-.inv[data-design='on-the-record'] .inv__page {
-  text-align: left;
-}
-
-.inv[data-design='on-the-record'] .inv__back svg {
-  height: auto;
-}
-
-.inv[data-design='on-the-record'] :is(.inv__head, .inv__letter, .inv__facts, .inv__picture) {
-  padding-inline: 6.5cqi;
-}
-
-.inv[data-design='on-the-record'] .inv__title {
-  color: #8c2a35;
-  --size: 15cqi;
-  --line: 140cqi;
-  line-height: 0.94;
-}
-
-.inv[data-design='on-the-record'][data-long] .inv__title {
-  --size: 10cqi;
-}
-
-.inv[data-design='on-the-record'] .inv__letter {
-  margin-top: 5cqi;
-}
-
-.inv[data-design='on-the-record'] .inv__greeting {
-  font-weight: 700;
-}
-
-.inv[data-design='on-the-record'] .inv__message,
-.inv[data-design='on-the-record'] .inv__facts {
-  font-size: 4cqi;
-}
-
-/* ── Corporate: Atrium ─────────────────────────────────────────────────────────────────── */
-.inv[data-design='atrium'] {
-  --i-paper: linear-gradient(#e6edf4, #f7f9fb 50%);
-  --i-ink: #16324f;
-  --i-display: var(--font-inv-grotesk);
-  --i-text: var(--font-inv-grotesk);
-}
-
-.inv[data-design='atrium'] .inv__page {
-  text-align: left;
-}
-
-.inv[data-design='atrium'] .inv__head {
-  padding-top: 7cqi;
-}
-
-.inv[data-design='atrium'] .inv__intro {
-  color: #1d52d6;
-  font-size: 4cqi;
-  font-weight: 500;
-}
-
-.inv[data-design='atrium'] .inv__title {
-  margin-top: 1.5cqi;
-  --size: 10cqi;
-  --line: 135cqi;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  text-wrap: pretty;
-}
-
-.inv[data-design='atrium'] .inv__greeting {
-  font-size: 4.2cqi;
-  font-weight: 600;
-}
-
-.inv[data-design='atrium'] .inv__message,
-.inv[data-design='atrium'] .inv__facts {
-  font-size: 3.9cqi;
-}
-
-.inv[data-design='atrium'] .inv__facts {
-  gap: 0;
-}
-
-.inv[data-design='atrium'] .inv__facts > div {
-  display: grid;
-  grid-template-columns: 20cqi 1fr;
-  align-items: baseline;
-  padding: 2.4cqi 0;
-  border-top: 0.25cqi solid #b9c7d6;
-}
-
-/* ── Corporate: Keynote ────────────────────────────────────────────────────────────────── */
-.inv[data-design='keynote'] {
-  --i-paper: #071330;
-  --i-ink: #eef4ff;
-  --i-display: var(--font-inv-grotesk);
-  --i-text: var(--font-inv-grotesk);
-}
-
-.inv[data-design='keynote'] .inv__page {
-  text-align: left;
-}
-
-.inv[data-design='keynote'] .inv__head {
-  padding-top: 5cqi;
-}
-
-.inv[data-design='keynote'] .inv__intro {
-  color: #9cc2ff;
-  font-size: 4cqi;
-}
-
-.inv[data-design='keynote'] .inv__title {
-  margin-top: 1.5cqi;
-  --size: 10.4cqi;
-  --line: 97cqi;
-  font-stretch: 125%;
-  font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: -0.02em;
-}
-
-.inv[data-design='keynote'][data-long] .inv__title {
-  --size: 7.6cqi;
-}
-
-.inv[data-design='keynote'] .inv__greeting {
-  font-size: 4.2cqi;
-  font-weight: 600;
-}
-
-.inv[data-design='keynote'] .inv__message,
-.inv[data-design='keynote'] .inv__facts {
-  font-size: 3.9cqi;
-}
-
-.inv[data-design='keynote'] .inv__facts {
-  grid-template-columns: auto auto;
-  justify-content: start;
-  column-gap: 7cqi;
-}
-
-.inv[data-design='keynote'] [data-fact='Place'] {
-  grid-column: 1 / -1;
-}
-
-/* ── Gathering: Long table ─────────────────────────────────────────────────────────────── */
-.inv[data-design='long-table'] {
-  --i-paper: #fdfaf2;
-  --i-ink: #1f3a5c;
-  --i-display: var(--font-inv-slab);
-}
-
-.inv[data-design='long-table'] :is(.inv__head, .inv__letter, .inv__facts, .inv__picture) {
-  padding-inline: 23cqi;
-}
-
-.inv[data-design='long-table'] .inv__letter {
-  padding-inline: 26cqi;
-}
-
-.inv[data-design='long-table'] .inv__title {
-  margin-top: 1cqi;
-  color: #a5301f;
-  --size: 9cqi;
-  --line: 76cqi;
-  line-height: 1.04;
-}
-
-.inv[data-design='long-table'][data-long] .inv__title {
-  --size: 7cqi;
-}
-
-/* ── Gathering: Coffee ceremony ────────────────────────────────────────────────────────── */
-.inv[data-design='coffee-ceremony'] {
-  --i-paper: linear-gradient(#a3431f, #7a2b15 60%, #5a1f10);
-  --i-ink: #fff3df;
-  --i-display: var(--font-inv-slab);
-}
-
-.inv[data-design='coffee-ceremony'] .inv__head {
-  padding-top: 5cqi;
-}
-
-.inv[data-design='coffee-ceremony'] .inv__title {
-  margin-top: 1cqi;
-  color: #ffd37a;
-  --size: 10.6cqi;
-  --line: 116cqi;
-  line-height: 1.02;
-}
-
-/* ── Party: Mirror ball ────────────────────────────────────────────────────────────────── */
-.inv[data-design='mirror-ball'] {
-  --i-paper: linear-gradient(200deg, #5a1a9c, #2a0d5c 45%, #14062f);
-  --i-ink: #f6ecff;
-  --i-display: var(--font-inv-grotesk);
-  --i-text: var(--font-body);
-}
-
-.inv[data-design='mirror-ball'] .inv__page {
-  text-align: left;
-}
-
-.inv[data-design='mirror-ball'] .inv__head {
-  margin-top: -8cqi;
-}
-
-.inv[data-design='mirror-ball'] .inv__title {
-  margin-top: 1.5cqi;
-  --size: 13.6cqi;
-  --line: 94cqi;
-  font-stretch: 125%;
-  font-weight: 900;
-  line-height: 0.92;
-  letter-spacing: -0.03em;
-}
-
-.inv[data-design='mirror-ball'][data-long] .inv__title {
-  --size: 9.4cqi;
-}
-
-.inv[data-design='mirror-ball'] .inv__greeting {
-  font-weight: 600;
-}
-
-.inv[data-design='mirror-ball'] .inv__message,
-.inv[data-design='mirror-ball'] .inv__facts {
-  font-size: 4cqi;
-}
-
-/* ── Party: Cocktail hour ──────────────────────────────────────────────────────────────── */
-.inv[data-design='cocktail-hour'] {
-  --i-paper: linear-gradient(#0c3b3a, #082625);
-  --i-ink: #f7ead0;
-  --i-display: var(--font-inv-deco);
-}
-
-.inv[data-design='cocktail-hour'] .inv__page {
-  padding: 7cqi 5cqi 4cqi;
-}
-
-.inv[data-design='cocktail-hour'] .inv__page::before {
-  content: '';
-  position: absolute;
-  inset: 2.6cqi;
-  z-index: -1;
-  border: 0.5cqi solid #dcb56a;
-  outline: 0.2cqi solid #dcb56a;
-  outline-offset: -2cqi;
-}
-
-.inv[data-design='cocktail-hour'] .inv__title {
-  margin-top: 1.5cqi;
-  color: #f0cd86;
-  --size: 11.4cqi;
-  --line: 92cqi;
-  line-height: 1;
-}
-
-.inv[data-design='cocktail-hour'][data-long] .inv__title {
-  --size: 8.4cqi;
-}
-
-/* ── Trip: Boarding pass ───────────────────────────────────────────────────────────────── */
-.inv[data-design='boarding-pass'] {
-  --i-paper: linear-gradient(#1f9bd1, #8fdcf0);
-  --i-ink: #0b3c5d;
-  --i-display: var(--font-inv-poster);
-  --i-text: var(--font-body);
-}
-
-.inv[data-design='boarding-pass'] .inv__page {
-  padding-bottom: 6cqi;
-  text-align: left;
-}
-
-.inv[data-design='boarding-pass'] :is(.inv__head, .inv__letter, .inv__facts, .inv__picture, .inv__foot) {
-  margin: 0 5cqi;
-  padding: 0 6.5cqi 4cqi;
-  background: #fff;
-}
-
-.inv[data-design='boarding-pass'] .inv__head {
-  padding-block: 5cqi 4cqi;
-  border-radius: 4cqi 4cqi 0 0;
-  background: #ffd23f;
-}
-
-.inv[data-design='boarding-pass'] .inv__title {
-  --size: 16cqi;
-  --line: 132cqi;
-  font-weight: 900;
-  line-height: 0.86;
-  text-transform: uppercase;
-}
-
-.inv[data-design='boarding-pass'][data-long] .inv__title {
-  --size: 11cqi;
-}
-
-.inv[data-design='boarding-pass'] .inv__letter {
-  padding-top: 5cqi;
-}
-
-.inv[data-design='boarding-pass'] .inv__greeting {
-  font-weight: 700;
-}
-
-.inv[data-design='boarding-pass'] .inv__message,
-.inv[data-design='boarding-pass'] .inv__facts {
-  font-size: 4cqi;
-}
-
-/* The tear-off line, with a bite out of both edges */
-.inv[data-design='boarding-pass'] .inv__facts {
-  flex: 1;
-  grid-template-columns: 1.35fr 1fr;
-  align-content: start;
-  padding-top: 8cqi;
-  background:
-    repeating-linear-gradient(90deg, #9fb8c9 0 1.6cqi, transparent 1.6cqi 3.2cqi) 50% 3.4cqi / 74cqi 0.4cqi no-repeat,
-    #fff;
-  -webkit-mask: radial-gradient(circle 2.8cqi at 0 3.6cqi, transparent 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 2.8cqi at 100% 3.6cqi, transparent 98%, #000) 100% 0 / 51% 100% no-repeat;
-  mask: radial-gradient(circle 2.8cqi at 0 3.6cqi, transparent 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 2.8cqi at 100% 3.6cqi, transparent 98%, #000) 100% 0 / 51% 100% no-repeat;
-}
-
-.inv[data-design='boarding-pass'] [data-fact='Place'] {
-  grid-column: 1 / -1;
-}
-
-.inv[data-design='boarding-pass'] .inv__foot {
-  padding-inline: 0;
-  border-radius: 0 0 4cqi 4cqi;
-}
-
-/* ── Trip: High country ────────────────────────────────────────────────────────────────── */
-.inv[data-design='high-country'] {
-  --i-paper: linear-gradient(#f7c9a8, #ffe3bd 70cqi, #ffd1a3);
-  --i-ink: #4a2447;
-  --i-display: var(--font-inv-poster);
-}
-
-.inv[data-design='high-country'] .inv__page {
-  padding-top: 9cqi;
-}
-
-.inv[data-design='high-country'] .inv__head {
-  order: -1;
-}
-
-.inv[data-design='high-country'] .inv__title {
-  --size: 17cqi;
-  --line: 140cqi;
-  font-weight: 900;
-  line-height: 0.86;
-  text-transform: uppercase;
-}
-
-.inv[data-design='high-country'][data-long] .inv__title {
-  --size: 11cqi;
-}
-
-.inv[data-design='high-country'] .inv__art {
-  margin-top: 2cqi;
-}
-
-.inv[data-design='high-country'] :is(.inv__letter, .inv__facts) {
-  margin-top: 0;
-  color: #fdeee0;
-}
-
-.inv[data-design='high-country'] .inv__facts {
-  margin-top: 6cqi;
-}
-
-/* ── Occasion: Paper lanterns ──────────────────────────────────────────────────────────── */
-.inv[data-design='paper-lanterns'] {
-  --i-paper: linear-gradient(#0c2f3f, #17606b 55%, #d98a4e 92%, #f2b367);
-  --i-ink: #fff4de;
-  --i-display: var(--font-inv-roman);
-}
-
-.inv[data-design='paper-lanterns'] .inv__title {
-  margin-top: 1cqi;
-  --size: 12cqi;
-  --line: 144cqi;
-}
-
-.inv[data-design='paper-lanterns'][data-long] .inv__title {
-  --size: 9cqi;
-}
-
-/* ── Occasion: Silk ribbon ─────────────────────────────────────────────────────────────── */
-.inv[data-design='silk-ribbon'] {
-  --i-paper: #d9ebbf;
-  --i-ink: #1c2c6b;
-  --i-display: var(--font-inv-slab);
-}
-
-.inv[data-design='silk-ribbon'] .inv__page {
-  padding-bottom: 9cqi;
-}
-
-.inv[data-design='silk-ribbon'] .inv__art {
-  position: relative;
-  z-index: 1;
-}
-
-.inv[data-design='silk-ribbon'] :is(.inv__head, .inv__letter, .inv__facts, .inv__picture) {
-  margin: 0 9cqi;
-  padding: 0 7cqi 5cqi;
-  background: #fff;
-}
-
-.inv[data-design='silk-ribbon'] .inv__head {
-  margin-top: -9cqi;
-  padding-top: 16cqi;
-}
-
-.inv[data-design='silk-ribbon'] .inv__facts {
-  flex: 1;
-  align-content: start;
-  padding-bottom: 7cqi;
-}
-
-.inv[data-design='silk-ribbon'] .inv__title {
-  margin-top: 1cqi;
-  --size: 10.4cqi;
-  --line: 97cqi;
-  line-height: 1.02;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* ── Forced colours and less movement ──────────────────────────────────────────────────── */
+@media (forced-colors: active) {
+  .inv[data-design] .inv__title {
+    background: none;
+    color: CanvasText;
+  }
+
+  .inv__head {
+    background: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inv__light,
+  .inv__plate {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ── The designs ───────────────────────────────────────────────────────────────────────── */
+[data-design='cathedral-veil'] {
+  --hold: 0.25;
+  --head: 6.5%;
+  --size: 12.8;
+  --line: 148;
+  --shade: 0.2;
+  --on-art: #38291d;
+}
+
+[data-design='garden-vows'] {
+  --room: #d8cbb6;
+  --paper: #f8f3ea;
+  --ink-on-paper: #403a2c;
+  --gilt: #94753f;
+  --on-art: #3f3a26;
+  --fold: #dedac8;
+  --fold-deep: #bfba9f;
+  --face: var(--font-inv-script);
+  --head: 39%;
+  --side: 19%;
+  --size: 15.5;
+  --line: 117;
+  --lead: 0.98;
+  --shade: 0.16;
+}
+
+[data-design='moonlit-waltz'] {
+  --room: #0f1c3a;
+  --paper: #121d3a;
+  --ink-on-paper: #e6eaf4;
+  --gilt: #b4c0dd;
+  --on-art: #e9eef9;
+  --on-room: #e9eef9;
+  --alert: #ffc2b5;
+  --gloss: 0.3;
+  --fold: #24345f;
+  --fold-deep: #121d3c;
+  --face: var(--font-inv-didone);
+  --slant: italic;
+  --foil: linear-gradient(104deg, #a9b6d3 0%, #f7faff 24%, #c3cee6 46%, #ffffff 62%, #a7b4d2 100%);
+  --hold: 0.6;
+  --head: 30%;
+  --size: 13.5;
+  --line: 132;
+  --haze: 62% -30% 8%;
+}
+
+[data-design='gilded-wreath'] {
+  --wreath: min(100cqw, 66.667cqh);
+  --u: calc(var(--wreath) / 100);
+  --room: #4b0d1c;
+  --paper: #470d1b;
+  --ink-on-paper: #f5e5d1;
+  --gilt: #dcb66f;
+  --on-art: #ecd3a0;
+  --on-room: #f5e5d1;
+  --alert: #ffc2b5;
+  --gloss: 0.3;
+  --fold: #641527;
+  --fold-deep: #3b0915;
+  --face: var(--font-inv-engraved);
+  --head: 35%;
+  --size: 9.6;
+  --line: 79;
+  --lead: 1.18;
+}
+
+[data-design='the-ring'] {
+  --room: #e3c9b8;
+  --paper: #fbf4ee;
+  --ink-on-paper: #50362d;
+  --gilt: #a5744b;
+  --on-art: #47291c;
+  --fold: #efdbce;
+  --fold-deep: #d2b3a0;
+  --face: var(--font-inv-didone);
+  --slant: italic;
+  --hold: 0.7;
+  --head: 11%;
+  --size: 15;
+  --line: 132;
+}
+
+[data-design='first-toast'] {
+  --room: #5d342f;
+  --paper: #fbf3e9;
+  --ink-on-paper: #4d2f28;
+  --gilt: #ad7440;
+  --on-art: #32110e;
+  --on-room: #fff0dc;
+  --fold: #e7c7ac;
+  --fold-deep: #c29376;
+  --hold: 0.8;
+  --head: 9%;
+  --size: 14.5;
+  --line: 148;
+  --at: 50% 47%;
+}
+
+[data-design='two-trees'] {
+  --room: #aeb3a6;
+  --paper: #f5f2e8;
+  --ink-on-paper: #343a31;
+  --gilt: #85733f;
+  --on-art: #2e3833;
+  --fold: #dadacb;
+  --fold-deep: #b4b6a2;
+  --face: var(--font-display);
+  --hold: 0.7;
+  --head: 11%;
+  --size: 15;
+  --line: 148;
+  --lead: 1;
+  --haze: 60% -30% 14%;
+}
+
+[data-design='table-for-two'] {
+  --room: #200d0d;
+  --paper: #241011;
+  --ink-on-paper: #f3e2cf;
+  --gilt: #d6a667;
+  --on-art: #f3ddbf;
+  --on-room: #f3e2cf;
+  --alert: #ffc2b5;
+  --gloss: 0.3;
+  --fold: #56201f;
+  --fold-deep: #2c0e0f;
+  --face: var(--font-inv-didone);
+  --slant: italic;
+  --hold: 0.6;
+  --head: 8%;
+  --size: 14;
+  --line: 132;
+  --at: 45% 42%;
+}
+
+[data-design='make-a-wish'] {
+  --room: #7c5c67;
+  --paper: #fbf5f2;
+  --ink-on-paper: #493540;
+  --gilt: #a67c49;
+  --on-art: #351c27;
+  --on-room: #fff6ee;
+  --fold: #dfc8ca;
+  --fold-deep: #b9979f;
+  --face: var(--font-inv-didone);
+  --hold: 0.75;
+  --head: 9%;
+  --size: 14.5;
+  --line: 126;
+  --at: 50% 47%;
+}
+
+[data-design='balloon-lift'] {
+  --room: #cdbfae;
+  --paper: #f9f4ec;
+  --ink-on-paper: #4b3d34;
+  --gilt: #a67f50;
+  --on-art: #35261e;
+  --fold: #eaddcd;
+  --fold-deep: #cbb69f;
+  --hold: 0.1;
+  --head: 67%;
+  --size: 13.5;
+  --line: 148;
+  --shade: 0.14;
+}
+
+[data-design='caps-in-the-air'] {
+  --room: #0d2b20;
+  --paper: #0f2a20;
+  --ink-on-paper: #eeecdb;
+  --gilt: #d3ae66;
+  --on-art: #ecdcb0;
+  --on-room: #eeecdb;
+  --alert: #ffc2b5;
+  --gloss: 0.3;
+  --fold: #17432f;
+  --fold-deep: #0a2319;
+  --face: var(--font-inv-engraved);
+  --hold: 0.75;
+  --head: 10%;
+  --size: 11;
+  --line: 111;
+  --lead: 1.16;
+}
+
+[data-design='laurel-seal'] {
+  --wreath: min(100cqw, 66.667cqh);
+  --u: calc(var(--wreath) / 100);
+  --room: #d9d6cf;
+  --paper: #f7f4ee;
+  --ink-on-paper: #3e3a30;
+  --gilt: #987439;
+  --on-art: #4b4434;
+  --fold: #efebe1;
+  --fold-deep: #d0c9ba;
+  --face: var(--font-inv-engraved);
+  --foil: linear-gradient(104deg, #5f4520 0%, #94703a 24%, #6c4f25 46%, #a5803f 64%, #5f4520 100%);
+  --head: 36%;
+  --size: 9.4;
+  --line: 76;
+  --lead: 1.18;
+  --shade: 0.16;
+}
+
+[data-design='main-stage'] {
+  --room: #0f0905;
+  --paper: #17100a;
+  --ink-on-paper: #f3e1c6;
+  --gilt: #d99b4c;
+  --on-art: #fff1da;
+  --on-room: #f3e1c6;
+  --alert: #ffc2b5;
+  --gloss: 0.3;
+  --fold: #20150c;
+  --fold-deep: #0a0603;
+  --face: var(--font-inv-didone);
+  --hold: 0.8;
+  --head: 19%;
+  --size: 16;
+  --line: 126;
+  --lead: 0.98;
+  --haze: 8% -30% 40%;
+}
+
+[data-design='on-the-record'] {
+  --room: #170d08;
+  --paper: #1a110c;
+  --ink-on-paper: #f2e1ca;
+  --gilt: #d89e57;
+  --on-art: #f0d9b6;
+  --on-room: #f2e1ca;
+  --alert: #ffc2b5;
+  --gloss: 0.3;
+  --fold: #2b1a11;
+  --fold-deep: #110905;
+  --hold: 0.7;
+  --head: 9%;
+  --size: 15;
+  --line: 148;
+}
+
+[data-design='atrium'] {
+  --room: #cdc8bf;
+  --paper: #f8f6f1;
+  --ink-on-paper: #2f3437;
+  --gilt: #7f6d4e;
+  --on-art: #31363a;
+  --fold: #ebe7df;
+  --fold-deep: #cfc9be;
+  --face: var(--font-inv-modern);
+  --weight: 300;
+  --set: start;
+  --hold: 0.7;
+  --head: 8%;
+  --side: 9%;
+  --size: 11.5;
+  --line: 131;
+  --track: -0.015em;
+  --shade: 0.14;
+}
+
+[data-design='keynote'] {
+  --room: #0d1118;
+  --paper: #121721;
+  --ink-on-paper: #e8eaee;
+  --gilt: #ccaa70;
+  --on-art: #eef0f4;
+  --on-room: #e8eaee;
+  --alert: #ffc2b5;
+  --gloss: 0.3;
+  --fold: #1a212d;
+  --fold-deep: #0a0e14;
+  --face: var(--font-inv-modern);
+  --weight: 300;
+  --set: start;
+  --head: 9%;
+  --side: 9%;
+  --size: 11.5;
+  --line: 131;
+  --track: -0.015em;
+}
+
+[data-design='long-table'] {
+  --room: #1c1e30;
+  --paper: #f9f2e7;
+  --ink-on-paper: #3d3029;
+  --gilt: #9f7138;
+  --on-art: #fff1da;
+  --on-room: #fff1da;
+  --fold: #e9dcc7;
+  --fold-deep: #c5b294;
+  --face: var(--font-display);
+  --slant: italic;
+  --hold: 0.35;
+  --head: 5%;
+  --size: 14.5;
+  --line: 158;
+  --lead: 0.98;
+  --at: 50% 62%;
+}
+
+[data-design='coffee-ceremony'] {
+  --room: #3a4334;
+  --paper: #f7f4ea;
+  --ink-on-paper: #373c2f;
+  --gilt: #947339;
+  --on-art: #f8f3e4;
+  --on-room: #f8f3e4;
+  --fold: #e9e4d3;
+  --fold-deep: #c8c1a9;
+  --hold: 0.85;
+  --head: 9%;
+  --size: 14.5;
+  --line: 148;
+  --shade: 0.3;
+}
+
+[data-design='mirror-ball'] {
+  --room: #240a16;
+  --paper: #260c19;
+  --ink-on-paper: #f7e5e2;
+  --gilt: #dfab86;
+  --on-art: #fbe6de;
+  --on-room: #f7e5e2;
+  --alert: #ffc2b5;
+  --gloss: 0.3;
+  --fold: #43132b;
+  --fold-deep: #1e0813;
+  --face: var(--font-inv-didone);
+  --slant: italic;
+  --foil: linear-gradient(104deg, #d9a48a 0%, #fff0e6 26%, #e7bba4 46%, #fff6f0 64%, #d09a82 100%);
+  --hold: 0.1;
+  --head: 45%;
+  --size: 15;
+  --line: 132;
+}
+
+[data-design='cocktail-hour'] {
+  --room: #06231a;
+  --paper: #08261c;
+  --ink-on-paper: #edeada;
+  --gilt: #d2a963;
+  --on-art: #ecdcb4;
+  --on-room: #edeada;
+  --alert: #ffc2b5;
+  --gloss: 0.3;
+  --fold: #0e3e2d;
+  --fold-deep: #051a13;
+  --hold: 0.8;
+  --head: 13%;
+  --size: 15;
+  --line: 148;
+}
+
+[data-design='boarding-pass'] {
+  --room: #3c4260;
+  --paper: #f9f5f4;
+  --ink-on-paper: #373853;
+  --gilt: #a5714b;
+  --on-art: #ffffff;
+  --on-room: #ffffff;
+  --fold: #3d4766;
+  --fold-deep: #232a42;
+  --face: var(--font-inv-modern);
+  --weight: 300;
+  --hold: 0.6;
+  --head: 10%;
+  --size: 13;
+  --line: 135;
+  --track: -0.015em;
+  --haze: 62% -30% 2%;
+}
+
+[data-design='high-country'] {
+  --room: #5f6c72;
+  --paper: #f4f2eb;
+  --ink-on-paper: #2b3436;
+  --gilt: #85693c;
+  --on-art: #1c2a31;
+  --on-room: #f7f2e7;
+  --fold: #43575b;
+  --fold-deep: #283739;
+  --face: var(--font-display);
+  --hold: 0.5;
+  --head: 8%;
+  --size: 15;
+  --line: 148;
+  --lead: 1;
+  --haze: 56% -30% 10%;
+}
+
+[data-design='paper-lanterns'] {
+  --room: #141b30;
+  --paper: #161d32;
+  --ink-on-paper: #f4e6d2;
+  --gilt: #e3aa66;
+  --on-art: #ffe9cb;
+  --on-room: #f4e6d2;
+  --alert: #ffc2b5;
+  --gloss: 0.3;
+  --fold: #2b3658;
+  --fold-deep: #141b32;
+  --hold: 0.75;
+  --head: 8%;
+  --size: 14.5;
+  --line: 148;
+  --at: 76% 64%;
+}
+
+[data-design='silk-ribbon'] {
+  --room: #cfc3b3;
+  --paper: #f9f4ec;
+  --ink-on-paper: #4a3a2f;
+  --gilt: #986e43;
+  --on-art: #3d251a;
+  --fold: #ece2d5;
+  --fold-deep: #cebfac;
+  --face: var(--font-inv-script);
+  --head: 17%;
+  --size: 19;
+  --line: 160;
+  --lead: 0.98;
+  --shade: 0.14;
 }

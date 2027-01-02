@@ -33,20 +33,28 @@ html:has(.fd[open]) {
   box-shadow: var(--shadow-sm);
 }
 
-/* The card stands in the light of its own event and is cut off by the edge: a look, not the whole letter. */
+/* The card lies in its own picture, far out of focus. */
 .ig__window {
   position: relative;
-  min-height: 15.5rem;
+  display: grid;
+  place-items: center;
+  min-height: 19rem;
+  padding: 1.5rem;
   overflow: hidden;
 }
 
-.ig__card {
+.ig__air {
   position: absolute;
-  inset: 1.4rem 0 auto;
-  width: min(74%, 11.5rem);
-  margin-inline: auto;
-  transform: rotate(-3deg);
-  filter: drop-shadow(0 14px 18px rgb(10 12 30 / 0.32));
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  object-fit: cover;
+}
+
+.ig__card {
+  position: relative;
+  width: min(100%, 11rem);
+  box-shadow: 0 1px 2px rgb(10 6 4 / 0.4), 0 26px 44px -18px rgb(10 6 4 / 0.7);
 }
 
 .ig__text {
@@ -101,10 +109,6 @@ html:has(.fd[open]) {
 @media (max-width: 34rem) {
   .ig {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ig__window {
-    min-height: 13rem;
   }
 
   .ig__text .button {
@@ -192,7 +196,7 @@ html:has(.fd[open]) {
 
 .ie__choices {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(0.7rem, 2vw, 1.1rem);
 }
 
@@ -218,10 +222,11 @@ html:has(.fd[open]) {
 
 .ie-choice__card {
   display: block;
-  aspect-ratio: 10 / 16;
-  margin-bottom: 0.35rem;
+  aspect-ratio: 2 / 3;
+  margin-bottom: 0.45rem;
   overflow: hidden;
-  border-radius: 0.3rem;
+  border-radius: 0.15rem;
+  box-shadow: 0 1px 2px rgb(10 6 4 / 0.28), 0 14px 26px -16px rgb(10 6 4 / 0.6);
   outline: 2px solid transparent;
   outline-offset: 4px;
   transition: outline-color 0.2s var(--ease-out), transform 0.25s var(--ease-out);
@@ -271,10 +276,8 @@ html:has(.fd[open]) {
 
 .ie-preview .inv {
   width: min(100%, 27rem);
-}
-
-.ie-preview .inv__page {
-  box-shadow: 0 30px 70px -28px rgb(10 12 30 / 0.55);
+  height: max-content;
+  box-shadow: 0 1px 3px rgb(10 6 4 / 0.3), 0 34px 70px -28px rgb(10 6 4 / 0.6);
 }
 
 @media (min-width: 62rem) {

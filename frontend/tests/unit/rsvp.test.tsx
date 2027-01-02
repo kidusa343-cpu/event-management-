@@ -48,7 +48,7 @@ describe('RSVP-UI the invitation a guest opens', () => {
     act(() => void vi.advanceTimersByTime(OPENING_MS + 10));
     expect(screen.getByRole('heading', { level: 1, name: 'Hana & Dawit' })).toBeInTheDocument();
     for (const words of ['Dear Meron,', 'Come and dance.', 'Saturday, 20 March 2027', 'Dinner', 'Rosewood Garden Estate']) expect(screen.getByText(words)).toBeInTheDocument();
-    expect(document.querySelector('.inv img')).toHaveAttribute('src', `/api/v1/rsvp/${OWN}/picture?v=abc`);
+    expect(document.querySelector('.inv__picture img')).toHaveAttribute('src', `/api/v1/rsvp/${OWN}/picture?v=abc`);
     expect(document.getElementById('reply')).not.toHaveAttribute('inert');
     expect(within(reply()).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['ATTENDING', 'MAYBE', 'DECLINED']);
   });

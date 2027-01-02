@@ -44,7 +44,7 @@ describe('RSVP-API a guest’s own link', () => {
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('private, no-store');
     expect(publicInvitationSchema.strict().parse(res.body.data)).toMatchObject({
-      kind: 'WEDDING', design: 'garden-vows', title: 'Selam & Dawit', greeting: 'Dear Meron Alemu,', question: 'Will you be there when we say yes?',
+      kind: 'WEDDING', design: 'cathedral-veil', title: 'Selam & Dawit', greeting: 'Dear Meron Alemu,', question: 'Will you be there when we say yes?',
       startDate: '2027-03-20', place: 'Bole, house 12', picture: null, guest: { name: 'Meron Alemu', rsvp: 'PENDING', plusOnes: 0, dietary: null, mayRename: false }, plusOnesAllowed: 1, askDietary: true, closed: false,
     });
     expect(Object.keys(res.body.data.guest).sort()).toEqual(['dietary', 'mayRename', 'name', 'plusOnes', 'rsvp']);

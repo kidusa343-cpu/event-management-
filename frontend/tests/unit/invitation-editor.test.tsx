@@ -53,7 +53,7 @@ beforeEach(() => {
 describe('INV-UI the invitation editor', () => {
   it('INV-UI-01 offers the designs of this kind of event only, and shows the event’s own facts', async () => {
     const { dialog, preview } = await openEditor();
-    expect(within(dialog).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['garden-vows', 'moonlit-waltz', 'gilded-wreath']);
+    expect(within(dialog).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['cathedral-veil', 'garden-vows', 'moonlit-waltz', 'gilded-wreath']);
     expect(within(dialog).getByRole('radio', { name: /Garden vows/ })).toBeChecked();
     for (const words of ['Hana & Dawit', 'Dear Meron,', 'Come and dance.', 'Saturday, 20 March 2027', 'Dinner', 'Rosewood Garden Estate']) expect(preview().getByText(words)).toBeInTheDocument();
   });
@@ -87,7 +87,7 @@ describe('INV-UI the invitation editor', () => {
     const fetchMock = stubFetch(ok(picture, 201), ok(invitation({ version: 2, picture })));
     const { user, dialog } = await openEditor(invitation({ version: 1 }));
     await user.upload(within(dialog).getByLabelText('Add a picture'), new File(['raw'], 'us.png', { type: 'image/png' }));
-    await waitFor(() => expect(dialog.querySelector('.ie-preview img')).toHaveAttribute('src', 'blob:picture'));
+    await waitFor(() => expect(dialog.querySelector('.ie-preview .inv__picture img')).toHaveAttribute('src', 'blob:picture'));
     expect(fetchMock).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Save invitation' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -99,9 +99,9 @@ describe('INV-UI the invitation editor', () => {
   it('INV-UI-04 the picture can be taken off again', async () => {
     const fetchMock = stubFetch(ok(invitation({ version: 2 })));
     const { user, dialog } = await openEditor(invitation({ version: 1, picture }));
-    expect(dialog.querySelector('.ie-preview img')).toHaveAttribute('src', picture.url);
+    expect(dialog.querySelector('.ie-preview .inv__picture img')).toHaveAttribute('src', picture.url);
     await user.click(within(dialog).getByRole('button', { name: 'Remove the picture' }));
-    expect(dialog.querySelector('.ie-preview img')).toBeNull();
+    expect(dialog.querySelector('.ie-preview .inv__picture img')).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Save invitation' }));
     await waitFor(() => expect(body(fetchMock)).toMatchObject({ pictureId: null }));
   });

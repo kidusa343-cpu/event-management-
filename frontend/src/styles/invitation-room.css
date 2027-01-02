@@ -1,49 +1,90 @@
 /*
- * The room an opened invitation stands in: the guest's own page (/rsvp/…) and "See it as a guest". One light
- * per kind of event, in the colours of its cover, so nothing of the site's own theme is in the picture.
+ * An opened invitation as a whole page: the guest's own (/rsvp/…) and "See it as a guest". On a phone the letter is
+ * drawn up over the picture like a sheet of paper; on a screen wider than it is high the picture stands still beside it. Nothing of
+ * the site's own theme is in it: every colour comes from the design (styles/invitation.css).
  */
-.inv-light {
-  --room: #e9dfe2;
-  --room-deep: #cdb9be;
-  --room-ink: #3a1724;
-  background: radial-gradient(120% 70vh at 50% 0, var(--room), var(--room-deep)) var(--room-deep);
-  color: var(--room-ink);
-}
-
 .inv-room {
-  display: grid;
-  align-content: start;
-  justify-items: center;
-  gap: clamp(1.25rem, 4vh, 2.5rem);
   min-height: 100vh;
   min-height: 100dvh;
-  padding: clamp(0.75rem, 3vw, 2.5rem) clamp(0.75rem, 3vw, 2.5rem) 3rem;
+  background: var(--paper);
+  color: var(--ink-on-paper);
 }
 
-.inv-light[data-kind='WEDDING'] { --room: #fbf3f2; --room-deep: #dcc4c8; }
-.inv-light[data-kind='ENGAGEMENT'] { --room: #ece6f8; --room-deep: #c3b6e0; --room-ink: #2b2150; }
-.inv-light[data-kind='ANNIVERSARY'] { --room: #f8e6d4; --room-deep: #ddb596; --room-ink: #42223a; }
-.inv-light[data-kind='BIRTHDAY'] { --room: #ffe27d; --room-deep: #ffc63a; --room-ink: #2a1a5e; }
-.inv-light[data-kind='GRADUATION'] { --room: #d9f5e6; --room-deep: #a3d7c0; --room-ink: #16264f; }
-.inv-light[data-kind='CONCERT'] { --room: #2c1456; --room-deep: #0c0520; --room-ink: #ffe9a8; }
-.inv-light[data-kind='CORPORATE'] { --room: #1d3f6c; --room-deep: #081a34; --room-ink: #eef4fb; }
-.inv-light[data-kind='GATHERING'] { --room: #f9ead2; --room-deep: #e5bd8a; --room-ink: #6a2412; }
-.inv-light[data-kind='PARTY'] { --room: #6a1a70; --room-deep: #26062b; --room-ink: #ffe3f6; }
-.inv-light[data-kind='TRIP'] { --room: #e7edf1; --room-deep: #b3c9d6; --room-ink: #0b3c5d; }
-.inv-light[data-kind='OCCASION'] { --room: #eef6e0; --room-deep: #c4d8a4; --room-ink: #1c2c6b; }
+.page-enter:has(> .inv-room),
+.page-enter:has(> div > .inv-room) {
+  animation: none; /* the cover is fixed to the screen; a moving page would carry it along */
+}
 
-/* Designs of the night keep the lights low around them. */
-.inv-light[data-design='moonlit-waltz'] { --room: #33407e; --room-deep: #0a0f28; --room-ink: #f3ecd9; }
-.inv-light[data-design='gilded-wreath'] { --room: #6d3149; --room-deep: #1f0912; --room-ink: #f6e6d2; }
-.inv-light[data-design='table-for-two'] { --room: #5b2f24; --room-deep: #150a0b; --room-ink: #f8e3c4; }
+.inv--page .inv__front {
+  position: sticky;
+  top: 0;
+  aspect-ratio: auto;
+  height: 100vh;
+  height: 100svh;
+}
+
+.inv--page :is(.inv__intro, .inv__when) {
+  font-size: max(0.85rem, 4.5 * var(--u)); /* still to be read on a phone held sideways */
+}
+
+.inv--page .inv__inside {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 -1px 0 rgb(255 255 255 / 0.18), 0 -24px 60px -12px rgb(10 6 4 / 0.45);
+}
+
+.inv--page .inv__sheet {
+  gap: 3.5rem;
+  padding-block: 5rem 7rem;
+}
+
+.inv--page .inv__greeting {
+  font-size: clamp(2.1rem, 8.4vw, 2.7rem);
+}
+
+.inv--page .inv__message {
+  font-size: clamp(1.32rem, 5.2vw, 1.5rem);
+}
+
+.inv--page .inv__facts dd {
+  font-size: clamp(1.6rem, 6.4vw, 1.9rem);
+}
+
+@media (min-width: 40rem) and (min-aspect-ratio: 1 / 1) {
+  .inv--page {
+    display: grid;
+    grid-template-columns: clamp(min(66.7vh, 50vw), 46vw, 74vh) minmax(0, 1fr);
+  }
+
+  .inv--page .inv__inside {
+    display: grid;
+    align-items: center;
+    min-height: 100vh;
+    box-shadow: none;
+  }
+
+  /* The fold between the two. */
+  .inv--page .inv__inside::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4rem;
+    background: linear-gradient(90deg, rgb(10 6 4 / 0.2), transparent);
+    pointer-events: none;
+  }
+
+  .inv--page .inv__sheet {
+    width: 100%;
+    padding-block: 14vh;
+  }
+}
 
 .inv-room__bar {
-  position: sticky;
-  top: 0.75rem;
+  position: fixed;
+  inset: 0.75rem clamp(0.75rem, 3vw, 2rem) auto;
   z-index: 70; /* above the closed cover */
   display: flex;
   justify-content: space-between;
-  width: 100%;
   pointer-events: none;
 }
 
@@ -51,79 +92,121 @@
   pointer-events: auto;
 }
 
-.inv-room__card {
-  width: min(100%, 30rem);
+.inv-room__note {
+  padding-top: 2.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--gilt) 45%, transparent);
+  font-size: 1.15rem;
+  font-style: italic;
 }
 
-/* ---- The guest's page: the card, and the answer beside or below it ---- */
-.page-enter:has(> .inv-room),
-.page-enter:has(> div > .inv-room) {
-  animation: none; /* the cover is fixed to the screen; a moving page would carry it along */
+/* ── The way to the answer ─────────────────────────────────────────────────────────────── */
+.inv-room__answer {
+  position: fixed;
+  right: 0;
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 5;
+  width: max-content;
+  margin-inline: auto;
+  padding: 0.8rem 1.8rem 0.9rem;
+  border-radius: 99px;
+  background: var(--paper);
+  color: var(--ink-on-paper);
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.22rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gilt) 55%, transparent), 0 16px 40px -12px rgb(10 6 4 / 0.6);
+  animation: inv-answer-in 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) 0.9s both;
 }
 
-/* The reply card takes the colours of the room, whichever theme this browser has for the site. */
-.inv-light {
-  --reply: #fffdfb;
-  --reply-alert: #8a1c1c;
+.inv-room__answer:focus-visible {
+  outline: 2px solid var(--gilt);
+  outline-offset: 4px;
 }
 
-.inv-light:is([data-kind='CONCERT'], [data-kind='CORPORATE'], [data-kind='PARTY'], [data-design='moonlit-waltz'], [data-design='gilded-wreath'], [data-design='table-for-two']) {
-  --reply: color-mix(in srgb, var(--room) 62%, var(--room-deep));
-  --reply-alert: #ffc4b8;
+@keyframes inv-answer-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+
+@media (min-width: 40rem) and (min-aspect-ratio: 1 / 1) {
+  .inv-room__answer {
+    left: clamp(min(66.7vh, 50vw), 46vw, 74vh);
+  }
+}
+
+/* ── The answer itself ─────────────────────────────────────────────────────────────────── */
+.inv-room__reply {
+  scroll-margin-top: 2.5rem;
 }
 
 .inv-reply {
-  --surface: var(--reply);
-  --ink: var(--room-ink);
-  --ink-muted: color-mix(in srgb, var(--room-ink) 78%, var(--reply));
-  --line-strong: color-mix(in srgb, var(--room-ink) 50%, var(--reply));
-  --accent: var(--room-ink);
-  --focus: var(--room-ink);
-  --danger-ink: var(--reply-alert);
-  --button-bg: var(--room-ink);
-  --button-hover: color-mix(in srgb, var(--room-ink) 86%, var(--reply));
-  --button-ink: var(--reply);
+  --surface: transparent;
+  --ink: var(--ink-on-paper);
+  --ink-muted: color-mix(in srgb, var(--ink-on-paper) 80%, var(--paper));
+  --line-strong: color-mix(in srgb, var(--ink-on-paper) 60%, var(--paper));
+  --accent: var(--ink-on-paper);
+  --focus: var(--gilt);
+  --danger-ink: var(--alert);
+  --button-bg: var(--ink-on-paper);
+  --button-hover: color-mix(in srgb, var(--ink-on-paper) 88%, var(--gilt));
+  --button-ink: var(--paper);
+  position: relative;
   display: grid;
-  gap: 1rem;
-  padding: clamp(1.4rem, 5vw, 2.25rem);
-  border-radius: 0.4rem;
-  background: var(--reply);
-  color: var(--room-ink);
-  box-shadow: 0 30px 70px -34px rgb(10 12 30 / 0.6);
+  justify-items: center;
+  gap: 1.1rem;
+  padding-top: 3.25rem;
+  font-size: 1.15rem;
+  line-height: 1.5;
+}
+
+.inv-reply::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: min(100%, 15rem);
+  border-top: 1px solid var(--gilt);
+  opacity: 0.6;
 }
 
 .inv-reply form,
 .inv-reply fieldset {
   display: grid;
-  gap: 1.1rem;
+  gap: 1.9rem;
+  width: 100%;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
+.inv-reply fieldset {
+  gap: 0;
+}
+
 .inv-reply :is(h2, legend) {
+  width: 100%;
   margin: 0;
   padding: 0;
   font-family: var(--font-display), 'Noto Serif Ethiopic', Georgia, serif;
-  font-size: clamp(1.7rem, 5vw, 2.15rem);
-  font-weight: 500;
-  line-height: 1.12;
+  font-size: clamp(1.95rem, 7.6vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1.1;
   text-wrap: balance;
   outline: none;
 }
 
 .inv-reply legend {
-  margin-bottom: 1.1rem;
-}
-
-.inv-reply p {
-  margin: 0;
+  margin-bottom: 1.6rem;
 }
 
 .inv-reply__note {
   color: var(--ink-muted);
-  font-size: 0.93rem;
+  font-size: 1.08rem;
 }
 
 .inv-reply a {
@@ -134,18 +217,17 @@
 
 .inv-reply dl {
   display: grid;
-  gap: 0.6rem;
-  margin: 0;
+  gap: 0.8rem;
 }
 
 .inv-reply dt {
   color: var(--ink-muted);
-  font-size: 0.88rem;
+  font-style: italic;
 }
 
 .inv-reply dd {
-  margin: 0;
-  font-weight: 600;
+  font-size: 1.35rem;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
@@ -153,126 +235,205 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+  justify-content: center;
+  gap: 0.8rem;
+  margin-top: 0.6rem;
 }
 
+/* Three lines to choose from; the chosen one is sealed. */
 .inv-reply__answers {
-  display: grid;
-  gap: 0.55rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink-on-paper) 26%, transparent);
 }
 
 .inv-reply__answers label {
   position: relative;
+  display: block;
+  border-top: 1px solid color-mix(in srgb, var(--ink-on-paper) 26%, transparent);
   cursor: pointer;
 }
 
 .inv-reply__answers input {
   position: absolute;
   inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   opacity: 0;
   cursor: pointer;
 }
 
 .inv-reply__answers span {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 1rem;
-  padding: 0.95rem 1.1rem;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 0.4rem;
-  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+  display: grid;
+  grid-template-columns: auto 1fr 2.3rem;
+  align-items: center;
+  gap: 0 0.8rem;
+  min-height: 4.1rem;
+  padding: 0.5rem 0.2rem;
+  text-align: start;
+  transition: background-color 0.3s, padding 0.45s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
 .inv-reply__answers b {
-  font-size: 1.1rem;
-}
-
-.inv-reply__answers small {
-  font-size: 0.92rem;
-}
-
-.inv-reply__answers label:hover span {
-  border-color: var(--room-ink);
-}
-
-.inv-reply__answers input:checked + span {
-  border-color: var(--room-ink);
-  background: var(--room-ink);
-  color: var(--reply);
-}
-
-.inv-reply__answers input:focus-visible + span {
-  outline: 3px solid var(--room-ink);
-  outline-offset: 3px;
-}
-
-.inv-room__reply {
-  width: min(100%, 30rem);
-  scroll-margin-top: 1rem;
-}
-
-.inv-room__answer {
-  position: fixed;
-  bottom: max(1rem, env(safe-area-inset-bottom));
-  z-index: 5;
-  padding: 0.95rem 1.7rem;
-  border-radius: 99px;
-  background: var(--room-ink);
-  color: var(--reply);
-  font-weight: 600;
-  text-decoration: none;
-  box-shadow: 0 14px 34px -10px rgb(10 12 30 / 0.55);
-  animation: inv-answer-in 0.5s ease-out;
-}
-
-.inv-room__answer:focus-visible {
-  outline: 3px solid var(--room-ink);
-  outline-offset: 3px;
-}
-
-@keyframes inv-answer-in {
-  from {
-    opacity: 0;
-    transform: translateY(1.5rem);
-  }
-}
-
-.inv-room--empty {
-  align-content: center;
-  text-align: center;
-}
-
-.inv-room--empty h1 {
-  margin: 0;
-  max-width: 20ch;
-  font-family: var(--font-display), Georgia, serif;
-  font-size: clamp(2rem, 7vw, 3.2rem);
+  font-size: 1.65rem;
   font-weight: 500;
   line-height: 1.1;
 }
 
-.inv-room--empty p {
-  margin: 0;
-  max-width: 34rem;
+.inv-reply__answers small {
+  padding-top: 0.28rem;
+  color: var(--ink-muted);
+  font-size: 1.12rem;
+  font-style: italic;
 }
 
-@media (min-width: 62rem) {
-  .inv-room--guest {
-    grid-template-columns: minmax(0, 30rem) minmax(0, 27rem);
-    justify-content: center;
-    align-items: start;
-    gap: clamp(2rem, 6vw, 6rem);
-    padding-block: 3.5rem;
-  }
+.inv-reply__answers i {
+  justify-self: end;
+  width: 2.3rem;
+  aspect-ratio: 1;
+  background: url('/invitations/seal-gold.webp') center / contain no-repeat;
+  opacity: 0;
+  scale: 1.7;
+  rotate: -14deg;
+  transition: opacity 0.18s, scale 0.34s cubic-bezier(0.5, 0, 0.2, 1.3), rotate 0.34s;
+}
 
-  .inv-room--guest .inv-room__reply {
-    position: sticky;
-    top: 3.5rem;
-  }
+.inv-reply form[data-wax='wine'] .inv-reply__answers i { background-image: url('/invitations/seal-wine.webp'); }
+.inv-reply form[data-wax='ink'] .inv-reply__answers i { background-image: url('/invitations/seal-ink.webp'); }
+.inv-reply form[data-wax='pearl'] .inv-reply__answers i { background-image: url('/invitations/seal-pearl.webp'); }
+.inv-reply form[data-wax='green'] .inv-reply__answers i { background-image: url('/invitations/seal-green.webp'); }
 
-  .inv-room__answer {
-    display: none;
+.inv-reply__answers label:hover span {
+  background: color-mix(in srgb, var(--gilt) 9%, transparent);
+}
+
+.inv-reply__answers input:checked + span {
+  padding-inline: 0.9rem 0.5rem;
+  background: color-mix(in srgb, var(--gilt) 15%, transparent);
+}
+
+.inv-reply__answers input:checked + span i {
+  opacity: 1;
+  scale: 1;
+  rotate: 0deg;
+}
+
+.inv-reply__answers input:focus-visible + span {
+  outline: 2px solid var(--gilt);
+  outline-offset: 2px;
+}
+
+/* Written on a line, not in a box. */
+.inv-reply .field {
+  gap: 0.15rem;
+  text-align: start;
+}
+
+.inv-reply .field label {
+  color: var(--ink-muted);
+  font-size: 1.12rem;
+  font-weight: 500;
+  font-style: italic;
+}
+
+.inv-reply .field :is(input, select) {
+  min-height: 3rem;
+  padding: 0.35rem 0.1rem;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--ink-on-paper);
+  font-family: inherit;
+  font-size: 1.38rem;
+}
+
+.inv-reply .field select option {
+  background: var(--paper);
+  color: var(--ink-on-paper);
+}
+
+.inv-reply .field :is(input, select):focus-visible {
+  border-bottom-color: var(--gilt);
+  outline: 2px solid var(--gilt);
+  outline-offset: 3px;
+}
+
+.inv-reply .field ::placeholder {
+  color: var(--ink-muted);
+  font-style: italic;
+  opacity: 1;
+}
+
+.inv-reply .field-error {
+  font-size: 1.12rem;
+}
+
+.inv-reply .button {
+  min-height: 3.5rem;
+  padding: 0.7rem 2rem 0.8rem;
+  border-radius: 0.15rem;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.28rem;
+  font-weight: 600;
+}
+
+.inv-reply form > .button {
+  width: 100%;
+}
+
+/* Sealed: the answer has been noted. */
+.inv-reply > .inv-seal {
+  --seal: 7rem;
+  margin-bottom: 0.4rem;
+  animation: seal-down 0.6s cubic-bezier(0.5, 0, 0.2, 1.25) both;
+}
+
+@keyframes seal-down {
+  from {
+    opacity: 0;
+    transform: scale(1.7) rotate(-12deg);
+  }
+}
+
+/* ── A link that leads nowhere ─────────────────────────────────────────────────────────── */
+.inv-room--empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1.1rem;
+  padding: 2rem 1.5rem;
+  background: url('/invitations/paper.webp') 0 0 / 220px, var(--paper);
+  font-family: var(--font-display), Georgia, serif;
+  text-align: center;
+}
+
+.inv-room--empty .inv-seal {
+  --seal: 7.5rem;
+  margin-bottom: 1rem;
+}
+
+.inv-room--empty h1 {
+  max-width: 18ch;
+  margin: 0;
+  font-size: clamp(2.3rem, 8vw, 3.6rem);
+  font-weight: 400;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.inv-room--empty p {
+  max-width: 30rem;
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inv-room * {
+    animation: none !important;
+    transition: none !important;
   }
 }

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { invitationDesign, type GuestInvitation } from '@event-platform/shared';
 import { useWorkspace } from '@/components/workspace/WorkspaceContext';
 import { faceFor } from '@/lib/invitation';
+import { pictureOf } from '@/lib/invitation-art';
 import { InvitationCard } from './InvitationCard';
 import { InvitationEditor } from './InvitationEditor';
 import { InvitationPreview } from './InvitationPreview';
@@ -17,7 +18,8 @@ export function InvitationSection({ invitation, sampleName }: { invitation: Gues
   const face = faceFor(invitation, sampleName, invitation.picture?.url ?? null);
   return (
     <section className="ig" aria-labelledby="ig-title">
-      <div className="ig__window inv-light" data-kind={invitation.kind} data-design={invitation.design} aria-hidden="true">
+      <div className="ig__window" aria-hidden="true">
+        <img className="ig__air" src={pictureOf(invitation.design, 'blur')} alt="" />
         <div className="ig__card"><InvitationCard still face={face} /></div>
       </div>
       <div className="ig__text">

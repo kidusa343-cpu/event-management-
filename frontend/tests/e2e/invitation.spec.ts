@@ -121,7 +121,7 @@ test.describe('INV-E2E invitations and answers', () => {
     await expect(own.page.getByRole('heading', { level: 1, name: 'Hanna & Dawit' })).toBeVisible();
     await expect(own.page.getByText(/Almaz Bekele/).first()).toBeVisible();
     await expect(own.page.getByText('Come and dance with us.')).toBeVisible();
-    const picture = own.page.locator('.inv-room__card img').first();
+    const picture = own.page.locator('.inv__picture img');
     await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     for (const other of guests.filter((g) => g !== almaz)) expect(await own.page.content()).not.toContain(other.name);
     await own.page.getByRole('radio', { name: /^Accept/ }).check();

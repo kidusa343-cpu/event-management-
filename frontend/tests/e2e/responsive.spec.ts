@@ -282,6 +282,13 @@ test.describe('RESP-E2E layout fits every screen', () => {
     await page.getByRole('radio', { name: /^Accept/ }).check();
     await expect(page.getByLabel('Who is coming with you?')).toBeVisible();
     await checkAllWidths(page, '/rsvp, the card');
+    // Picture and letter share the screen by its shape: the letter keeps room to be read on a tall tablet and a phone held sideways too.
+    for (const size of [{ width: 1024, height: 1366 }, { width: 844, height: 390 }, { width: 1000, height: 980 }]) {
+      await page.setViewportSize(size);
+      const letter = (await page.locator('.inv__sheet').boundingBox())!;
+      expect(letter.width, `the letter at ${size.width} × ${size.height}`).toBeGreaterThan(400);
+      expect(letter.x + letter.width, `the letter at ${size.width} × ${size.height}`).toBeLessThanOrEqual(size.width);
+    }
   }
 
   /** Opens each page once and checks it at every width; a function finds the address on the page that is open. */
